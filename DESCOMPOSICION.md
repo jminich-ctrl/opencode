@@ -244,6 +244,31 @@ test dice que se arma, y pasa en verde con una columna que no existe; la base re
 rechaza en medio milisegundo—. Medido: 2,5 ms por test contra el motor ya levantado, contra
 los ~250 ms que tarda el intérprete en arrancar. Cuesta el 1% del reloj.
 
+### Cómo se llaman los pedazos
+
+Si partís `TNN`, las piezas son `TNNa`, `TNNb`, `TNNc`… **en el orden de las capas, de la más
+baja a la más alta**. Si una letra ya está tomada, salteala y seguí con la siguiente libre, y
+**la tarea que ya la usaba no se renombra**.
+
+Esto no es cosmética y tampoco es una decisión del plan: es una convención del método, y
+existe porque sin ella es una elección sin respuesta correcta. Medido el 2026-11-28, con el
+stream sano y 14 KB de salida, el arquitecto se quedó oscilando justo ahí:
+
+> «I'll use T04a, T04b, T04c. But T04b is already used… So I can't use T04b. I pick a free
+> one. But wait — if I use T04a, T04c, T04d, that's also "picking a free one". And it doesn't
+> require renaming the existing T04b. Hmm, but then the pattern is…»
+
+Y se le acabó el presupuesto ahí, sin escribir un archivo. La versión anterior del pedido le
+decía «si el identificador que necesitás ya está usado, elegí uno libre», que **autoriza sin
+decidir**: le saca un dilema —si tiene permiso— y le deja otro —cuál—. Una regla que deja una
+elección abierta en el medio de una tarea mecánica se paga en tokens de deliberación, y a 6,7
+tok/s no sobran.
+
+Con la convención, partir T04 en tres capas con `T04b` ocupado da **`T04a`, `T04c`, `T04d`**,
+y no hay nada que pensar.
+
+---
+
 ### Y si la capa exige usar otra, el contrato lo tiene que decir
 
 El mismo archivo donde el proyecto declara sus capas declara cuáles dependencias son

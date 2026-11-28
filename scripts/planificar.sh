@@ -56,30 +56,45 @@ command -v opencode >/dev/null 2>&1 || { echo "✗ No hay opencode." >&2
 # Y TRES INTENTOS, pero sólo mientras la lista sea ILEGIBLE. Si se lee y el agente no está,
 # reintentar no cambia nada: es config, no intermitencia. Es la misma distinción que la sonda
 # de plataforma hace entre «no contestó» y «contestó que no».
+# DOS FUENTES, Y LA DIFERENCIA ENTRE ELLAS ES EL DIAGNÓSTICO.
+#
+# Medido el 2026-11-28: `opencode agent list` devolvió DOS veces una lista con sólo los
+# agentes propios de OpenCode y ninguno de los configurados, intermitentemente, con el
+# `opencode.json` intacto —13 invocaciones seguidas después salieron bien—. Con esa única
+# fuente el veredicto era «OpenCode no reconoce 'arquitecto' como agente primario. Suele
+# faltarle "mode": "primary"», que manda a arreglar un archivo que está bien.
+#
+# Cruzado contra lo que la config declara, el veredicto correcto es otro: la herramienta no
+# cargó tu config. Y eso, al revés que un error de config, se reintenta — mi reintento
+# anterior preguntaba «¿la lista es legible?», y una lista con sólo los agentes propios ES
+# legible, así que no disparaba justo en el caso que vino a cubrir.
+agente_primario_en_config "$AGENTE"; EN_CONFIG=$?
 PRIMARIOS=""
 for _i in 1 2 3; do
   PRIMARIOS="$(opencode agent list 2>/dev/null \
                | grep -oE '^[a-z0-9_]+ \(primary\)' | cut -d' ' -f1 | tr '\n' ' ')"
-  [ -n "${PRIMARIOS// /}" ] && break
+  printf '%s\n' $PRIMARIOS | grep -qxF "$AGENTE" && break
+  # Sólo se reintenta cuando la config SÍ lo declara: si la config no lo declara, la lista
+  # está diciendo la verdad y tres lecturas dirían lo mismo.
+  [ "$EN_CONFIG" = "0" ] || break
 done
-if [ -z "${PRIMARIOS// /}" ]; then
-  echo "✗ no pude leer la lista de agentes de OpenCode en 3 intentos." >&2
-  echo "  Esto NO dice que '$AGENTE' falte: dice que no sé si está, y no es lo mismo." >&2
-  echo "  \`opencode agent list\` devolvió algo que no es una lista de agentes." >&2
-  exit 1
-fi
+
 if ! printf '%s\n' $PRIMARIOS | grep -qxF "$AGENTE"; then
-  echo "✗ OpenCode no reconoce '$AGENTE' como agente primario." >&2
-  echo "  Suele faltarle \"mode\": \"primary\" en opencode.json (OPENCODE.md §3)." >&2
-  echo "  Primarios: $PRIMARIOS" >&2
+  case "$EN_CONFIG" in
+    0) echo "✗ tu config declara '$AGENTE' con \"mode\": \"primary\" y \`opencode agent list\` no lo trae, en 3 intentos." >&2
+       echo "  El problema NO es tu opencode.json: es que la herramienta no cargó la config." >&2
+       echo "  Lo que sí devolvió: ${PRIMARIOS:-nada}" >&2
+       echo "  Medido: pasa de a ratos y se arregla reintentando el comando entero." >&2 ;;
+    1) echo "✗ OpenCode no reconoce '$AGENTE' como agente primario, y tu config tampoco lo declara así." >&2
+       echo "  Suele faltarle \"mode\": \"primary\" en opencode.json (OPENCODE.md §3)." >&2
+       echo "  Primarios: ${PRIMARIOS:-nada}" >&2 ;;
+    *) echo "✗ \`opencode agent list\` no trae '$AGENTE' y NO pude leer la config para cruzarlo." >&2
+       echo "  Así que no sé si falta en tu opencode.json o si la herramienta no lo cargó, y" >&2
+       echo "  ésas se arreglan distinto. Primarios: ${PRIMARIOS:-nada}" >&2 ;;
+  esac
   exit 1
 fi
 
-# ¿Está arriba el modelo que este agente usa? La sonda existía y estaba cableada sólo en
-# `correr-todo.sh`. Acá importa especialmente: el 2026-10-24 el 27B —arquitecto, plan,
-# reviewer— estuvo TRES HORAS caído mientras el ejecutor contestaba 200, así que un preflight
-# que mira el ejecutor autoriza a planificar contra un modelo que no está. Y el 2026-10-26 a
-# las 08:46 el monitoreo lo volvió a medir en `actuales=0`.
 if ! MODELO_SONDA="$(modelo_del_agente "$AGENTE")" plataforma_responde; then
   echo "✗ no se planifica: el modelo de $AGENTE no responde." >&2
   echo "  No es el encargo ni el plan. Esperá que la réplica vuelva y reintentá." >&2
@@ -326,7 +341,8 @@ pedido_de_la_vuelta() {
   local corregir="Leé $ENCARGO y el PLAN.md que ya existe. Arreglá EXACTAMENTE esto y nada más:
 $uno
 No rehagas el resto del plan: las tareas que no tienen que ver con esto no se tocan.
-Pero lo que ESTE arreglo arrastra sí es parte del arreglo, y no hace falta que lo preguntes: si el identificador que necesitás ya está usado, elegí uno libre; si otras tareas dependían de la que cambiás, actualizá su «Depende de»; y si la tabla de tests nombra la tarea que partiste, actualizá también esas filas."
+Pero lo que ESTE arreglo arrastra sí es parte del arreglo, y no hace falta que lo preguntes: si otras tareas dependían de la que cambiás, actualizá su «Depende de», y si la tabla de tests nombra la tarea que partiste, actualizá también esas filas.
+Si partís una tarea TNN, las piezas se llaman TNNa, TNNb, TNNc… en el orden de las capas, de la más baja a la más alta. Si una letra ya está tomada por otra tarea, salteala y seguí con la siguiente libre: la tarea que ya la usaba NO se renombra. No hay nada que elegir acá, es mecánico."
   [ -n "$archivo" ] && corregir="$corregir
 El enunciado de ${tid} está en ${archivo}: abrí ese y no busques entre los demás."
   corregir="$corregir

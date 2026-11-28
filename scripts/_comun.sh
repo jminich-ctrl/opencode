@@ -507,6 +507,40 @@ print(m.split("/")[-1] if m else "", end="")
 PYMOD
 }
 
+# ¿La CONFIG declara a este agente como primario? 0 sí, 1 no, 2 no pude averiguar (⊘).
+#
+# Preguntárselo a la config es distinto de preguntárselo a `opencode agent list`, y la
+# diferencia es el diagnóstico. Medido el 2026-11-28: ese comando devolvió dos veces una lista
+# con sólo los agentes propios de OpenCode —build, plan, compaction, summary, title— y ninguno
+# de los configurados, intermitentemente, con el `opencode.json` intacto.
+#
+# Con una sola fuente el veredicto es «no está configurado» y manda a arreglar un archivo que
+# está bien. Cruzando las dos, el veredicto correcto es «la herramienta no cargó tu config»,
+# que es otra cosa y además se reintenta. Acá no hay ninguna lista de agentes propios de
+# OpenCode escrita a mano: lo que se cruza es lo que el proyecto declara contra lo que la
+# herramienta dice.
+agente_primario_en_config() {
+  local agente="$1" cfg="${CONFIG_OC:-$HOME/.config/opencode/opencode.json}"
+  [ -f "$cfg" ] || return 2
+  command -v python3 >/dev/null 2>&1 || return 2
+  local r
+  r="$(python3 - "$cfg" "$agente" <<'PYAG' 2>/dev/null
+import json, sys
+try:
+    cfg = json.load(open(sys.argv[1]))
+except Exception:
+    print("no-pude", end=""); sys.exit(0)
+a = (cfg.get("agent") or {}).get(sys.argv[2]) or {}
+print("si" if a.get("mode") == "primary" else "no", end="")
+PYAG
+)"
+  case "$r" in
+    si) return 0 ;;
+    no) return 1 ;;
+    *)  return 2 ;;
+  esac
+}
+
 # ¿Está DECLARADO este id en la config de OpenCode? Un modelo que no está declarado muere
 # en ~2 segundos con un error genérico que parece de plataforma, y lo tomamos tres veces como
 # «ese modelo no sirve». La regla que cierra el agujero vive en MEDICION.md: ninguna corrida

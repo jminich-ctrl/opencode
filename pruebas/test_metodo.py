@@ -23351,11 +23351,25 @@ class TestElPedidoAutorizaLoQueElArregloArrastra(unittest.TestCase):
                 + funcion + '\npedido_de_la_vuelta 1\n')
             return correr(f"bash {guion} {base}", pathlib.Path(d)).stdout
 
-    def test_autoriza_renombrar_cuando_el_identificador_esta_tomado(self):
+    def test_resuelve_la_colision_de_identificadores_sin_dejar_una_eleccion(self):
+        """Esta prueba cambió de criterio el mismo día, y vale dejar por qué.
+
+        La primera versión exigía que el pedido dijera «si el identificador que necesitás ya
+        está usado, elegí uno libre». Eso sacó el dilema del permiso y dejó el de CUÁL: medido
+        esa tarde, con el stream sano y 14 KB de salida, el arquitecto se gastó el presupuesto
+        oscilando entre renombrar el T04b existente y saltear a T04d.
+
+        Autorizar sin decidir cuesta igual que no autorizar. La regla pasó a ser determinista
+        —saltear la letra tomada, no renombrar— y eso lo cubre en detalle
+        `TestLaConvencionDeNombresNoDejaNadaQueElegir`. Lo que este test fija es que el pedido
+        RESUELVA el caso en vez de delegarlo."""
         salida = self.pedido()
-        self.assertIn("ya está usado", salida,
-                      f"no dice qué hacer con la colisión de identificadores, que es el "
-                      f"dilema que le costó la corrida:\n{salida}")
+        self.assertIn("salteala", salida,
+                      f"no resuelve la colisión de identificadores, que es el dilema que le "
+                      f"costó dos corridas:\n{salida}")
+        self.assertNotIn("elegí", salida,
+                         f"le deja una elección abierta en el medio de una tarea mecánica, y "
+                         f"eso se paga en tokens de deliberación:\n{salida}")
 
     def test_autoriza_actualizar_a_los_que_dependian(self):
         salida = self.pedido()
@@ -23572,37 +23586,159 @@ class TestElGuardiaDeAgentesNoSeDesmienteASiMismo(unittest.TestCase):
                          f"así que pueden contestar distinto y el veredicto contradecirse:\n"
                          f"{tramo[:400]}")
 
-    def test_el_mensaje_informa_la_misma_captura_que_juzgo(self):
+    def test_ningun_mensaje_vuelve_a_llamar_al_comando(self):
+        """Lo que se informa sale de la captura, no de una lectura nueva. Se cuentan las
+        SUSTITUCIONES y no las menciones: los mensajes nombran `opencode agent list` entre
+        backticks para explicar qué falló, y contar eso como una llamada es el mismo error que
+        ya cometí hoy dos veces —confundir nombrar con usar—."""
         s = self.fuente()
-        i = s.index("no reconoce '$AGENTE' como agente primario")
-        tramo = s[i:i + 400]
+        i = s.index("if ! printf '%s\\n' $PRIMARIOS | grep -qxF")
+        tramo = s[i:s.index("plataforma_responde", i)]
+        self.assertEqual(0, tramo.count("$(opencode agent list"),
+                         f"un mensaje vuelve a leer la lista: ésa es la segunda lectura que "
+                         f"produjo el veredicto contradictorio\n{tramo[:300]}")
         self.assertIn("$PRIMARIOS", tramo,
-                      f"el mensaje enumera los primarios con otra fuente que el `if`:\n{tramo}")
-        self.assertNotIn("opencode agent list", tramo,
-                         "el mensaje vuelve a llamar al comando: es la segunda lectura que "
-                         "produjo el veredicto contradictorio")
+                      "los mensajes no informan la captura que se juzgó")
 
-    def test_no_pude_leer_la_lista_no_es_el_agente_no_esta(self):
-        """⊘ no es ✗, y acá la diferencia es accionable: con la lista ilegible, mandar a
-        revisar `opencode.json` manda a arreglar lo que no está roto."""
+    def test_las_tres_causas_se_informan_distinto(self):
+        """Tres estados y tres arreglos distintos, y confundirlos manda a arreglar lo que no
+        está roto:
+
+        · la config lo declara primario y la lista no lo trae → la herramienta no cargó la
+          config. NO hay que tocar opencode.json.
+        · la config no lo declara → sí hay que tocar opencode.json.
+        · no se pudo leer la config → ⊘, no se sabe cuál de las dos es.
+
+        Medido el 2026-11-28: con una sola fuente, el primer caso se informaba como el
+        segundo y mandaba a arreglar un archivo intacto."""
         s = self.fuente()
-        self.assertIn("no pude leer la lista de agentes", s,
-                      "no distingue «no sé si está» de «no está»")
-        i = s.index("no pude leer la lista de agentes")
-        tramo = s[i:i + 400]
-        self.assertIn("no es lo mismo", tramo,
-                      "informa el ⊘ sin decir que no equivale al ✗")
-        self.assertNotIn("mode", tramo,
-                         "con la lista ilegible manda a revisar opencode.json, que es "
-                         "mandar a arreglar lo que no está roto")
+        i = s.index('case "$EN_CONFIG" in')
+        tramo = s[i:s.index("esac", i)]
+        self.assertIn("no cargó la config", tramo,
+                      "falta el caso en que la config está bien y la herramienta no la cargó")
+        self.assertIn("NO es tu opencode.json", tramo,
+                      "en ese caso tiene que decir explícitamente que el archivo no es el "
+                      "problema: si no, el que lo lee lo va a editar igual")
+        self.assertIn("tampoco lo declara", tramo,
+                      "falta el caso en que la config efectivamente no lo declara")
+        self.assertIn("NO pude leer la config", tramo,
+                      "falta el ⊘: sin poder cruzar, no se sabe cuál de las dos es")
+        # Y el ⊘ no puede mandar a editar la config, porque no sabe si está mal.
+        j = tramo.index("NO pude leer la config")
+        self.assertNotIn('"mode"', tramo[j:],
+                         "el ⊘ manda a revisar opencode.json sin saber si está roto")
 
-    def test_reintenta_solo_mientras_sea_ilegible(self):
+    def test_reintenta_solo_cuando_la_config_dice_que_deberia_estar(self):
         """El brazo que evita la sobre-corrección —la que cometí hoy con el 503 de la sonda—.
-        Si la lista se lee y el agente no está, eso es config y reintentar no cambia nada."""
+
+        Mi reintento anterior preguntaba «¿la lista es legible?», y una lista con sólo los
+        agentes propios de OpenCode ES legible: no disparaba justo en el caso que vino a
+        cubrir. El criterio correcto es el cruce: si la config lo declara y la lista no lo
+        trae, hay desacuerdo y se reintenta; si la config no lo declara, la lista está
+        diciendo la verdad y tres lecturas dirían lo mismo."""
         s = self.fuente()
         i = s.index("for _i in 1 2 3")
-        tramo = s[i:s.index("fi", i)]
-        self.assertIn("break", tramo, "no corta el bucle cuando ya pudo leer")
-        self.assertNotIn("grep -qxF", tramo,
-                         "reintenta mirando si el agente está, así que una config equivocada "
-                         "gasta tres lecturas para decir lo mismo")
+        tramo = s[i:s.index("\ndone", i)]
+        self.assertIn("break", tramo, "no corta el bucle cuando ya encontró al agente")
+        self.assertIn('"$EN_CONFIG" = "0"', tramo,
+                      "el reintento no mira lo que declara la config, así que una config "
+                      "equivocada gasta tres lecturas para decir lo mismo")
+
+    def test_la_config_se_lee_con_el_lector_del_metodo(self):
+        """El cruce necesita una segunda fuente, y esa fuente es un lector del método que vive
+        al lado de los otros dos que leen `opencode.json`. Escrito acá adentro, serían tres
+        parseos del mismo archivo en tres scripts."""
+        s = self.fuente()
+        self.assertIn("agente_primario_en_config", s,
+                      "no cruza contra la config")
+        self.assertNotIn("json.load", s,
+                         "planificar.sh parsea opencode.json por su cuenta: ya hay dos "
+                         "lectores de ese archivo en _comun.sh")
+        c = codigo_de(SCRIPTS / "_comun.sh")
+        self.assertIn("agente_primario_en_config()", c,
+                      "el lector no vive con sus hermanos en _comun.sh")
+        self.assertNotIn("build", c[c.index("agente_primario_en_config()"):][:900],
+                         "el lector trae escrita a mano la lista de agentes propios de "
+                         "OpenCode: eso envejece con cada versión de la herramienta")
+
+
+class TestLaConvencionDeNombresNoDejaNadaQueElegir(unittest.TestCase):
+    """Autorizar sin decidir cuesta igual que no autorizar.
+
+    Medido el 2026-11-28, con el stream sano y 14 KB de salida —o sea sin excusa de
+    plataforma—: el pedido decía «si el identificador que necesitás ya está usado, elegí uno
+    libre», y el arquitecto se quedó oscilando ahí hasta que se le acabó el presupuesto.
+
+        «I'll use T04a, T04b, T04c. But T04b is already used… So I can't use T04b. I pick a
+         free one. But wait — if I use T04a, T04c, T04d, that's also "picking a free one". And
+         it doesn't require renaming the existing T04b. Hmm, but then the pattern is…»
+
+    Le había sacado un dilema —si tenía permiso— y le había dejado otro: cuál. Una elección
+    sin respuesta correcta en el medio de una tarea mecánica se paga en tokens de
+    deliberación, y a 6,7 tok/s no sobran.
+
+    La convención de nombres es del MÉTODO, no del plan: igual que `tareas/TNN-slug.md`. Eso
+    sí lo podemos decidir nosotros, y decidirlo es lo que lo vuelve gratis."""
+
+    def pedido(self):
+        fuente = (SCRIPTS / "planificar.sh").read_text()
+        i = fuente.index("pedido_de_la_vuelta() {")
+        funcion = fuente[i:fuente.index("\n}", i) + 2]
+        with tempfile.TemporaryDirectory() as d:
+            base = pathlib.Path(d) / "proy"
+            (base / "tareas").mkdir(parents=True)
+            (base / "PLAN.md").write_text("# Plan\n")
+            (base / "tareas" / "T04-auth.md").write_text("# t\n")
+            guion = pathlib.Path(d) / "e.sh"
+            guion.write_text(
+                'set -uo pipefail\nBASE="$1"\nENCARGO="OBJETIVO.md"\nAQUI="/x"\n'
+                'INSTRUCCION=""\nPROBLEMAS="T04 declara 3 capas. Partila en una por capa"\n'
+                + funcion + '\npedido_de_la_vuelta 1\n')
+            return correr(f"bash {guion} {base}", pathlib.Path(d)).stdout
+
+    def test_el_pedido_da_la_convencion_y_no_una_eleccion(self):
+        salida = self.pedido()
+        self.assertIn("TNNa", salida,
+                      f"no declara cómo se llaman los pedazos, así que el modelo lo "
+                      f"delibera:\n{salida}")
+        self.assertIn("salteala", salida,
+                      "no dice qué hacer con una letra ya tomada, que es exactamente donde "
+                      "se quedó oscilando")
+        self.assertNotIn("elegí uno libre", salida,
+                         "quedó la versión que autoriza sin decidir: le saca el dilema del "
+                         "permiso y le deja el de cuál")
+
+    def test_dice_que_la_tarea_existente_no_se_renombra(self):
+        """La rama que el modelo consideró y que hay que cerrar: renombrar el T04b existente
+        arrastra sus dependientes y su fila de tests. Saltear la letra no arrastra nada."""
+        salida = self.pedido()
+        self.assertIn("NO se renombra", salida, salida)
+
+    def test_y_le_dice_que_no_hay_nada_que_elegir(self):
+        """Declarar la regla no alcanza si el modelo igual la pondera contra alternativas: el
+        transcripto muestra tres «But wait» seguidos sobre una regla que ya tenía."""
+        salida = self.pedido()
+        self.assertIn("es mecánico", salida,
+                      "no le dice que la convención no admite alternativas")
+
+    def test_la_convencion_esta_tambien_en_la_documentacion(self):
+        """El pedido de corrección la lleva adentro, pero el de cero manda a leer el método.
+        Si la convención vive sólo en el pedido, un plan escrito desde cero la ignora y las
+        tareas partidas salen con nombres inventados."""
+        t = (RAIZ / "DESCOMPOSICION.md").read_text()
+        i = t.index("## 5c.")
+        tramo = t[i:t.index("\n## 6.", i)]
+        self.assertIn("TNNa", tramo,
+                      "DESCOMPOSICION.md §5c dice que hay que partir por capa y no cómo se "
+                      "llaman los pedazos")
+        self.assertIn("no se renombra", tramo, "falta la mitad de la regla")
+
+    def test_la_convencion_es_determinista_para_el_caso_medido(self):
+        """El caso real, escrito como ejemplo: T04 en tres capas con T04b ocupado da T04a,
+        T04c, T04d. Si la doc no muestra el resultado, la regla sigue siendo interpretable."""
+        t = (RAIZ / "DESCOMPOSICION.md").read_text()
+        i = t.index("## 5c.")
+        tramo = t[i:t.index("\n## 6.", i)]
+        for pieza in ("T04a", "T04c", "T04d"):
+            self.assertIn(pieza, tramo,
+                          f"la doc no muestra el resultado concreto: falta {pieza}")
