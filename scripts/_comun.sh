@@ -30,6 +30,13 @@
 # sirviendo ese modelo. Y encima el mensaje de 000 aconseja reintentar, que con un 503 es
 # gastar 5 minutos para que diga lo mismo (medido: 3 de 3 en el A3B).
 : "${ARRANQUE_FRIO:=330}"
+# Y desde el 2026-11-29 estos 330 SE PUEDEN USAR. Antes no: el edge cancela los pedidos sin
+# `stream` a los 300 s —«the 300 s the API edge allows for a non-streamed answer», su propio
+# mensaje— así que subir la paciencia de 240 a 330 fue subirle el tope a un reloj que no era
+# el que cortaba, y la sonda quedaba estructuralmente incapaz de pasar con un modelo frío, que
+# es para lo que existe. Con `stream` el edge espera al modelo. Medido el mismo día, mismo
+# modelo y mismo minuto: sin stream 503 `no_warm_replica` a los 297 s; con stream, 200 y
+# 1046 B de texto.
 
 # Ubica el proyecto: el repo git del directorio actual (no el de estos scripts), así el
 # mismo runner sirve para tu proyecto y para ejemplo-pacman. Deja RAIZ, PROYECTO y BASE.
@@ -578,16 +585,91 @@ PYDEC
 # daban 502— y el agujero se reprodujo un nivel más adentro: un 200 cuyo cuerpo es
 # `{"error": "model not loaded"}` contaba como plataforma sana.
 cuerpo_es_respuesta() {
+  # UN lector para las DOS formas, porque desde el 2026-11-29 la sonda pide `stream` y el
+  # resto del repo no. Dos lectores serían el defecto que este repo persigue por su nombre.
+  #
+  # Imprime QUÉ vio —`contenido` o `razonamiento`— y no sólo si vio algo, por una medición de
+  # ese día: Inkling 2 Mini contestó 200 en 38 s, gastó los 256 tokens enteros y los puso
+  # TODOS en `reasoning`, con `content` vacío y `finish_reason: length`. Un modelo así está
+  # vivo y no produce: «contestó» y «contestó algo que sirve» siguen sin ser lo mismo, y el
+  # que decide necesita esa diferencia en el mensaje.
+  #
+  # La exigencia es distinta en cada forma A PROPÓSITO, no por divergencia: en una respuesta
+  # entera la PRESENCIA de la clave ya es la señal (`content: null` con `tool_calls` es una
+  # respuesta legítima), mientras que en un stream los primeros trozos traen `content: ""`
+  # por protocolo, así que ahí hace falta que sea no vacío.
   command -v python3 >/dev/null 2>&1 || return 0   # sin python3 no opinamos
   python3 -I - "$1" <<'PYCUERPO' 2>/dev/null
 import json, sys
+
+def de_entera(d):
+    for ch in (d.get("choices") or []):
+        m = ch.get("message")
+        if isinstance(m, dict) and ("content" in m or "tool_calls" in m):
+            return "contenido"
+        if isinstance(m, dict) and ("reasoning" in m or "reasoning_content" in m):
+            return "razonamiento"
+    return ""
+
+def de_trozo(d):
+    for ch in (d.get("choices") or []):
+        m = ch.get("delta")
+        if not isinstance(m, dict):
+            continue
+        if m.get("content") or m.get("tool_calls"):
+            return "contenido"
+        if m.get("reasoning") or m.get("reasoning_content"):
+            return "razonamiento"
+    return ""
+
+crudo = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+visto = ""
+try:
+    visto = de_entera(json.loads(crudo))
+except Exception:
+    pass
+if visto != "contenido":
+    for linea in crudo.splitlines():
+        if not linea.startswith("data:"):
+            continue
+        trozo = linea.split(":", 1)[1].strip()
+        if not trozo or trozo == "[DONE]":
+            continue
+        try:
+            v = de_trozo(json.loads(trozo))
+        except Exception:
+            continue
+        if v == "contenido":
+            visto = v
+            break
+        visto = visto or v
+if visto:
+    print(visto)
+sys.exit(0 if visto else 1)
+PYCUERPO
+}
+
+mensaje_de_error_del_gateway() {
+  # Lo que el gateway EXPLICA cuando rechaza. Existe porque la sonda lo tiraba: imprimía el
+  # cuerpo sólo en el camino del 200, así que con 503 informaba la secuencia de códigos y
+  # descartaba el texto. El 2026-11-29 ese texto decía, literal, el arreglo que nos faltaba:
+  # «the 300 s the API edge allows for a NON-STREAMED answer (no_warm_replica) … or send it
+  # with stream=true to wait for the model». `grep -rn no_warm_replica` sobre el repo entero
+  # daba cero. La plataforma nos lo venía diciendo en cada rechazo.
+  command -v python3 >/dev/null 2>&1 || return 0
+  python3 -I - "$1" <<'PYERR' 2>/dev/null
+import json, sys
 try:
     d = json.load(open(sys.argv[1]))
-    m = d["choices"][0]["message"]
-    sys.exit(0 if isinstance(m, dict) and ("content" in m or "tool_calls" in m) else 1)
 except Exception:
-    sys.exit(1)
-PYCUERPO
+    sys.exit(0)
+e = d.get("error")
+if isinstance(e, dict):
+    m = (e.get("message") or "").strip()
+    c = (e.get("code") or "").strip()
+    if m:
+        print((f"[{c}] " if c else "") + m[:400])
+PYERR
 }
 
 # El pedido de TAMAÑO REAL: 20 KB de prompt con definiciones de herramientas, que es la forma
@@ -605,7 +687,7 @@ herramientas = [
                        "required": ["p"]}}}
     for n in ("read", "write", "edit", "bash", "grep", "glob")
 ]
-json.dump({"model": os.environ["MODELO_SONDA_PL"], "max_tokens": 4,
+json.dump({"model": os.environ["MODELO_SONDA_PL"], "max_tokens": 4, "stream": True,
            "messages": [{"role": "user", "content": relleno}],
            "tools": herramientas}, open(sys.argv[1], "w"))
 PYPAYLOAD
@@ -670,15 +752,16 @@ plataforma_responde() {
   # SECUENCIA de códigos se informa siempre. «502 200» y «502 502 502» dicen cosas
   # distintas, y el que decide necesita esa diferencia.
   local intentos=3 i=1 codigos="" cuerpo_tmp pl_tmp codigo_grande
+  local tipo_de_cuerpo="" tipo_grande="" erg=""
   cuerpo_tmp="$(mktemp)"
   while [ "$i" -le "$intentos" ]; do
     # LA CLAVE VA POR STDIN, NO POR LA LÍNEA DE COMANDOS. Ver `cabecera_de_autorizacion`.
     codigo="$(cabecera_de_autorizacion \
-              | curl -s -m "$ARRANQUE_FRIO" -o "$cuerpo_tmp" -w '%{http_code}' \
+              | curl -s -N -m "$ARRANQUE_FRIO" -o "$cuerpo_tmp" -w '%{http_code}' \
               "$COLABHIVE_BASE_URL/chat/completions" \
               -H @- \
               -H "Content-Type: application/json" \
-              -d '{"model":"'$modelo'",
+              -d '{"model":"'$modelo'","stream":true,
                    "max_tokens":4,"messages":[{"role":"user","content":"OK"}],
                    "tools":[{"type":"function","function":{"name":"read",
                      "description":"sonda","parameters":{"type":"object",
@@ -689,10 +772,17 @@ plataforma_responde() {
     codigo="${codigo:-000}"
     codigos="${codigos:+$codigos }$codigo"
     if [ "$codigo" = "200" ]; then
-      if ! cuerpo_es_respuesta "$cuerpo_tmp"; then
-        echo "✗ la plataforma contestó 200 pero el CUERPO no es una respuesta de chat" >&2
-        echo "  (sin choices[0].message). «Contestó» y «contestó algo que sirve» no son lo" >&2
-        echo "  mismo: el modelo puede estar sin cargar detrás de un 200." >&2
+      # CON `stream`, EL 200 LLEGA ANTES QUE EL MODELO. El edge manda los encabezados en
+      # cuanto acepta el pedido, así que el código dejó de ser el veredicto y el veredicto es
+      # el cuerpo. Medido el 2026-11-29: el arquitecto devolvió 200 y CERO trozos en 600 s con
+      # el stream abierto. Un chequeo que mirara sólo el código daría verde ahí.
+      tipo_de_cuerpo="$(cuerpo_es_respuesta "$cuerpo_tmp")"
+      if [ -z "$tipo_de_cuerpo" ]; then
+        echo "✗ la plataforma contestó 200 pero el CUERPO no trae ni un trozo de respuesta" >&2
+        echo "  «Contestó» y «contestó algo que sirve» no son lo mismo, y con stream el 200" >&2
+        echo "  sale en cuanto el edge acepta el pedido: el modelo puede no haber arrancado." >&2
+        erg="$(mensaje_de_error_del_gateway "$cuerpo_tmp")"
+        [ -n "$erg" ] && echo "  el gateway explica: $erg" >&2
         head -c 200 "$cuerpo_tmp" | sed 's/^/     /' >&2
         rm -f "$cuerpo_tmp"
         return 1
@@ -704,21 +794,27 @@ plataforma_responde() {
       pl_tmp="$(mktemp)"
       if payload_de_tamano_real "$modelo" "$pl_tmp"; then
         codigo_grande="$(cabecera_de_autorizacion \
-                        | curl -s -m "$ARRANQUE_FRIO" -o "$cuerpo_tmp" -w '%{http_code}' \
+                        | curl -s -N -m "$ARRANQUE_FRIO" -o "$cuerpo_tmp" -w '%{http_code}' \
                         "$COLABHIVE_BASE_URL/chat/completions" \
                         -H @- \
                         -H "Content-Type: application/json" \
                         -d @"$pl_tmp" 2>/dev/null)"
         codigo_grande="${codigo_grande:-000}"
-        if [ "$codigo_grande" != "200" ] || ! cuerpo_es_respuesta "$cuerpo_tmp"; then
+        tipo_grande="$(cuerpo_es_respuesta "$cuerpo_tmp")"
+        if [ "$codigo_grande" != "200" ] || [ -z "$tipo_grande" ]; then
           echo "✗ la plataforma atiende pedidos chicos (HTTP $codigos) y NO uno de tamaño" >&2
           echo "  real: 20 KB de prompt con 6 herramientas → HTTP $codigo_grande. Eso es la" >&2
           echo "  forma que tiene cada pedido de una corrida, así que esto no autoriza una." >&2
           rm -f "$cuerpo_tmp" "$pl_tmp"
           return 1
         fi
-        echo "  · verificado: 200 con choices[0].message en el pedido chico y en uno de" >&2
-        echo "    20 KB con 6 herramientas, que es la forma de un pedido de agente" >&2
+        echo "  · verificado: trozos de respuesta en el pedido chico y en uno de 20 KB con" >&2
+        echo "    6 herramientas, que es la forma de un pedido de agente" >&2
+        if [ "$tipo_de_cuerpo" = "razonamiento" ] || [ "$tipo_grande" = "razonamiento" ]; then
+          echo "  ⚠ lo que llegó es SÓLO cadena de pensamiento, sin contenido: el modelo está" >&2
+          echo "    vivo y puede gastar el presupuesto entero sin emitir un carácter. Medido" >&2
+          echo "    en Inkling 2 Mini el 2026-11-29: 256 tokens, todos en «reasoning»." >&2
+        fi
       else
         echo "  ⊘ no pude armar el pedido de tamaño real: verifiqué sólo el chico" >&2
       fi
@@ -727,8 +823,10 @@ plataforma_responde() {
     fi
     i=$((i+1))
   done
-  rm -f "$cuerpo_tmp"
   echo "✗ la plataforma de modelos no responde: HTTP $codigos ($intentos intentos) en $COLABHIVE_BASE_URL/chat/completions" >&2
+  erg="$(mensaje_de_error_del_gateway "$cuerpo_tmp")"
+  [ -n "$erg" ] && echo "  el gateway explica: $erg" >&2
+  rm -f "$cuerpo_tmp"
   # EL 503 SE NOMBRA, Y SE DICE QUÉ HACER CON ÉL.
   #
   # El defecto original era que con ARRANQUE_FRIO=240 el curl cortaba 58 s antes de que el

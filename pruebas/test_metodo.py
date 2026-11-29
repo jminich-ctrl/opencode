@@ -95,6 +95,22 @@ CUERPO_CHAT_OK = b'{"choices":[{"message":{"content":"OK"}}]}'
 
 
 
+def curls_de_sonda(texto):
+    """Los `curl` de la sonda de plataforma, en una sola definición.
+
+    Existe por un defecto que cometí el 2026-11-29 DENTRO del arreglo de la sonda. Dos
+    guardias distintos comprobaban cosas distintas sobre el mismo sujeto —que la cabecera
+    viaja por stdin, y que la paciencia es `ARRANQUE_FRIO`— y los dos lo identificaban con la
+    cadena literal `curl -s -m "$ARRANQUE_FRIO"`. Cuando la sonda pasó a pedir `stream` y le
+    entró un `-N`, los dos se rompieron: ensanché el primero, y el segundo me cazó 35 minutos
+    después en la suite completa. El arreglo vivía en un hermano y no en el otro, que es el
+    patrón que este repo persigue por su nombre —y acá lo cometió el arreglo mismo.
+
+    El invariante no es el orden de los flags: es que todo curl que la sonda le manda a la
+    plataforma lea la cabecera de stdin y tenga la paciencia del arranque en frío."""
+    return re.findall(r"\|\s*curl\s+[^\n]*-m \"\$ARRANQUE_FRIO\"", texto)
+
+
 def codigo_de(guion):
     """El texto de un script de bash SIN sus comentarios.
 
@@ -7886,6 +7902,184 @@ class TestLaSondaNoDaVerdePorContestarCualquierCosa(unittest.TestCase):
                          f"falso rojo contra una plataforma sana:\n{r.stdout}{r.stderr}")
 
 
+
+class TestLaSondaEsperaAlModeloFrioEnVezDeAcusarALaPlataforma(unittest.TestCase):
+    """Medido el 2026-11-29: la sonda era estructuralmente INCAPAZ de pasar con un modelo
+    frío, que es exactamente para lo que existe.
+
+    El gateway rechazaba así, y lo venía diciendo en cada rechazo:
+
+        «The model was not ready within the 300 s the API edge allows for a NON-STREAMED
+         answer (no_warm_replica); the request was cancelled. Retry after the Retry-After
+         delay, or send it with stream=true to wait for the model.»
+
+    Y `grep -rn no_warm_replica` sobre el repo entero daba CERO, porque la sonda imprime el
+    cuerpo sólo en el camino del 200: con 503 informaba la secuencia de códigos y tiraba el
+    texto. El arreglo estaba en el mensaje que descartábamos.
+
+    Las dos mediciones del mismo día, mismo modelo, mismo minuto:
+      · sin `stream` → 503 `no_warm_replica` a los 297 s;
+      · con `stream` → 200 y 1046 B de texto.
+
+    Dos consecuencias que corrigen trabajo del día anterior:
+      · `ARRANQUE_FRIO=330` era INALCANZABLE. El edge cancelaba a los 300, así que subir la
+        paciencia de 240 a 330 —con su medición y su justificación escrita— fue subirle el
+        tope a un reloj que no era el que cortaba;
+      · siete scripts del repo ya mandaban `stream` (`medir-tps.py`, `juez_puntual.py`,
+        `check_cache.py`, `smoke_test.py`, `concurrencia.py`, `keepalive_burst.py`) y la sonda
+        era la única que no: el arreglo vivía en los hermanos.
+
+    Y el efecto de borde que el stream INTRODUCE, que es la razón de ser de estos tests: con
+    stream el 200 llega en cuanto el edge acepta el pedido, ANTES de que el modelo arranque.
+    El código deja de ser el veredicto y pasa a serlo el cuerpo. Medido: el arquitecto
+    devolvió 200 y CERO trozos en 600 s con el stream abierto. Un chequeo que mirara sólo el
+    código daría verde justo ahí."""
+
+    SSE_CONTENIDO = (b'data: {"choices":[{"delta":{"role":"assistant","content":""}}]}\n\n'
+                     b'data: {"choices":[{"delta":{"content":"OK"}}]}\n\n'
+                     b'data: [DONE]\n\n')
+    SSE_SOLO_RAZONAMIENTO = (b'data: {"choices":[{"delta":{"reasoning":"hmm, let me think"}}]}\n\n'
+                             b'data: {"choices":[{"delta":{"reasoning":" and think more"}}]}\n\n'
+                             b'data: [DONE]\n\n')
+    ERROR_FRIO = (b'{"error":{"code":"no_warm_replica","message":"The model was not ready '
+                  b'within the 300 s the API edge allows for a non-streamed answer '
+                  b'(no_warm_replica); the request was cancelled."}}')
+
+    def servidor(self, cuerpo, codigo=200):
+        import threading
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                self.send_response(codigo)
+                self.send_header("Content-Length", str(len(cuerpo)))
+                self.end_headers()
+                self.wfile.write(cuerpo)
+
+            def log_message(self, *a):
+                pass
+
+        srv = ServidorFalso(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return f"http://127.0.0.1:{srv.server_address[1]}/v1"
+
+    def sondear(self, base):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-sonda-frio-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        cfg = d / "opencode.json"
+        cfg.write_text('{"provider":{"colabhive":{"models":{"m-sonda":{}}}}}')
+        return correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; '
+                      f'ARRANQUE_FRIO=20 COLABHIVE_BASE_URL="{base}" COLABHIVE_API_KEY=x '
+                      f'MODELO_SONDA=m-sonda CONFIG_OC="{cfg}" plataforma_responde', RAIZ)
+
+    def test_los_dos_pedidos_de_la_sonda_piden_stream(self):
+        """El chico y el de 20 KB. Si uno solo lo pide, el otro sigue muriendo a los 300 s —y
+        es el grande el que autoriza la corrida."""
+        s = codigo_de(SCRIPTS / "_comun.sh")
+        i = s.index("plataforma_responde()")
+        cuerpo = s[i:s.index("\nmodelo_declarado()", i)] if "\nmodelo_declarado()" in s[i:] else s[i:]
+        self.assertIn('"stream":true', cuerpo.replace(" ", ""),
+                      "el pedido chico de la sonda no pide stream: el edge lo cancela a los "
+                      "300 s con no_warm_replica y el método lo lee como plataforma caída")
+        j = s.index("payload_de_tamano_real()")
+        grande = s[j:s.index("\n}", j)]
+        self.assertIn('"stream": True', grande,
+                      "el pedido de tamaño real no pide stream, y es el que decide si una "
+                      "corrida arranca")
+
+    def test_un_200_sin_un_solo_trozo_no_es_verde(self):
+        """Lo que el stream introduce: 200 en cuanto el edge acepta, antes del modelo."""
+        r = self.sondear(self.servidor(b""))
+        self.assertNotEqual(r.returncode, 0,
+                            f"un 200 sin un trozo de respuesta no es una plataforma sana: con "
+                            f"stream ese 200 sale antes de que el modelo arranque\n{r.stdout}{r.stderr}")
+        salida = r.stdout + r.stderr
+        self.assertIn("trozo", salida.lower(),
+                      f"y el motivo tiene que nombrar lo que faltó —el trozo de respuesta—, "
+                      f"no el código:\n{salida}")
+
+    def test_el_motivo_que_el_gateway_explica_se_imprime(self):
+        """El defecto que nos costó un día: el texto del rechazo traía el arreglo y se tiraba."""
+        r = self.sondear(self.servidor(self.ERROR_FRIO, codigo=503))
+        self.assertNotEqual(r.returncode, 0, "un 503 en los tres intentos no es verde")
+        salida = r.stdout + r.stderr
+        self.assertIn("no_warm_replica", salida,
+                      f"la sonda descarta el motivo que el gateway explica y deja al que "
+                      f"diagnostica con la secuencia de códigos nada más:\n{salida}")
+        self.assertIn("stream", salida.lower(),
+                      f"y el mensaje del gateway dice qué hacer: si se recorta antes de eso, "
+                      f"se pierde el arreglo:\n{salida}")
+
+    def test_un_stream_de_trozos_da_verde(self):
+        """El control. Sin esto, los de arriba los aprueba una sonda que siempre falla."""
+        r = self.sondear(self.servidor(self.SSE_CONTENIDO))
+        self.assertEqual(r.returncode, 0,
+                         f"falso rojo contra una plataforma que sí manda trozos:\n{r.stdout}{r.stderr}")
+
+    def test_un_stream_de_solo_razonamiento_pasa_pero_lo_dice(self):
+        """Medido en Inkling 2 Mini el 2026-11-29: 200 en 38 s, 256 tokens, TODOS en
+        `reasoning`, `content` vacío, `finish_reason: length`. El modelo está vivo, así que
+        frenar la corrida sería un falso rojo; y produce cero, así que dar verde callado sería
+        un falso verde. El veredicto es verde CON el aviso."""
+        r = self.sondear(self.servidor(self.SSE_SOLO_RAZONAMIENTO))
+        self.assertEqual(r.returncode, 0,
+                         f"el modelo contesta: frenar la corrida acusa a la plataforma de un "
+                         f"defecto del modelo\n{r.stdout}{r.stderr}")
+        salida = (r.stdout + r.stderr).lower()
+        self.assertIn("pensamiento", salida,
+                      f"pero un stream sin un carácter de contenido tiene que decirse: es la "
+                      f"diferencia entre «contestó» y «contestó algo que sirve»:\n{r.stdout}{r.stderr}")
+
+
+
+class TestUnSujetoVigiladoPorDosGuardiasSeIdentificaUnaSolaVez(unittest.TestCase):
+    """La canaria del defecto que cometí el 2026-11-29 DENTRO del arreglo de la sonda.
+
+    Dos guardias comprobaban cosas distintas sobre el mismo sujeto —`TestLaClaveNoViaja…`
+    que la cabecera viaja por stdin, y `test_el_arranque_en_frio_se_declara_en_un_solo_lugar`
+    que la paciencia es `ARRANQUE_FRIO`— y los dos lo identificaban con la MISMA cadena
+    literal: el `curl` con sus flags y su `-m` escritos a mano, en ese orden. Cuando la sonda
+    pasó a pedir `stream` y le entró un `-N`, los dos se rompieron. Ensanché el primero en el momento, y el segundo me cazó 35
+    minutos después, en la suite completa, cuando ya creía el trabajo terminado.
+
+    Es el patrón que este repo persigue por su nombre —«el arreglo vive en un hermano y no en
+    el otro»— cometido por el arreglo mismo. Y el ordinal no importa: lo que importa es que
+    acá la forma durable es la que el repo ya usa cinco veces, UNA copia, y que sin esta
+    canaria la próxima vez que la sonda cambie de forma vuelve a pasar lo mismo."""
+
+    def test_ningun_test_identifica_un_curl_de_sonda_por_su_cuenta(self):
+        fuente = (RAIZ / "pruebas" / "test_metodo.py").read_text()
+        i = fuente.index("def curls_de_sonda(")
+        j = fuente.index("\ndef codigo_de(", i)
+        afuera = fuente[:i] + fuente[j:]
+        # Las agujas van partidas para que ESTA línea no sea su propia primera víctima: la
+        # primera versión del test se encontró a sí misma y a su docstring. Un detector cuyo
+        # patrón aparece en su propio cuerpo no detecta el defecto, detecta su definición.
+        flaco = "curl" + ' -s -m "$ARRANQUE' + '_FRIO"'
+        gordo = "curl" + ' -s -N -m "$ARRANQUE' + '_FRIO"'
+        sueltos = [l.strip() for l in afuera.splitlines()
+                   if flaco in l or gordo in l]
+        self.assertEqual([], sueltos,
+                         "hay tests que identifican un curl de sonda con una cadena literal "
+                         "en vez de con `curls_de_sonda`. Dos guardias que nombran el mismo "
+                         "sujeto de dos formas se rompen el día que el sujeto cambia de "
+                         "forma sin cambiar de fondo, y el segundo aparece horas después:\n  "
+                         + "\n  ".join(sueltos))
+
+    def test_el_ayudante_encuentra_los_dos_curl_de_la_sonda(self):
+        """El control: sin esto, el de arriba lo aprueba un ayudante que no encuentra nada y
+        dos guardias que miran una lista vacía."""
+        c = (SCRIPTS / "_comun.sh").read_text()
+        halla = curls_de_sonda(c)
+        self.assertEqual(2, len(halla),
+                         f"la sonda manda DOS pedidos —el chico y el de 20 KB con 6 "
+                         f"herramientas— y el ayudante encontró {len(halla)}. Si encuentra uno, "
+                         f"el otro queda sin vigilar, y el grande es el que autoriza la "
+                         f"corrida:\n{halla}")
+
+
 class TestLaSuiteNoEnsuciaSuPropiaSalida(unittest.TestCase):
     """Toda corrida VERDE terminaba con un traceback de BrokenPipeError de veinte líneas.
 
@@ -10786,7 +10980,9 @@ class TestLaTerceraAuditoria(unittest.TestCase):
         tenerlo mal una vez."""
         c = (SCRIPTS / "_comun.sh").read_text()
         self.assertIn(': "${ARRANQUE_FRIO:=', c, "el número se declara una vez, con su medición")
-        self.assertIn('curl -s -m "$ARRANQUE_FRIO"', c, "la sonda lo usa")
+        self.assertTrue(curls_de_sonda(c),
+                        "la sonda no usa ARRANQUE_FRIO: con otra paciencia, un modelo "
+                        "desalojado se lee como plataforma caída")
         t = (SCRIPTS / "correr-todo.sh").read_text()
         self.assertIn('con_limite "$ARRANQUE_FRIO" oc --warm', t, "y el calentador también")
         self.assertNotRegex(c, r"curl -s -m 45", "no puede quedar el número viejo")
@@ -22995,7 +23191,10 @@ class TestLaClaveNoViajaEnLaLineaDeComandos(unittest.TestCase):
         lado. Un curl sin cabecera da 401 y el método lo leería como «la plataforma no
         responde», acusando a la plataforma de un defecto nuestro."""
         s = codigo_de(SCRIPTS / "_comun.sh")
-        n_curl = len(re.findall(r"\|\s*curl -s -m \"\$ARRANQUE_FRIO\"", s))
+        # `curls_de_sonda` es la ÚNICA definición de qué es un curl de sonda, y su docstring
+        # cuenta por qué: este guardia y el del arranque en frío la identificaban con la misma
+        # cadena literal, y los dos se rompieron el mismo día por un flag nuevo.
+        n_curl = len(curls_de_sonda(s))
         n_stdin = s.count("-H @-")
         self.assertGreater(n_curl, 0, "no hay ningún curl de sonda")
         self.assertEqual(n_curl, n_stdin,
