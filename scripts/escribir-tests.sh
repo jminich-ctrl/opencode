@@ -305,8 +305,16 @@ for id in "$@"; do
   # la mitad que faltaba del lado de los tests.
   if ! git -C "$RAIZ" worktree add -q -b "tests/$id" "$wt" 2>&1; then
     echo "✗ $id: no pude crear el worktree — es del entorno, no del test"
-    mkdir -p "$RAIZ/.metricas"
-    printf 'no pude crear el worktree %s\n' "$wt" > "$RAIZ/.metricas/entorno-$id"
+    # EN $BASE, NO EN $RAIZ. Su único lector —`clasificar_sin_tests` en `_comun.sh:1326`— y
+    # su único limpiador —`correr-todo.sh:358`— lo buscan en `$BASE/.metricas/`, y
+    # `BASE="$RAIZ/$PROYECTO"`. Con un proyecto en un subdirectorio, que es el caso de las 156
+    # filas reales del registro, el marcador se escribía donde nadie lo lee: la rama «no es el
+    # test ni la tarea, es el entorno» era INALCANZABLE POR CONSTRUCCIÓN, y cada caso así se
+    # informaba como «los tests de $id no pasaron su propia validación. Los escribe una
+    # persona o se repiensa la tarea» — con el agente sin haberse lanzado nunca. Medido el
+    # 2026-11-29. Lo vigila `test_el_marcador_de_entorno_se_escribe_donde_su_lector_lo_busca`.
+    mkdir -p "$BASE/.metricas"
+    printf 'no pude crear el worktree %s\n' "$wt" > "$BASE/.metricas/entorno-$id"
     break
   fi
   # El enunciado que el agente va a leer es el de ESTE worktree, recién salido de HEAD. Si

@@ -20,8 +20,17 @@ if [ ! -f "$REG" ]; then
   exit 0
 fi
 
-PROY="${PROYECTO:-.}" REGISTRO="$REG" RAIZ_REPO="$RAIZ" python3 - <<'PY'
-import collections, csv, os, statistics
+PROY="${PROYECTO:-.}" REGISTRO="$REG" RAIZ_REPO="$RAIZ" AQUI_SCRIPTS="$AQUI" python3 - <<'PY'
+import collections, csv, os, statistics, sys
+
+# El clasificador de a quién se le cobra un corte vive en UN solo lado, con su medición.
+# Se busca al lado de ESTE script y no al lado de los datos: el registro que se lee puede
+# pertenecer a otro repo —los tests de la suite arman uno falso— y ahí `_atribucion.py` no
+# está. Buscarlo junto a los datos hacía morir el bloque entero y el informe salía vacío, que
+# es peor que el defecto que vine a arreglar. Encontrado por la suite completa, no por los
+# tests del cambio.
+sys.path.insert(0, os.environ["AQUI_SCRIPTS"])
+from _atribucion import reparto
 
 proyecto = os.environ["PROY"]
 _lector = csv.DictReader(open(os.environ["REGISTRO"]))
@@ -242,8 +251,31 @@ if por_tarea:
     elif pct >= 30: print("→ 30-60%: tareas demasiado grandes o criterios flojos.")
     else:           print("→ <30%: el problema está en el plan, no en el modelo.")
 if errores:
-    print(f"Intentos perdidos por errores de plataforma: {errores} "
-          f"({errores * 100 // total_int}%) — no cuentan contra el modelo")
+    # NO se publica un total: se publica el REPARTO. Medido el 2026-11-29 sobre estas mismas
+    # 156 filas, esta línea decía «perdidos por errores de plataforma: 25 (16%)» y de esas 25
+    # sólo DOS eran la plataforma. Cuatro eran nuestro propio techo de 1200 s, siete el
+    # entorno del proyecto, tres el instrumento mandando más contexto que la ventana, y una lo
+    # decía con sus propias palabras: «permiso denegado por el arnés (NO es la plataforma)».
+    # El sesgo iba en una sola dirección —mejoraba lo nuestro y empeoraba lo de ellos—, que es
+    # lo que `_comun.sh:416` nombra como la peor clase de contaminación. Un total con la
+    # etiqueta equivocada es peor que no publicar nada.
+    DE_QUIEN = {
+        "plataforma":          "la plataforma",
+        "nuestro_techo":       "NUESTRO techo de tiempo",
+        "nuestro_instrumento": "NUESTRO instrumento",
+        "entorno_del_proyecto": "el entorno del proyecto",
+        "herramienta":         "la herramienta (OpenCode)",
+        "del_modelo":          "el modelo",
+        "codigo_http_ambiguo": "un código HTTP a secas: NO atribuible desde el motivo",
+        "sin_clasificar":      "⊘ sin clasificar",
+    }
+    rep_err = reparto(f.get("motivo", "") for f in filas if f["veredicto"] == "ERROR")
+    print(f"Intentos que no terminaron: {errores} ({errores * 100 // total_int}%), y de quién son:")
+    for cat, n in sorted(rep_err.items(), key=lambda kv: -kv[1]):
+        print(f"    {n:3}  {DE_QUIEN.get(cat, cat)}")
+    plat = rep_err.get("plataforma", 0)
+    print(f"  Los que NO cuentan contra el modelo son todos; los que cuentan contra la "
+          f"PLATAFORMA son {plat} ({plat * 100 // total_int}%).")
 # Los motivos repetidos son la señal más útil del registro: si tres tareas fallan por lo
 # mismo, el problema es del plan o del gate, no de las tareas.
 motivos = collections.Counter(f.get("motivo", "") for f in filas

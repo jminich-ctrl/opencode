@@ -8270,6 +8270,148 @@ class TestElCampoEstadoSeLeeEnUnSoloLugar(unittest.TestCase):
                          "como valor:\n  " + "\n  ".join(sospechosos))
 
 
+
+class TestElInstrumentoNoLeCobraAlModeloLoQueNoEsDelModelo(unittest.TestCase):
+    """Medido el 2026-11-29 sobre las 156 filas REALES de `.metricas/intentos.csv`.
+
+    El informe publicaba, textual:
+
+        Intentos perdidos por errores de plataforma: 25 (16%) — no cuentan contra el modelo
+
+    y de esas 25, **dos** eran la plataforma. El reparto real:
+
+        7  el entorno del proyecto (npm native binding ×5, pymysql, un import sin resolver)
+        5  un código HTTP a secas — NO atribuible desde el motivo
+        4  NUESTRO propio techo de 1200 s
+        3  NUESTRO instrumento (2 × más contexto que la ventana, 1 × permiso denegado)
+        2  la herramienta (OpenCode)
+        2  la plataforma
+        2  ⊘ motivo vacío
+
+    El sesgo iba en UNA dirección: mejoraba lo nuestro y empeoraba lo de ellos, que es lo que
+    `scripts/_comun.sh:416` nombra como «la peor clase de contaminación». Y una de las 25
+    decía con sus propias palabras «permiso denegado por el arnés (NO es la plataforma)»
+    mientras se contaba como plataforma."""
+
+    def atribucion(self):
+        import importlib.util
+        ruta = SCRIPTS / "_atribucion.py"
+        esp = importlib.util.spec_from_file_location("_atribucion_prueba", ruta)
+        mod = importlib.util.module_from_spec(esp)
+        esp.loader.exec_module(mod)
+        return mod
+
+    def test_cada_motivo_medido_cae_en_su_dueno(self):
+        """Los motivos son los REALES del registro, copiados tal como se guardan —truncados
+        incluidos—. El truncado importa: el motivo se guarda con `cut -c1-120`, y dos filas
+        terminan en «maximum context lengt», con la palabra partida. La primera versión del
+        clasificador exigía la palabra entera y las dejaba en `sin_clasificar`."""
+        de_quien_es = self.atribucion().de_quien_es
+        casos = {
+            "agente: Failed to start inference server for da003b52-aa5c": "plataforma",
+            "agente: memory_delivery_unavailable ": "plataforma",
+            "agente: el agente no respondió: límite total 1200s ": "nuestro_techo",
+            "agente: vLLM error: {\\ error\\ :{\\ message\\ :\\ This model's maximum context lengt":
+                "nuestro_instrumento",
+            "agente: permiso denegado por el arnés (NO es la plataforma): The user rejected p":
+                "nuestro_instrumento",
+            "agente: Error: Cannot find native binding. npm has a bug related to optional dep":
+                "entorno_del_proyecto",
+            "agente: Error: No module named 'pymysql'": "entorno_del_proyecto",
+            "agente: Error: Failed to resolve import  ../src/services/auth  from  frontend/te":
+                "entorno_del_proyecto",
+            "agente: Tool call not allowed while generating summary: tool.run ":
+                "herramienta",
+            "agente: 500  ": "codigo_http_ambiguo",
+            "": "sin_clasificar",
+            "algo que nadie vio nunca": "sin_clasificar",
+        }
+        for motivo, esperado in casos.items():
+            with self.subTest(motivo=motivo[:46]):
+                self.assertEqual(esperado, de_quien_es(motivo),
+                                 f"«{motivo[:70]}» se atribuye a «{de_quien_es(motivo)}» y es "
+                                 f"de «{esperado}»")
+
+    def test_un_codigo_http_a_secas_no_se_le_acredita_a_la_plataforma(self):
+        """Porque no se puede. `error_del_agente` extrae códigos HTTP de la salida del AGENTE,
+        y la salida del agente incluye lo que imprimen los tests del proyecto. En este repo hay
+        un test que afirma, literal, «Error en la búsqueda: 500 Internal Server Error»: su rojo
+        legítimo se registraba como error de plataforma, salía de la tasa de verde Y entraba en
+        las pérdidas. Resolverlo de verdad pide mirar el log, no el motivo; mientras no se
+        mire, la categoría tiene que decir que no sabe."""
+        afirmacion = (RAIZ / "ejemplo-clasificados" / "frontend" / "tests"
+                      / "test_search_frontend.test.ts")
+        if afirmacion.exists():
+            self.assertIn("500 Internal Server Error", afirmacion.read_text(),
+                          "si ese test cambió, la justificación de esta categoría necesita "
+                          "otra fuente: buscá otro test que imprima un código HTTP")
+        de_quien_es = self.atribucion().de_quien_es
+        self.assertEqual("codigo_http_ambiguo", de_quien_es("agente: 500  "))
+        self.assertNotEqual("plataforma", de_quien_es("agente: 503 Service Unavailable"),
+                            "un código suelto no alcanza para acusar a la plataforma")
+
+    def test_el_informe_publica_el_reparto_y_no_un_total(self):
+        s = codigo_de(SCRIPTS / "metricas.sh")
+        self.assertIn("from _atribucion import", s,
+                      "el informe clasifica por su cuenta en vez de usar el único "
+                      "clasificador: dos criterios para la misma atribución")
+        self.assertNotIn("errores de plataforma:", s,
+                         "el informe sigue llamando «de plataforma» a TODOS los intentos que "
+                         "no terminaron. Medido: de 25, dos lo eran")
+
+    def test_nadie_mas_atribuye_por_su_cuenta(self):
+        """El canario: un segundo clasificador de a quién se le cobra un corte es cómo el
+        número vuelve a mentir."""
+        caseros = []
+        for guion in sorted(list((RAIZ / "scripts").glob("*.sh"))
+                            + list((RAIZ / "scripts").glob("*.py"))):
+            if guion.name in ("_atribucion.py", "_comun.sh"):
+                continue        # `_comun.sh` DETECTA el error; no lo atribuye
+            s = guion.read_text()
+            if "errores de plataforma" in s or "no cuentan contra el modelo" in s:
+                if "_atribucion" not in s:
+                    caseros.append(guion.name)
+        self.assertEqual([], caseros,
+                         f"estos atribuyen pérdidas a la plataforma sin el clasificador "
+                         f"medido: {caseros}")
+
+    def test_el_marcador_de_entorno_se_escribe_donde_su_lector_lo_busca(self):
+        """El escritor usaba `$RAIZ/.metricas/` y su lector y su limpiador `$BASE/.metricas/`,
+        con `BASE="$RAIZ/$PROYECTO"`. Con el proyecto en un subdirectorio —el caso de las 156
+        filas reales, donde `proyecto` es siempre `ejemplo-*`— el marcador se escribía donde
+        nadie lo lee, así que la rama «no es el test ni la tarea, es el entorno» era
+        INALCANZABLE y cada caso se informaba como «los tests no pasaron su propia validación.
+        Los escribe una persona o se repiensa la tarea», con el agente sin lanzarse nunca."""
+        sitios = {}
+        for nombre in ("escribir-tests.sh", "correr-todo.sh"):
+            for linea in codigo_de(SCRIPTS / nombre).splitlines():
+                if "entorno-" in linea and ".metricas" in linea:
+                    sitios.setdefault(nombre, []).append(linea.strip())
+        lector = [l.strip() for l in codigo_de(SCRIPTS / "_comun.sh").splitlines()
+                  if "entorno-" in l and ".metricas" in l]
+        todas = [l for ls in sitios.values() for l in ls] + lector
+        self.assertGreaterEqual(len(todas), 3,
+                                f"esperaba el escritor, el lector y el limpiador: {todas}")
+        con_raiz = [l for l in todas if "$RAIZ/.metricas" in l or "RAIZ}/.metricas" in l]
+        self.assertEqual([], con_raiz,
+                         "el marcador de entorno se escribe o se lee bajo $RAIZ, y los otros "
+                         f"sitios usan $BASE: nunca se encuentran.\n  " + "\n  ".join(con_raiz))
+
+    def test_la_columna_modelo_se_lee_de_la_config_y_no_del_log(self):
+        """Dos resolvedores para el mismo hecho, y el que raspaba era el que mentía: medido,
+        hay 3 filas VERDE con la columna vacía (T17, T40, T41 de pacman), tres éxitos que el
+        dataset no puede atribuir a ningún modelo."""
+        for nombre in ("correr-tarea.sh", "escribir-tests.sh"):
+            s = codigo_de(SCRIPTS / nombre)
+            with self.subTest(guion=nombre):
+                self.assertIn("modelo_del_agente", s,
+                              "no usa el lector de la config para la columna `modelo`")
+                self.assertNotIn("[0-9a-f]{8}-[0-9a-f]{4}", s,
+                                 "raspa un UUID del log para la columna `modelo`: cuando el "
+                                 "log no lo trae, la columna queda vacía SIN marca de que la "
+                                 "medición falló, y esa fila sale de toda tasa por modelo")
+
+
 class TestLaSuiteNoEnsuciaSuPropiaSalida(unittest.TestCase):
     """Toda corrida VERDE terminaba con un traceback de BrokenPipeError de veinte líneas.
 

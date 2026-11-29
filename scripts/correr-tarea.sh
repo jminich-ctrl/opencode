@@ -238,9 +238,16 @@ lanzar() {
     # —`cerrar_con_gate` commitea sólo con rc 0, así que el commit prueba el verde—, y
     # `metricas.sh` las informaba como «nunca llegaron a verde» y además las descontaba como
     # pérdida de plataforma. Un ⊘ tapando un sí, contra el modelo y contra la tarea a la vez.
+    # La columna `modelo` se lee de la CONFIG, no se raspa del log. Raspar un UUID con un
+    # regex sin anclar deja la columna vacía cuando el log no lo trae o trae otro hash hex
+    # antes, y una columna vacía sin marca de que la medición falló es un dato que miente:
+    # medido el 2026-11-29, hay 3 filas VERDE con `modelo` vacío (T17, T40 y T41 de pacman),
+    # o sea tres éxitos que el dataset no puede atribuir a ningún modelo y que `de_un_modelo`
+    # saca de la tasa entera. `escribir-tests.sh:208` ya lo hacía bien con el mismo campo:
+    # dos resolvedores para el mismo hecho, y el que raspaba era el que mentía.
     anotar_intento "$id" "$(veredicto_registrado "$rc" "$error" "$log")" \
                    "$(( $(date +%s) - inicio ))" \
-                   "$(grep -m1 -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}' "$log" | cut -c1-8)" \
+                   "$(modelo_del_agente "${AGENTE:-ejecutor}" 2>/dev/null | cut -c1-8)" \
                    "$log"
     # El gate primero, siempre. Antes esto miraba el error del agente ANTES del código del
     # gate, así que una tarea verde e integrada se informaba como «ERROR del agente» —y el
