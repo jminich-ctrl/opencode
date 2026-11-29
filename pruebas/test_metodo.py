@@ -8767,6 +8767,102 @@ class TestElArquitectoTieneSusReglasDeFormaDentroDelProyecto(unittest.TestCase):
                       "commiteado viajaría con la huella del commit viejo y sin aviso")
 
 
+
+class TestUnProyectoNuevoNoHeredaTrampas(unittest.TestCase):
+    """Las cuatro trampas que `plantillas/` repartía de fábrica, medidas el 2026-11-29.
+
+    Ninguna se podía ver midiendo sobre los proyectos de ejemplo: **los dos ya tienen los
+    arreglos que la plantilla no tenía**, así que el defecto sólo aparecía en el proyecto
+    siguiente. Las cuatro tienen la misma forma, la que domina este repo: el arreglo vivía en
+    un lado y no en el otro."""
+
+    def ls_files(self, carpeta):
+        r = correr(f"git ls-files {carpeta}", RAIZ)
+        pref = f"{carpeta}/"
+        return [l[len(pref):] for l in r.stdout.split() if l.startswith(pref)]
+
+    def test_los_intocables_de_la_plantilla_se_leen_igual_anclados_y_no(self):
+        """El gate usa `grep -E` —busca en cualquier parte— y `validar-plan.py:469` usa
+        `patron.match` —ancla en la posición 0— sobre la MISMA regex. Sin anclar, los dos leen
+        lo mismo y no coinciden: sobre un árbol con la forma de clasificados el gate atrapaba
+        30 archivos y el validador 6, o sea que **el validador bendecía 24 que el gate
+        reprueba**, incluido todo `backend/tests/`. Una tarea que los declarara en su alcance
+        pasaba G0 y moría en el gate, dos corridas después."""
+        g = (PLANTILLAS / "gate.sh").read_text()
+        m = re.search(r"^INTOCABLES='(.+)'$", g, re.M)
+        self.assertIsNotNone(m, "no encontré INTOCABLES en la plantilla del gate")
+        patron = m.group(1)
+        for carpeta in sorted(p.name for p in RAIZ.glob("ejemplo-*") if p.is_dir()):
+            archivos = self.ls_files(carpeta)
+            with self.subTest(proyecto=carpeta):
+                self.assertTrue(archivos, "no pude listar archivos")
+                gate = {f for f in archivos if re.search(patron, f)}
+                validador = {f for f in archivos if re.match(patron, f)}
+                self.assertEqual(gate, validador,
+                                 f"la regex de INTOCABLES de la plantilla no está anclada, así "
+                                 f"que el gate y el validador la leen distinto. El validador "
+                                 f"bendice {len(gate - validador)} archivo(s) que el gate "
+                                 f"reprueba: {sorted(gate - validador)[:4]}")
+
+    def test_el_camino_documentado_copia_FORMA_md(self):
+        """El arquitecto lee sus reglas de forma de `FORMA.md`. `asegurar_forma` lo instala
+        mecánicamente en el primer lanzamiento, pero el primer lanzamiento FRENA pidiendo el
+        commit: si la guía no lo nombra, el que arranca un proyecto se come ese freno sin
+        saber por qué."""
+        guia = (RAIZ / "EMPEZAR.md").read_text()
+        self.assertIn("FORMA.md", guia,
+                      "EMPEZAR.md no nombra FORMA.md: un proyecto nuevo no sabe que existe")
+
+    def test_el_conteo_de_ADAPTAR_de_la_guia_es_el_real(self):
+        """Cada plantilla declara en su propio encabezado cuántos `ADAPTAR` tiene —`gate.sh`
+        dice TRES, `correr-suite.sh` dice DOS funciones— y la guía que manda copiarlas decía
+        CUATRO para el gate. Un número en la prosa que nadie cruza contra su sujeto es la forma
+        más barata de esta familia y la que más veces aparece.
+
+        El cruce es guía ↔ encabezado del propio archivo, y no guía ↔ cantidad de líneas
+        marcadas, porque el encabezado es quien define qué cuenta: `correr-suite.sh` nombra sus
+        DOS funciones en el encabezado y marca una sola línea. La primera versión de este test
+        contaba líneas y dio un rojo falso — medir una cosa y concluir sobre otra."""
+        PALABRAS = {"una": 1, "UNA": 1, "dos": 2, "DOS": 2, "tres": 3, "TRES": 3,
+                    "cuatro": 4, "CUATRO": 4, "cinco": 5, "CINCO": 5}
+
+        def numero(texto):
+            return {v for k, v in PALABRAS.items() if k in texto}
+
+        guia = (RAIZ / "EMPEZAR.md").read_text()
+        for nombre in ("gate.sh", "correr-suite.sh"):
+            cuerpo = (PLANTILLAS / nombre).read_text()
+            cabecera = next((l for l in cuerpo.splitlines()
+                             if "ADAPTAR" in l and "PLANTILLA" in l), "")
+            linea = next((l for l in guia.splitlines()
+                          if f"plantillas/{nombre}" in l and "ADAPTAR" in l), None)
+            with self.subTest(plantilla=nombre):
+                self.assertTrue(cabecera,
+                                f"{nombre} no declara en su encabezado cuántos ADAPTAR tiene")
+                self.assertIsNotNone(linea,
+                                     f"la guía no dice cuántos ADAPTAR tiene {nombre}")
+                suyo, dice = numero(cabecera), numero(linea)
+                self.assertTrue(suyo & dice,
+                                f"la guía y el archivo dicen números distintos.\n"
+                                f"    {nombre} dice {sorted(suyo)}: {cabecera.strip()[:76]}\n"
+                                f"    la guía dice {sorted(dice)}: {linea.strip()[:76]}")
+
+    def test_la_suite_reservada_se_copia_donde_el_gate_la_busca(self):
+        """Los tres gates la buscan en el PADRE DEL REPO. La plantilla decía `~/reservados-…`,
+        que coincide sólo si el repo vive directo en `$HOME` —como pasa en el repo del método,
+        que es donde se escribió esa línea—. Con el repo en `~/proyectos/` dejan de coincidir y
+        el gate no encuentra la suite. `EMPEZAR.md:142` ya decía `../reservados-…`: el arreglo
+        vivía en la guía y no en la plantilla."""
+        t = (PLANTILLAS / "test_reservado.py").read_text()
+        self.assertIn("../reservados-", t,
+                      "la plantilla no manda copiar la suite reservada al padre del repo")
+        self.assertNotIn("mkdir ~/reservados", t,
+                         "sigue mandando a `~`, que es el padre del repo sólo por accidente")
+        gate = (PLANTILLAS / "gate.sh").read_text()
+        self.assertIn("rev-parse --show-toplevel", gate[gate.index("RESERVADOS="):][:220],
+                      "el gate ya no la busca ahí: este test se escribió sobre esa premisa")
+
+
 class TestLaSuiteNoEnsuciaSuPropiaSalida(unittest.TestCase):
     """Toda corrida VERDE terminaba con un traceback de BrokenPipeError de veinte líneas.
 

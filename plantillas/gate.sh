@@ -107,7 +107,14 @@ echo "base del diff: $(echo "$BASE_REF" | cut -c1-12) — $ORIGEN_BASE"
 # scripts intactos» mientras el agente editaba su propio test — la regla dura nº3 de
 # AGENTS.md. `ejemplo-clasificados` lo adaptó bien; la plantilla quedó con la lista corta y
 # el encabezado no la marca como ADAPTAR.
-INTOCABLES='(^|/)(test_[^/]*\.py|[^/]*_test\.py|[^/]*\.(test|spec)\.[jt]sx?)$|^scripts/|(^|/)tests/'
+# ANCLADO AL INICIO DE LA RUTA, todos los alternantes. Medido el 2026-11-29: sin anclar, el
+# gate usa `grep -E` (busca en cualquier parte) y `validar-plan.py:469` usa `patron.match`
+# (ancla en la posición 0), así que los dos leen la MISMA regex y no coinciden. Sobre un árbol
+# con la forma de ejemplo-clasificados —111 archivos— el gate atrapaba 30 y el validador 6:
+# **el validador bendecía 24 archivos que el gate reprueba**, incluido todo `backend/tests/`.
+# Una tarea que los declarara en su alcance pasaba G0 y moría en el gate, dos corridas después.
+# Con el anclado: 30 y 30, y lo que el GATE atrapa no cambia en ninguno de los dos proyectos.
+INTOCABLES='^(.*/)?(test_[^/]*\.py|[^/]*_test\.py|[^/]*\.(test|spec)\.[jt]sx?)$|^scripts/|^(.*/)?tests/'
 if [ -n "${TAREA:-}" ]; then
   echo "── 0. Integridad"
   # --relative: git informa rutas desde la raíz del repo, y acá razonamos en rutas del

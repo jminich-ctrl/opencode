@@ -46,8 +46,9 @@ mkdir -p tareas scripts src tests
 touch src/__init__.py tests/__init__.py       # el gate descubre los tests como paquete
 printf '__pycache__/\n*.pyc\nnode_modules/\n.venv\n.entorno\n.mysql/\n.tarea.log\n.plan.log\n.segundos\n.opencode-data/\n.metricas/\n.artefactos/\n.base-ref\n.tests-base\nPLAN.md.previo\n' > .gitignore
 cp $AGENTES/plantillas/PLAN.md .
-cp $AGENTES/plantillas/gate.sh scripts/            # el juez; buscá "ADAPTAR": son cuatro líneas
-cp $AGENTES/plantillas/correr-suite.sh scripts/    # CÓMO se corre tu suite: el gate lo exige y da rojo si falta
+cp $AGENTES/plantillas/FORMA.md .                  # las reglas de FORMA que el arquitecto lee: va COMMITEADO
+cp $AGENTES/plantillas/gate.sh scripts/            # el juez; buscá "ADAPTAR": son TRES líneas
+cp $AGENTES/plantillas/correr-suite.sh scripts/    # CÓMO se corre tu suite (DOS «ADAPTAR»); el gate da rojo si falta
 cp $AGENTES/plantillas/_arquitectura.py scripts/   # el gate de coherencia; declará TUS capas o da rojo
 cp $AGENTES/plantillas/pre-deploy.sh scripts/      # G4, para cuando llegues
 cp $AGENTES/AGENTS.md .                       # las reglas del ejecutor; adaptalas a tu proyecto

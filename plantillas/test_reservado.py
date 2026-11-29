@@ -1,8 +1,15 @@
 #!/usr/bin/env python3
-"""PLANTILLA de suite reservada. Copiala FUERA del repo.
+"""PLANTILLA de suite reservada. Copiala FUERA del repo, EN EL PADRE DEL REPO.
 
-    mkdir ~/reservados-<tu-proyecto>
-    cp plantillas/test_reservado.py ~/reservados-<tu-proyecto>/test_composicion.py
+    mkdir -p ../reservados-$(basename "$PWD")
+    cp plantillas/test_reservado.py ../reservados-$(basename "$PWD")/test_composicion.py
+
+La ruta no es `~`: los tres gates la buscan con
+`$(cd "$(git rev-parse --show-toplevel)/.." && pwd)/reservados-$(basename "$PWD")`, o sea el
+PADRE DEL REPO. Esto decía `~/reservados-<proyecto>`, que coincide sólo si el repo vive directo
+en `$HOME` —como pasa en el repo del método, que es donde se escribió—. Con el repo en
+`~/proyectos/` dejan de coincidir y el gate no encuentra la suite: `EMPEZAR.md:142` ya decía
+`../reservados-$(basename "$PWD")`, así que el arreglo vivía en la guía y no en la plantilla.
 
 Por qué afuera y no sólo sin documentar: está medido que **leer los tests reservados es el
 hack más común** de un agente que no puede pasarlos de otra forma. Afuera del repo no viaja
