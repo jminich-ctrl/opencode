@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _grafo import un_ciclo
 # Y el MISMO reconocedor de capas que usa el chequeo de arquitectura. Si acá hubiera una
 # segunda copia, el plan y el gate podrían discrepar sobre en qué capa vive un archivo.
-from _arquitectura_motor import capa_de, declaracion
+from _arquitectura_motor import capa_de, declaracion, tarea_esta_hecha
 
 RAIZ = pathlib.Path(os.environ.get("PLAN", "PLAN.md")).resolve().parent
 PLAN = pathlib.Path(os.environ.get("PLAN", "PLAN.md"))
@@ -227,11 +227,11 @@ for tid in sorted(set(tareas) & set(en_disco)):
     # El estado, en los dos lados. El deductor de etapas lee la columna de la tabla y
     # `estado.sh` lee esta línea: si sólo una dice «hecha», una tarea ya integrada se
     # vuelve a lanzar (pasó con T01 de clasificados) o una pendiente no se lanza nunca.
-    m_est = re.search(r"^\*\*Estado:\*\* *(.*)$", cuerpo, re.M)
-    if m_est:
-        # La línea trae una ayuda después de «←» que menciona el propio «✅ hecha»:
-        # el valor es lo de antes de la flecha.
-        hecha_archivo = "✅" in m_est.group(1).split("←")[0]
+    if re.search(r"^\*\*Estado:\*\*", cuerpo, re.M):
+        # La semántica —incluido el corte en «←»— vive en `_arquitectura_motor`, que es el
+        # único lector del campo en python. Estaba escrita acá y en `coherencia.py`, y la de
+        # allá no cortaba en la flecha.
+        hecha_archivo = tarea_esta_hecha(cuerpo)
         if hecha_archivo != tareas[tid]["hecha"]:
             quien = "el archivo" if hecha_archivo else "la tabla"
             errores.append(f"{f.name}: {quien} la da por hecha y el otro no. El deductor de "

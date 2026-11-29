@@ -8208,6 +8208,68 @@ class TestUnSujetoVigiladoPorDosGuardiasSeIdentificaUnaSolaVez(unittest.TestCase
                          f"corrida:\n{halla}")
 
 
+
+class TestElCampoEstadoSeLeeEnUnSoloLugar(unittest.TestCase):
+    """Medido el 2026-11-29. `plantillas/TAREA.md:3` reparte el campo con una ayuda después de
+    «←» que MENCIONA el propio «✅ hecha»:
+
+        **Estado:** pendiente   ← al mergearla: `✅ hecha` (`estado.sh` lee esta línea)
+
+    `validar-plan.py` cortaba en la flecha, con un comentario explicando por qué.
+    `coherencia.py` no. Resultado: para los 11 de 37 enunciados de clasificados que copian el
+    decorado, los dos jueces del método decían cosas OPUESTAS sobre la misma tarea. Y había un
+    TERCER lector con su propio criterio en `juntar_veredictos.py`.
+
+    Lo que hace esto grave no es el desacuerdo: es que tapaba otro defecto. Con T05c leída
+    como hecha, el cruce de orden de etapas no la consideraba, así que el falso positivo del
+    índice por nombre de archivo no se manifestaba. Arreglar uno solo de los dos habría
+    destapado un rojo falso que acusaba a la tarea equivocada y que, obedecido, creaba un
+    ciclo."""
+
+    def test_ningun_script_en_python_decide_hecha_por_su_cuenta(self):
+        casero = []
+        for guion in sorted((RAIZ / "scripts").glob("*.py")):
+            if guion.name == "_arquitectura_motor.py":
+                continue        # es la casa de la semántica
+            s = guion.read_text()
+            if "Estado:**" not in s:
+                continue
+            if not ("hecha" in s or "✅" in s):
+                continue        # sólo escribe el campo, no lo juzga
+            if "tarea_esta_hecha" not in s:
+                casero.append(guion.name)
+        self.assertEqual([], casero,
+                         "estos scripts deciden si una tarea está hecha con su propio "
+                         "criterio en vez de con `tarea_esta_hecha`. Tres criterios para el "
+                         "mismo campo es cómo dos jueces del método terminan diciendo cosas "
+                         f"opuestas sobre la misma tarea: {casero}")
+
+    def test_los_lectores_en_bash_estan_anclados_al_valor(self):
+        """El otro lado del cruce, y la razón por la que la unificación no los incluye: los
+        lectores en bash ya están anclados al INICIO del valor, así que el decorado no les
+        afecta. Un lector en bash y uno en python no pueden compartir función; lo que tienen
+        que compartir es la semántica, y esto verifica que la compartan."""
+        sospechosos = []
+        for guion in sorted((RAIZ / "scripts").glob("*.sh")):
+            for linea in codigo_de(guion).splitlines():
+                if "Estado:" not in linea or ("hecha" not in linea and "✅" not in linea):
+                    continue
+                # Sólo las líneas que LEEN. En bash una lectura del campo pasa por `grep`,
+                # `awk` o un `case`; el `sed 's/^\\*\\*Estado:\\*\\*.*/**Estado:** ✅ hecha/'
+                # de `_comun.sh` ESCRIBE el valor —y su lado patrón sí está anclado—, así que
+                # contarlo era un falso positivo de esta canaria, encontrado al escribirla.
+                if not any(cmd in linea for cmd in ("grep", "awk", "case ")):
+                    continue
+                # Anclado = el patrón fija lo que viene JUSTO después del campo. Sin eso, el
+                # «✅ hecha» que la plantilla pone dentro de la ayuda cuenta como valor.
+                if "^\\*\\*Estado:" not in linea and "^**Estado:" not in linea:
+                    sospechosos.append(f"{guion.name}: {linea.strip()[:88]}")
+        self.assertEqual([], sospechosos,
+                         "estas líneas leen el campo sin anclar al inicio del valor, así que "
+                         "el «✅ hecha» que la plantilla pone DENTRO de la ayuda les cuenta "
+                         "como valor:\n  " + "\n  ".join(sospechosos))
+
+
 class TestLaSuiteNoEnsuciaSuPropiaSalida(unittest.TestCase):
     """Toda corrida VERDE terminaba con un traceback de BrokenPipeError de veinte líneas.
 
@@ -9522,10 +9584,81 @@ class TestNadieCruzabaLasTareasEntreSi(unittest.TestCase):
             "    return hashlib.sha256(password.encode()).hexdigest()\n")
         return d
 
-    def tarea(self, d, tid, contrato="", alcance=""):
+    def tarea(self, d, tid, contrato="", alcance="", tocar=None, estado="pendiente",
+              depende=None):
+        """`tocar`, `estado` y `depende` son para el cruce de ORDEN de etapas, que lee esos
+        tres campos. Los valores por omisión dejan idénticas las llamadas que ya existían:
+        sin `tocar` y sin `depende` los campos no se escriben."""
+        campos = f"**Estado:** {estado}\n"
+        if depende is not None:
+            campos += f"**Depende de:** {depende}\n"
+        if tocar is not None:
+            campos += f"**Archivos que podés tocar:** {tocar}\n"
         (d / "tareas" / f"{tid}-x.md").write_text(
-            f"# {tid} — una cosa\n\n**Estado:** pendiente\n\n"
+            f"# {tid} — una cosa\n\n{campos}\n"
             f"## Alcance\n\nEntra:\n{alcance}\n\n## Contrato\n\n```python\n{contrato}\n```\n")
+
+    def test_tres_archivos_con_el_mismo_nombre_en_tres_capas_no_se_confunden(self):
+        """El falso rojo medido el 2026-11-29 en clasificados, reproducido.
+
+        El índice de «quién provee qué» usaba el NOMBRE DEL ARCHIVO como clave, así que
+        `datos/ads.py`, `servicios/ads.py` y `rutas/ads.py` —T05a, T05b y T05c— proveían las
+        tres el símbolo `ads`. El cruce de orden filtraba por símbolo y nunca miraba el
+        módulo, así que acusaba a T05b de no declarar una dependencia de T05c cuando el
+        archivo que importa lo entrega T05a, que está hecha y T05b YA declara.
+
+        Y el arreglo que el rojo pedía habría creado un CICLO: T05c ya depende de T05b. Un
+        juez que acusa al sujeto equivocado es peor que uno callado, porque el que obedece
+        rompe el plan."""
+        d = self.proyecto_de_juguete()
+        self.tarea(d, "T05a", tocar="app/datos/ads.py", estado="✅ hecha")
+        self.tarea(d, "T05b", tocar="app/servicios/ads.py", depende="T05a",
+                   contrato="from app.datos import ads")
+        self.tarea(d, "T05c", tocar="app/rutas/ads.py", depende="T05b")
+        r = self.correr(d)
+        # Sólo las líneas de ACUSACIÓN. T05c aparece legítimamente en el aviso de cobertura
+        # —no declara imports— y confundir las dos cosas haría que este test diera rojo por
+        # donde el chequeo tiene razón.
+        acusaciones = [l for l in r.stdout.splitlines() if "✗" in l]
+        self.assertEqual([], [l for l in acusaciones if "T05c" in l],
+                         f"acusa a la tarea de la capa equivocada: `rutas/ads.py` no puede "
+                         f"satisfacer un `from app.datos import ads`\n{r.stdout}{r.stderr}")
+        self.assertEqual(r.returncode, 0,
+                         f"la dependencia real está declarada y su proveedora está hecha:\n"
+                         f"{r.stdout}{r.stderr}")
+
+    def test_pero_una_dependencia_de_orden_que_falta_de_verdad_sigue_dando_rojo(self):
+        """EL BRAZO NEGATIVO del test de arriba. Angostar un filtro es la forma más fácil de
+        apagar un chequeo sin darse cuenta: si el cruce de módulo dejara pasar todo, el test
+        de arriba quedaría verde por la razón equivocada y nadie lo notaría."""
+        d = self.proyecto_de_juguete()
+        self.tarea(d, "T10", tocar="app/datos/ads.py")          # pendiente, y la provee
+        self.tarea(d, "T11", tocar="app/rutas/ads.py",          # la consume y NO la declara
+                   contrato="from app.datos import ads")
+        r = self.correr(d)
+        self.assertEqual(r.returncode, 1,
+                         f"T11 importa de `app.datos`, lo entrega T10 que está pendiente, y "
+                         f"no la declara en «Depende de»: eso es el rojo que este cruce "
+                         f"existe para dar\n{r.stdout}{r.stderr}")
+        self.assertIn("T10", r.stdout, f"y tiene que nombrar a T10:\n{r.stdout}")
+
+    def test_el_decorado_de_la_plantilla_no_vuelve_hecha_una_tarea_pendiente(self):
+        """La línea que `plantillas/TAREA.md` reparte trae, después de «←», una ayuda que
+        MENCIONA el propio «✅ hecha». `coherencia.py` no cortaba en la flecha y
+        `validar-plan.py` sí, así que los dos jueces del método decían cosas opuestas sobre la
+        misma tarea. Son 59 bytes de ayuda que volvían ciego a un juez.
+
+        Y tapaba el defecto de arriba: con la proveedora leída como hecha, el cruce de orden
+        no la consideraba y el falso positivo del índice por nombre no se manifestaba. Los dos
+        se tapaban entre sí, así que arreglar uno solo habría destapado un rojo falso."""
+        d = self.proyecto_de_juguete()
+        decorado = "pendiente   ← al mergearla: `✅ hecha` (`estado.sh` lee esta línea)"
+        self.tarea(d, "T10", tocar="app/datos/ads.py", estado=decorado)
+        self.tarea(d, "T11", tocar="app/rutas/ads.py", contrato="from app.datos import ads")
+        r = self.correr(d)
+        self.assertEqual(r.returncode, 1,
+                         f"T10 está PENDIENTE: el «✅ hecha» de esa línea es parte de la "
+                         f"ayuda, no del valor del campo\n{r.stdout}{r.stderr}")
 
     def correr(self, d):
         return correr(f"python3 {self.CHEQUEO}", d)

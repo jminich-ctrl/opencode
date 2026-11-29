@@ -42,7 +42,7 @@ import sys
 # arquitectura y `validar-plan.py`. Tres copias de esto podrían discrepar sobre qué capas
 # declaró el proyecto, y el desacuerdo no lo vería nadie.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _arquitectura_motor import capa_de, declaracion
+from _arquitectura_motor import capa_de, declaracion, tarea_esta_hecha
 
 # `sys.stdlib_module_names` existe desde Python 3.10 y este chequeo no puede andar sin ella.
 # Sin esta guarda el script moría con `AttributeError: module 'sys' has no attribute
@@ -109,6 +109,30 @@ def tareas(base: pathlib.Path):
 # clasificados, y T05c —la única tarea sin bloque `## Contrato`— quedaba sin cruzar entera
 # mientras el veredicto decía «34 tareas cruzadas».
 RE_IMPORT_EN_PROSA = re.compile(r"`(from\s+[A-Za-z_][\w.]*\s+import\s+[^`]+)`")
+
+
+def la_carpeta_puede_ser_el_modulo(modulo: str, carpeta: str) -> bool:
+    """¿Un archivo declarado en `carpeta` puede ser el módulo `modulo`?
+
+    Compara por SUFIJO de componentes, no por igualdad, porque la raíz del paquete no está
+    declarada en ninguna parte: `backend/app/datos/ads.py` se importa como
+    `backend.app.datos.ads` o como `app.datos.ads` según dónde arranque el paquete, y las dos
+    son legítimas. Lo que NO puede pasar es que `servicios/ads.py` satisfaga un
+    `from backend.app.datos import ads`.
+
+    Existe por un falso rojo medido el 2026-11-29 en clasificados: el índice de «quién provee
+    qué» usaba el NOMBRE DEL ARCHIVO como clave, así que `datos/ads.py`, `servicios/ads.py` y
+    `rutas/ads.py` —T05a, T05b y T05c— proveían las tres el mismo símbolo `ads`. El cruce de
+    orden de etapas filtraba por símbolo y nunca miraba el módulo, así que acusaba a T05b de
+    no declarar una dependencia de T05c cuando el archivo que importa lo entrega T05a, que
+    está hecha y T05b YA declara. Y el arreglo que el rojo pedía habría creado un ciclo: T05c
+    ya depende de T05b.
+
+    «Nombrar la cosa no alcanza»: hay que nombrar DÓNDE vive."""
+    a = [x for x in modulo.split(".") if x]
+    b = [x for x in pathlib.PurePosixPath(carpeta).parts if x not in ("", ".", "/")]
+    n = min(len(a), len(b))
+    return n > 0 and a[-n:] == b[-n:]
 
 
 def candidatos_del_modulo(base: pathlib.Path, modulo: str):
@@ -575,7 +599,9 @@ def tareas_que_la_dan_por_hecha(textos: dict, tabla: str):
 #   · tarea hecha     → ROJO, y el sujeto es el veredicto: figura hecha y su código no puede
 #                       funcionar, así que su gate dio un verde falso y hay que reabrirla.
 # Eso es lo contrario de ablandar: convierte un bloqueo mudo en la acusación correcta.
-RE_ESTADO = re.compile(r"^\*\*Estado:\*\*\s*(.+)$", re.M)
+# El campo `Estado` NO se lee acá: la semántica vive en `_arquitectura_motor.tarea_esta_hecha`,
+# porque `validar-plan.py` la leía cortando en «←» y esto no, y los dos jueces del método
+# decían cosas opuestas sobre la misma tarea. Ver el docstring de esa función.
 RE_TOCAR = re.compile(r"^\*\*Archivos que podés tocar:\*\*\s*(.+)$", re.M)
 
 
@@ -589,9 +615,7 @@ def duenio_del_archivo(textos: dict, ruta: str):
         declarados = [a.strip().lstrip("./") for a in m.group(1).split(",")]
         if not any(ruta == d or ruta.endswith("/" + d) or d.endswith("/" + ruta) for d in declarados):
             continue
-        e = RE_ESTADO.search(texto)
-        estado = (e.group(1) if e else "").lower()
-        return tid, ("hecha" in estado or "✅" in estado)
+        return tid, tarea_esta_hecha(texto)
     return None, False
 
 
@@ -613,9 +637,7 @@ def duenios_del_archivo(textos: dict, ruta: str):
         if not any(ruta == d or ruta.endswith("/" + d) or d.endswith("/" + ruta)
                    for d in declarados):
             continue
-        e = RE_ESTADO.search(texto)
-        estado = (e.group(1) if e else "").lower()
-        encontrados.append((tid, "hecha" in estado or "✅" in estado))
+        encontrados.append((tid, tarea_esta_hecha(texto)))
     return encontrados
 
 
@@ -660,6 +682,7 @@ def main():
     # Qué símbolo provee cada tarea, según los imports de LOS DEMÁS contratos no: según lo que
     # su propio contrato define. Un contrato declara `def f(...)`, y eso es lo que promete.
     provee = {}
+    carpeta_del_submodulo = {}
     for tid, texto in textos.items():
         for bloque in RE_BLOQUE.findall(texto):
             for m in re.finditer(r"^\s*(?:async\s+)?def\s+([a-z_][a-z0-9_]*)", bloque, re.M):
@@ -681,7 +704,12 @@ def main():
         if not m:
             continue
         for ruta in re.findall(r"[A-Za-z0-9_./-]+\.py", m.group(1)):
-            provee.setdefault(pathlib.Path(ruta).stem, []).append(tid)
+            stem = pathlib.Path(ruta).stem
+            provee.setdefault(stem, []).append(tid)
+            # Y DÓNDE lo provee, que es lo que faltaba: sin la carpeta, tres archivos con el
+            # mismo nombre en tres capas distintas son indistinguibles para el cruce.
+            carpeta_del_submodulo.setdefault((stem, tid), set()).add(
+                str(pathlib.PurePosixPath(ruta).parent))
 
     rojos, avisos = [], []
 
@@ -813,9 +841,7 @@ def main():
 
     pendiente = {}
     for tid, texto in textos.items():
-        e = RE_ESTADO.search(texto)
-        est = (e.group(1) if e else "").lower()
-        pendiente[tid] = not ("hecha" in est or "✅" in est)
+        pendiente[tid] = not tarea_esta_hecha(texto)
 
     for tid, texto in sorted(textos.items()):
         antes = _cierre(tid)
@@ -826,8 +852,15 @@ def main():
             # ¿Está ya en el tronco? Entonces el consumidor puede correr.
             if any(c.is_file() for c in candidatos_del_modulo(base, modulo)):
                 continue
+            def provee_en_ese_modulo(p):
+                carpetas = carpeta_del_submodulo.get((simbolo, p))
+                if carpetas is None:
+                    return True     # lo provee como símbolo real (un `def`), sin ruta que cruzar
+                return any(la_carpeta_puede_ser_el_modulo(modulo, c) for c in carpetas)
+
             proveedores = [p for p in provee.get(simbolo, [])
-                           if p != tid and pendiente.get(p, False)]
+                           if p != tid and pendiente.get(p, False)
+                           and provee_en_ese_modulo(p)]
             sin_ordenar = [p for p in proveedores if p not in antes]
             if not proveedores or not sin_ordenar:
                 continue

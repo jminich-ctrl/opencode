@@ -34,6 +34,7 @@ import ast
 import csv
 import datetime
 import pathlib
+import re
 
 def modulos_del_proyecto(raiz):
     """Un nodo por archivo, identificado por su RUTA relativa sin `.py` (`datos/ads`).
@@ -356,4 +357,33 @@ def verificar(capas, requeridas, raiz, registro):
         pass
 
     return 1 if problemas else 0
+
+
+def tarea_esta_hecha(texto):
+    """¿El enunciado se declara hecho? UNA semántica para los dos lectores en python.
+
+    La línea del campo trae, por plantilla, una ayuda después de «←» que MENCIONA el propio
+    «✅ hecha»:
+
+        **Estado:** pendiente   ← al mergearla: `✅ hecha` (`estado.sh` lee esta línea)
+
+    `validar-plan.py` cortaba en la flecha —con un comentario explicando por qué— y
+    `coherencia.py` no. Resultado medido el 2026-11-29 sobre T05c de clasificados, y sobre los
+    11 de 37 enunciados que copian el decorado: los dos jueces del método decían cosas
+    OPUESTAS sobre la misma tarea, uno pendiente y el otro hecha. Son 59 bytes de ayuda que
+    volvían ciego a un juez.
+
+    Y tapaba un segundo defecto: con T05c leída como hecha, el cruce de orden de etapas no la
+    consideraba, así que el falso positivo del índice por nombre de archivo no se manifestaba.
+    Los dos defectos se tapaban entre sí, y arreglar uno solo habría destapado un rojo falso.
+
+    Acepta «hecha» y «✅», que es lo que ya aceptan los lectores en bash de
+    `auditar-cerradas.sh` y `correr-plan.sh`. Verificado el 2026-11-29: ningún enunciado de
+    los dos proyectos dice «hecha» sin el ✅, así que unificar no cambia ningún veredicto de
+    hoy; cambia el de mañana, cuando alguien escriba uno sin el emoji."""
+    m = re.search(r"^\*\*Estado:\*\*\s*(.*)$", texto, re.M)
+    if not m:
+        return False
+    valor = m.group(1).split("←")[0].lower()
+    return "hecha" in valor or "✅" in valor
 

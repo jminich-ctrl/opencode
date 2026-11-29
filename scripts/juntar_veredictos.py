@@ -35,6 +35,9 @@ import json
 import pathlib
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from _arquitectura_motor import tarea_esta_hecha
+
 
 def leer_nativos(directorio):
     """Un archivo por corrida, llamado como la corrida. El emisor no escribe su propio nombre
@@ -63,7 +66,12 @@ def estado_del_enunciado(r):
     """`✅ hecha` en el enunciado es el resultado filtrado a la entrada. Se CUENTA, no se
     corrige: un enunciado reescrito ya no es el que el agente vio."""
     e = r.get("enunciado") or ""
-    if "Estado:** ✅" in e:
+    # La semántica del campo vive en `_arquitectura_motor`: era el TERCER lector del mismo
+    # campo con su propio criterio, y tres criterios es cómo empieza la divergencia. El
+    # anterior era un `in` suelto que ni cortaba en «←». Verificado el 2026-11-29 sobre los
+    # 103 registros con enunciado que hay en el repo: cero clasificaciones cambian. ⊘ los
+    # 1335 que menciona el docstring de arriba no están acá, así que ese reparto no lo medí.
+    if tarea_esta_hecha(e):
         return "hecha"
     return "pendiente" if "pendiente" in e else "otro"
 
