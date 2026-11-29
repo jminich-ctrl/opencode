@@ -33,6 +33,7 @@ Tres cosas, y la segunda es la que casi nadie hace:
 import ast
 import csv
 import datetime
+import collections
 import pathlib
 import re
 
@@ -406,3 +407,35 @@ def fila_esta_hecha(celdas):
         return False
     valor = str(celdas[-1]).split("←")[0].lower()
     return "hecha" in valor or "✅" in valor
+
+
+def censo_de_la_tabla(texto_del_plan):
+    """Las tareas que la TABLA del plan declara: id → deps, archivos, hecha.
+
+    UN solo parser de la tabla de tareas, porque los censos duplicados son el defecto que
+    domina este repo. Medido el 2026-11-29: `coherencia.py` enumeraba `tareas/*.md` y nunca
+    leia PLAN.md, `validar-plan.py` cruzaba el directorio contra la tabla, y `_etapas.py` leia
+    solo la tabla. Cuando una tarea se parte en tres y su fila sale de la tabla, `validar-plan`
+    la informa como huerfana y limpia su rojo, y `coherencia` sigue juzgandola como tarea viva:
+    tres rojos de orden contra su propia sucesora. El lazo de G0 no puede cerrar con ningun
+    modelo mientras los dos jueces no cuenten lo mismo.
+
+    Vive aca y no en `_etapas.py` para que el juez pueda preguntar sin importar un script."""
+    tareas = collections.OrderedDict()
+    for linea in re.findall(r"^\|\s*T\d+[a-z]?\s*\|.*$", texto_del_plan, re.M):
+        celdas = [c.strip() for c in linea.strip("|").split("|")]
+        tid = celdas[0]
+        # Un plan puede tener mas de una tabla indexada por tarea (la de tareas y la de tests
+        # que hay que escribir). Sin esto la segunda pisaba a la primera y todas las tareas
+        # quedaban sin dependencias: ocho tareas en una sola etapa, en paralelo.
+        if tid in tareas or len(celdas) < 4:
+            continue
+        # Por posicion, no por texto suelto: | # | Tarea | Depende de | Archivos | Estado |
+        deps = set(re.findall(r"T\d+[a-z]?", celdas[2]))
+        deps.discard(tid)
+        # Con o sin backticks: el plan de Pacman los usaba y el de clasificados no, y por eso
+        # los choques de archivo no se detectaban.
+        archivos = {a.strip(" `") for a in re.split(r"[,\s]+", celdas[3]) if "." in a or "/" in a}
+        tareas[tid] = {"deps": deps, "archivos": {a for a in archivos if a},
+                       "hecha": fila_esta_hecha(celdas)}
+    return tareas

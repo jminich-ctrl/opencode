@@ -17,32 +17,14 @@ from collections import OrderedDict
 # estos scripts se invocan con `python3 "$AQUI/_etapas.py"` desde el directorio del PROYECTO.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _grafo import un_ciclo
-from _arquitectura_motor import fila_esta_hecha
+from _arquitectura_motor import censo_de_la_tabla
 
 texto = open(os.environ.get("PLAN", "PLAN.md")).read()
 
-tareas = OrderedDict()
-# Una fila entera de la tabla, para no perder la columna de estado (donde va el ✅).
-for linea in re.findall(r"^\|\s*T\d+[a-z]?\s*\|.*$", texto, re.M):
-    celdas = [c.strip() for c in linea.strip("|").split("|")]
-    tid = celdas[0]
-    # Un plan puede tener más de una tabla indexada por tarea (la de tareas y, por ejemplo,
-    # la de tests que hay que escribir). Sin esto la segunda pisaba a la primera y todas
-    # las tareas quedaban sin dependencias: ocho tareas en una sola etapa, en paralelo.
-    if tid in tareas or len(celdas) < 4:
-        continue
-    # Por posición, no por texto suelto: | # | Tarea | Depende de | Archivos | Estado |
-    deps = set(re.findall(r"T\d+[a-z]?", celdas[2]))
-    deps.discard(tid)
-    # Con o sin backticks: el plan de Pacman los usaba y el de clasificados no, y por eso
-    # los choques de archivo no se detectaban — dos tareas que escriben el mismo archivo
-    # quedaban en la misma etapa, que es justo lo que este script existe para evitar.
-    archivos = {a.strip(" `") for a in re.split(r"[,\s]+", celdas[3]) if "." in a or "/" in a}
-    archivos = {a for a in archivos if a}
-    # La COLUMNA, no la linea entera: ver `fila_esta_hecha`. Leer la linea sacaba de toda
-    # etapa, en silencio, a una tarea con un tilde en el titulo.
-    hecha = fila_esta_hecha(celdas)
-    tareas[tid] = {"deps": deps, "archivos": archivos, "hecha": hecha}
+# El parseo de la tabla vive en `_arquitectura_motor.censo_de_la_tabla`: es el UNICO censo
+# de la tabla del plan, y lo importan tambien los jueces. Estaba aca, y `coherencia.py` no
+# lo tenia: por eso los dos jueces de G0 contaban distinto y el lazo no podia cerrar.
+tareas = censo_de_la_tabla(texto)
 
 # EL CENSO de la tabla: quien existe y quien esta pendiente. Un solo modo que contesta las
 # dos preguntas, para que quien declara etapas a mano pueda cruzar su cobertura sin inventar

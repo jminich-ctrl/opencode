@@ -42,7 +42,8 @@ import sys
 # arquitectura y `validar-plan.py`. Tres copias de esto podrían discrepar sobre qué capas
 # declaró el proyecto, y el desacuerdo no lo vería nadie.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _arquitectura_motor import capa_de, declaracion, tarea_esta_hecha
+from _arquitectura_motor import (capa_de, censo_de_la_tabla, declaracion,
+                                 tarea_esta_hecha)
 
 # `sys.stdlib_module_names` existe desde Python 3.10 y este chequeo no puede andar sin ella.
 # Sin esta guarda el script moría con `AttributeError: module 'sys' has no attribute
@@ -92,8 +93,42 @@ EXTENSIONES = {"py", "ts", "tsx", "js", "jsx", "scss", "css", "md", "json", "sql
 
 
 def tareas(base: pathlib.Path):
-    for f in sorted((base / "tareas").glob("*.md")):
-        yield f.name.split("-")[0], f
+    """Las tareas que este juez juzga: las que la TABLA del plan declara.
+
+    Antes enumeraba `tareas/*.md` y no leia PLAN.md ni una vez, asi que su censo era el
+    DIRECTORIO mientras el de `validar-plan.py` era la tabla. Medido el 2026-11-29 sobre un
+    plan en el que un modelo capaz partio una tarea en tres: con la fila del padre fuera de la
+    tabla, `validar-plan` lo informa como huerfano y limpia su rojo, y esto seguia juzgandolo
+    como tarea viva —tres rojos de orden, uno de ellos contra su propia sucesora—. **El lazo de
+    G0 no podia cerrar con ningun modelo**, porque el rojo que el arquitecto acababa de
+    arreglar volvia por el otro juez.
+
+    Un enunciado sin fila se INFORMA, no se juzga: `validar-plan.py:20` ya fija la politica
+    —«huerfanos los informa y no los borra: borrar es del humano»— y juzgarlo es peor que
+    informarlo, porque acusa a una tarea que el plan ya retiro.
+
+    Sin PLAN.md o sin tabla no hay censo que respetar, y entonces se juzgan todos: un juez que
+    no puede leer el censo no se calla, lo dice (`huerfanos` sale como aviso)."""
+    archivos = sorted((base / "tareas").glob("*.md"))
+    censo = {}
+    plan = base / "PLAN.md"
+    if plan.is_file():
+        try:
+            censo = censo_de_la_tabla(plan.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            censo = {}
+    for f in archivos:
+        tid = f.name.split("-")[0]
+        if censo and tid not in censo:
+            HUERFANOS.append(tid)
+            continue
+        yield tid, f
+
+
+# Los enunciados que la tabla del plan no declara. Se informan una vez, al final, y no se
+# juzgan. Es una lista de modulo porque `tareas()` es un generador y el aviso se emite en otro
+# lado; con una sola tabla del plan por corrida, alcanza.
+HUERFANOS = []
 
 
 # Un import escrito EN PROSA, entre backticks. No es una forma suelta: es la que el método
@@ -723,6 +758,18 @@ def main():
     # Va aparte y no en `avisos`: esa lista lleva un remate fijo sobre nombrar el algoritmo
     # en vez del archivo, que no tiene nada que ver con esto. Un aviso con una explicación
     # ajena pegada es un aviso que el que lo lee va a aprender a ignorar.
+    # Los huérfanos: enunciados que la tabla del plan no declara. Se informan SIEMPRE, incluso
+    # en verde, porque un archivo que nadie declara es o una tarea que el plan perdió o basura
+    # que infla todo denominador. `validar-plan.py` también los informa —y es el que los cruza
+    # en las dos direcciones—; acá se dicen para que el que lee ESTE veredicto sepa sobre qué
+    # NO opinó.
+    aviso_huerfanos = ""
+    if HUERFANOS:
+        aviso_huerfanos = (f"{len(HUERFANOS)} enunciado(s) que la tabla del plan NO declara, "
+                           f"así que no los juzgué: {' '.join(sorted(set(HUERFANOS)))}. "
+                           f"O les falta la fila, o son tareas que el plan retiró y el archivo "
+                           f"quedó: borrarlos es del humano (ver validar-plan.py)")
+
     aviso_cobertura = ""
     if sin_cruzar:
         aviso_cobertura = (f"{len(sin_cruzar)} de {len(textos)} tarea(s) no declaran ningún "
@@ -1112,11 +1159,14 @@ def main():
         print(f"  ⚠ {detalle}")
         print(f"     Puede ser legítimo. Si tienen que coincidir, el enunciado no debe nombrar"
               f" el algoritmo sino EL ARCHIVO donde vive el que ya se usa.")
+    if aviso_huerfanos:
+        print(f"  ⚠ huérfanos: {aviso_huerfanos}")
     if aviso_cobertura:
         print(f"  ⚠ cobertura: {aviso_cobertura}")
     if avisos_capas:
         print(f"  ⚠ {avisos_capas}")
     avisos_total = (len(avisos) + len(cubiertos) + (1 if aviso_cobertura else 0)
+                    + (1 if aviso_huerfanos else 0)
                     + (1 if avisos_capas else 0))
     if not rojos and not avisos_total:
         print(f"  ✓ {len(textos)} tareas cruzadas: ningún import huérfano, ningún módulo en disputa")

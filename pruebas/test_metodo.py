@@ -8529,6 +8529,100 @@ class TestLasEtapasDeclaradasCubrenSuPropiaTabla(unittest.TestCase):
                       "`_etapas.py` no ofrece el censo que su llamador le pide")
 
 
+
+class TestLosDosJuecesDeG0CuentanLoMismo(unittest.TestCase):
+    """El bloqueo del lazo de G0, medido el 2026-11-29 y reproducido con un plan que un modelo
+    capaz partió de verdad.
+
+    `coherencia.py` enumeraba `tareas/*.md` y **no leía PLAN.md ni una vez** (`grep -c PLAN.md`
+    → 0), así que su censo de tareas era el DIRECTORIO mientras el de `validar-plan.py` era la
+    tabla. Cuando una tarea se parte en tres y su fila sale de la tabla:
+
+      · `validar-plan` la informa como huérfana y LIMPIA su rojo de capas;
+      · `coherencia` la seguía juzgando como tarea viva: tres rojos de orden, uno de ellos
+        acusando a su propia sucesora de no declarar una dependencia del padre retirado.
+
+    O sea que el rojo que el arquitecto acababa de arreglar volvía por el otro juez, con
+    cualquier modelo. Sobre `proy3` —clasificados con T04 partida en T04a/T04c/T04d y la fila
+    del padre fuera— eran 5 rojos; con el censo compartido son los 2 reales, y el huérfano se
+    informa diciendo que no se lo juzgó."""
+
+    def proyecto(self, con_fila=True, con_plan=True):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-censo-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        (d / "tareas").mkdir()
+        filas = "| T01 | Una | - | `pkg/datos/x.py` | pendiente |\n"
+        if con_fila:
+            filas += "| T02 | Dos | - | `pkg/rutas/x.py` | pendiente |\n"
+        if con_plan:
+            (d / "PLAN.md").write_text(
+                "# Plan\n\n## Tareas\n\n| # | Tarea | Depende de | Archivos | Estado |\n"
+                "|---|---|---|---|---|\n" + filas)
+        (d / "tareas" / "T01-una.md").write_text(
+            "# T01 - una\n\n**Estado:** pendiente\n**Depende de:** -\n"
+            "**Archivos que podés tocar:** pkg/datos/x.py\n\n## Contrato\n\n"
+            "```python\ndef leer():\n    ...\n```\n")
+        # T02 consume lo que T01 entrega y NO la declara en «Depende de»: es un rojo de orden
+        # legítimo, que es lo que hace útil al control de abajo.
+        (d / "tareas" / "T02-dos.md").write_text(
+            "# T02 - dos\n\n**Estado:** pendiente\n**Depende de:** -\n"
+            "**Archivos que podés tocar:** pkg/rutas/x.py\n\n## Contrato\n\n"
+            "```python\nfrom pkg.datos import x\n```\n")
+        return d
+
+    def correr(self, d):
+        return correr(f"python3 -I {SCRIPTS}/coherencia.py .", d)
+
+    def test_un_enunciado_que_la_tabla_no_declara_no_se_juzga(self):
+        r = self.correr(self.proyecto(con_fila=False))
+        acusaciones = [l for l in r.stdout.splitlines() if "✗" in l and "T02" in l]
+        self.assertEqual([], acusaciones,
+                         f"juzga una tarea que el plan no declara: si el plan la retiró, su "
+                         f"rojo no se puede limpiar nunca\n{r.stdout}{r.stderr}")
+
+    def test_pero_lo_informa_en_vez_de_callarse(self):
+        """`validar-plan.py:20` ya fija la política —«huérfanos los informa y no los borra:
+        borrar es del humano»— y este juez ni la conocía porque no leía el plan. Un juez que
+        salta un archivo sin decirlo es un ⊘ plegado a un ✓."""
+        r = self.correr(self.proyecto(con_fila=False))
+        self.assertIn("huérfanos", r.stdout,
+                      f"no dice sobre qué NO opinó:\n{r.stdout}{r.stderr}")
+        self.assertIn("T02", r.stdout, f"y tiene que nombrarlo:\n{r.stdout}")
+
+    def test_con_la_fila_puesta_SI_lo_juzga(self):
+        """EL CONTROL. Sin esto, el test de arriba lo aprueba un juez que no juzga a nadie."""
+        r = self.correr(self.proyecto(con_fila=True))
+        self.assertNotEqual(r.returncode, 0,
+                            f"T02 importa de `pkg.datos`, que entrega T01, y no la declara en "
+                            f"«Depende de»: ese rojo tiene que salir\n{r.stdout}{r.stderr}")
+        self.assertIn("T02", r.stdout, f"y nombrar a T02:\n{r.stdout}")
+
+    def test_sin_tabla_no_se_calla_sino_que_juzga_todo(self):
+        """El otro control: un juez que no puede leer el censo no se vuelve mudo. Sin PLAN.md
+        no hay nada que respetar, así que juzga todos los enunciados —que es lo que hacía
+        antes— en vez de dejar de opinar en silencio."""
+        r = self.correr(self.proyecto(con_plan=False))
+        self.assertIn("T02", r.stdout,
+                      f"sin plan dejó de juzgar: eso convierte un plan sin tabla en un verde "
+                      f"que no midió nada\n{r.stdout}{r.stderr}")
+
+    def test_hay_UN_censo_de_la_tabla_y_los_demas_preguntan(self):
+        """El canario de la forma durable. `validar-plan.py` está exento POR PRINCIPIO y no por
+        conveniencia: es el que valida la FORMA de la tabla —filas duplicadas, columnas de más,
+        el estado del archivo contra el de la fila— y para eso tiene que parsearla él. Los que
+        necesitan el CONJUNTO de tareas preguntan: `_etapas.py` y `coherencia.py` lo hacen."""
+        motor = codigo_de(SCRIPTS / "_arquitectura_motor.py")
+        self.assertIn("def censo_de_la_tabla", motor, "no existe el censo compartido")
+        for consumidor in ("_etapas.py", "coherencia.py"):
+            s = codigo_de(SCRIPTS / consumidor)
+            with self.subTest(consumidor=consumidor):
+                self.assertIn("censo_de_la_tabla", s,
+                              f"{consumidor} no pregunta por el censo")
+                self.assertNotIn('re.findall(r"^\\|\\s*T', s,
+                                 f"{consumidor} parsea la tabla por su cuenta: dos censos del "
+                                 f"mismo conjunto es el defecto que esto arregla")
+
+
 class TestLaSuiteNoEnsuciaSuPropiaSalida(unittest.TestCase):
     """Toda corrida VERDE terminaba con un traceback de BrokenPipeError de veinte líneas.
 
