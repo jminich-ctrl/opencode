@@ -3301,30 +3301,54 @@ class TestLasReglasDelMetodoLleganALosProyectos(unittest.TestCase):
     poder leerla donde se le dice que lea."""
 
     def reglas_numeradas(self, texto):
-        import re
         return re.findall(r"^\d+\.\s+\*\*(.+?)\*\*", texto, re.M)
 
+    @staticmethod
+    def _sin_marcas(s):
+        """La MISMA normalización para la aguja y para el pajar.
+
+        El 2026-11-29 esto estaba aplicado a un solo lado: se le quitaban los backticks y los
+        asteriscos a la regla buscada y NO al texto donde se la buscaba. Funcionó por
+        casualidad mientras ningún título de regla tuvo backticks; la primera que los tuvo
+        —«No dejes `TODO` ni `FIXME`…»— dio rojo en los dos ejemplos que SÍ la tenían, y hasta
+        en la autocomparación del método contra sí mismo.
+
+        Es el patrón de siempre, dentro de un comparador: el arreglo vivía en un lado de la
+        comparación y no en el otro."""
+        return re.sub(r"[`*]", "", s).lower()
+
+    def faltantes(self, texto_del_proyecto):
+        """El comparador, aislado y ÚNICO: qué reglas del método no están en ese texto.
+
+        Antes había dos copias de este criterio —ésta y una inline en el test de los
+        ejemplos—, que es lo que permite que divergan sin que nada avise."""
+        del_metodo = self.reglas_numeradas((RAIZ / "AGENTS.md").read_text())
+        suyo = self._sin_marcas(texto_del_proyecto)
+        return [r for r in del_metodo if self._sin_marcas(r)[:34] not in suyo]
+
     def test_cada_regla_del_metodo_esta_en_el_AGENTS_de_cada_ejemplo(self):
-        import re
         del_metodo = self.reglas_numeradas((RAIZ / "AGENTS.md").read_text())
         self.assertGreaterEqual(len(del_metodo), 10,
                                 f"no pude leer las reglas del AGENTS.md del método: {del_metodo}")
         for proy in sorted(RAIZ.glob("ejemplo-*/AGENTS.md")):
             with self.subTest(proyecto=proy.parent.name):
-                suyo = proy.read_text().lower()
-                faltan = [r[:60] for r in del_metodo
-                          if re.sub(r"[`*]", "", r).lower()[:34] not in suyo]
+                faltan = [r[:60] for r in self.faltantes(proy.read_text())]
                 self.assertEqual([], faltan,
                                  "el método declara reglas que este proyecto NO tiene, y el "
                                  "agente lee la del proyecto: el gate le va a cobrar algo "
                                  "que nunca leyó.\n  · " + "\n  · ".join(faltan))
 
-    def faltantes(self, texto_del_proyecto):
-        """El comparador, aislado: qué reglas del método no están en ese texto."""
-        import re
-        del_metodo = self.reglas_numeradas((RAIZ / "AGENTS.md").read_text())
-        suyo = texto_del_proyecto.lower()
-        return [r for r in del_metodo if re.sub(r"[`*]", "", r).lower()[:34] not in suyo]
+    def test_el_comparador_normaliza_los_dos_lados(self):
+        """La canaria del defecto de arriba: una regla con backticks en el título tiene que
+        encontrarse en un texto que los trae, y en uno que no."""
+        conb = "1. **No dejes `TODO` ni `FIXME` en lo que escribís.** cuerpo\n"
+        sinb = "1. **No dejes TODO ni FIXME en lo que escribís.** cuerpo\n"
+        regla = self.reglas_numeradas(conb)[0]
+        for etiqueta, pajar in (("con backticks", conb), ("sin backticks", sinb)):
+            with self.subTest(pajar=etiqueta):
+                self.assertIn(self._sin_marcas(regla)[:34], self._sin_marcas(pajar),
+                              f"la normalización no está en los dos lados: una regla cuyo "
+                              f"título lleva backticks no se encuentra en un pajar {etiqueta}")
 
     def test_el_comparador_detecta_una_regla_que_falta(self):
         """Sin esto, el test de arriba podría estar pasando porque el comparador no compara
@@ -7688,8 +7712,17 @@ class TestElGateNoCastigaNadaQueElAgenteNoHayaLeido(unittest.TestCase):
         "sobreviven mutantes": "sobreviven mutantes",
         "hay líneas de la implementación que": "mockeás",
         "hay tests con una ruta absoluta clavada": "absolut",
-        "quedaron TODO sueltos": "TODO",
-        "creaste directorios vacíos": "directorio",
+        # Estas dos decían "TODO" y "directorio", y PASABAN SIN MEDIR NADA: la comparación
+        # es `debe_decir.lower() not in agentes.lower()`, así que «TODO» casaba con la palabra
+        # castellana «todo» —6 veces en AGENTS.md, 9 en cada ejemplo— y «directorio» con «el
+        # directorio de trabajo». El gate castigaba dos reglas que tres de los cuatro
+        # AGENTS.md no traían, y este guardia, que existe para impedir exactamente eso, estaba
+        # verde. Medido el 2026-11-29: las otras TRECE frases aparecen EXACTAMENTE UNA VEZ en
+        # cada archivo, así que la rareza no es un criterio inventado, es la forma que tienen
+        # las frases que sí vienen de una regla. Lo vigila
+        # `test_ninguna_frase_exigida_puede_casar_con_prosa`.
+        "quedaron TODO sueltos": "FIXME",
+        "creaste directorios vacíos": "directorios vacíos",
         "hay archivos generados en el diff": "node_modules",
         # Éste lo olvidé al escribir la lista, y lo encontró el canario del test de al lado:
         # un rojo sin clasificar es un rojo que nadie decidió si el agente puede evitar.
@@ -7733,20 +7766,115 @@ class TestElGateNoCastigaNadaQueElAgenteNoHayaLeido(unittest.TestCase):
         return sorted([RAIZ / "AGENTS.md", PLANTILLAS / "AGENTS.md"]
                       + list(RAIZ.glob("ejemplo-*/AGENTS.md")))
 
+    def test_ninguna_frase_exigida_puede_casar_con_prosa(self):
+        """La canaria del falso verde del 2026-11-29.
+
+        Dos de las quince frases que este guardia exige eran palabras del castellano —«TODO»
+        y «directorio»— y casaban con la prosa de cualquier archivo. Las dos aserciones
+        pasaban sin medir nada, y tapaban que el gate le cobra al agente dos reglas que tres
+        de los cuatro `AGENTS.md` no traían.
+
+        El umbral es medido, no elegido: las otras trece frases aparecen exactamente una vez
+        en cada uno de los cuatro archivos. Una frase que aparece más de una vez no está
+        identificando una regla, está casando con prosa, y el día que la regla se borre el
+        guardia va a seguir verde."""
+        for archivo in self.archivos_de_reglas():
+            texto = archivo.read_text().lower()
+            with self.subTest(archivo=str(archivo.relative_to(RAIZ))):
+                difusas = sorted({v for v in self.DEL_AGENTE.values()
+                                  if texto.count(v.lower()) != 1})
+                self.assertEqual([], difusas,
+                                 "estas frases no aparecen exactamente una vez, así que no "
+                                 "identifican una regla: si la regla se borra, el guardia "
+                                 "sigue verde.\n  " + "\n  ".join(
+                                     f"«{d}» aparece {texto.count(d.lower())} vez/veces"
+                                     for d in difusas))
+
+    def test_las_cuatro_copias_de_las_reglas_duras_son_la_misma(self):
+        """El 2026-11-29 las cuatro divergían en tres dimensiones a la vez: la plantilla tenía
+        15 reglas y las otras tres 13; la plantilla las había REORDENADO —insertó dos en 8-9 y
+        mandó «una rama que ningún test distingue» del puesto 11 al 15—; y la plantilla tenía
+        corregido el texto de cuatro reglas que la raíz nunca recibió.
+
+        O sea que el arreglo vivía en un hermano en las DOS direcciones. Y el orden importa
+        más de lo que parece: hay cinco lugares del repo que citan «regla 13 de `AGENTS.md`»
+        por su número —`DESCOMPOSICION.md:203`, `validar-plan.py:294`, `MEDICION.md:2842` y
+        dos de esta suite— y con la numeración de la plantilla esa cita apuntaba a la regla de
+        al lado."""
+        bloques = {}
+        for archivo in self.archivos_de_reglas():
+            t = archivo.read_text()
+            i = t.index("## Reglas duras")
+            j = t.index("\n## ", i + 5)
+            bloques[str(archivo.relative_to(RAIZ))] = t[i:j]
+        primero = sorted(bloques)[0]
+        for nombre, bloque in sorted(bloques.items()):
+            if nombre == primero:
+                continue
+            self.assertEqual(bloques[primero], bloque,
+                             f"el bloque de reglas duras de {nombre} no es el de {primero}. "
+                             f"Son el mismo texto para el mismo lector: dos versiones es "
+                             f"tenerlo mal en una de las dos, y el agente lee la que le toca")
+
+    def test_la_cita_por_numero_apunta_a_la_regla_que_dice(self):
+        """Cinco lugares citan «regla 13 de `AGENTS.md`» para decir «parcheá donde el nombre
+        SE USA». Una cita por número es un dato declarado que nadie cruza contra su sujeto:
+        insertar una regla más arriba la vuelve falsa sin que nada se rompa. Esto la cruza."""
+        for archivo in self.archivos_de_reglas():
+            t = archivo.read_text()
+            m = re.search(r"^13\. \*\*(.+?)\*\*", t, re.M | re.S)
+            with self.subTest(archivo=str(archivo.relative_to(RAIZ))):
+                self.assertIsNotNone(m, "no hay una regla 13")
+                self.assertIn("SE USA", m.group(1),
+                              f"la regla 13 de este archivo es «{m.group(1)[:50]}», y cinco "
+                              f"lugares del repo citan la 13 para decir «parcheá donde el "
+                              f"nombre SE USA»")
+
+    def reglas_que_faltan(self, agentes, rojos):
+        """UNA copia del criterio, porque lo usan el brazo positivo y el negativo. Separarla
+        es lo que permite preguntarle al guardia qué dice sobre un archivo MUTADO, que es la
+        pregunta que nadie le hizo el día que se escribió: sus dos claves vacuas pasaban
+        también sobre un archivo sin la regla."""
+        faltan = []
+        for clave, debe_decir in sorted(self.DEL_AGENTE.items()):
+            if not any(clave in r for r in rojos):
+                continue        # el gate ya no lo cobra: nada que exigir
+            if debe_decir.lower() not in agentes.lower():
+                faltan.append(f"«{clave}» (no dice «{debe_decir}»)")
+        return faltan
+
     def test_lo_que_el_gate_le_cobra_al_agente_esta_en_AGENTS(self):
         rojos = self.rojos_del_gate()
         for archivo in self.archivos_de_reglas():
             with self.subTest(archivo=str(archivo.relative_to(RAIZ))):
-                agentes = archivo.read_text()
-                faltan = []
-                for clave, debe_decir in sorted(self.DEL_AGENTE.items()):
-                    if not any(clave in r for r in rojos):
-                        continue        # el gate ya no lo cobra: nada que exigir
-                    if debe_decir.lower() not in agentes.lower():
-                        faltan.append(f"«{clave}» (no dice «{debe_decir}»)")
+                faltan = self.reglas_que_faltan(archivo.read_text(), rojos)
                 self.assertEqual([], faltan,
                                  "el gate castiga reglas que el agente no leyó acá:\n  "
                                  + "\n  ".join(faltan))
+
+    def test_el_guardia_se_cae_si_la_regla_no_esta(self):
+        """EL BRAZO NEGATIVO, que es el que faltaba. Sin esto, el de arriba lo aprueba un
+        guardia que no puede fallar — y es exactamente lo que pasó: con las claves viejas
+        («TODO» y «directorio»), borrar la regla de TODO/FIXME o la de directorios vacíos
+        dejaba el guardia en verde, porque las dos palabras seguían estando en la prosa.
+
+        Verificado el 2026-11-29 sobre los dos mutantes: con las claves viejas los dos
+        pasaban; con las nuevas, los dos se caen."""
+        rojos = self.rojos_del_gate()
+        original = (RAIZ / "AGENTS.md").read_text()
+        self.assertEqual([], self.reglas_que_faltan(original, rojos),
+                         "el control: sobre el archivo real no falta ninguna")
+        for regla in ("14", "15"):
+            m = re.search(rf"\n{regla}\. \*\*(.+?)\*\*", original, re.S)
+            with self.subTest(regla=regla):
+                self.assertIsNotNone(m, f"no hay regla {regla} que mutar")
+                corte = re.sub(rf"\n{regla}\. \*\*.*?(?=\n1[45]\. |\n\n## |\Z)", "\n",
+                               original, flags=re.S)
+                self.assertNotEqual(original, corte, f"la mutación de la regla {regla} no hizo nada")
+                self.assertNotEqual([], self.reglas_que_faltan(corte, rojos),
+                                    f"borré la regla {regla} —«{m.group(1)[:44]}»— y el guardia "
+                                    f"sigue verde: su frase está casando con la prosa del "
+                                    f"archivo y no con la regla")
 
 
 class TestLosDocumentosNoNombranArchivosQueNoExisten(unittest.TestCase):

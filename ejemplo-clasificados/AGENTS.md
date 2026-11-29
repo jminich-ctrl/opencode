@@ -13,15 +13,21 @@ Esto se suma al `AGENTS.md` de la raíz del repo. Donde diga algo distinto, mand
 
 1. **No toques archivos fuera de los declarados** en "Archivos que podés tocar".
    Si necesitás tocar otro, pará y decilo en la respuesta.
+
 2. **No agregues dependencias que el proyecto no declare.** La lista vive en el
    `AGENTS.md` del proyecto; si ese archivo no declara ninguna, es biblioteca estándar y
    nada más. Una dependencia que no está en la lista se pide, no se agrega: pará y decilo.
+
 3. **No toques un test para que pase.** Si un test falla, el que está mal es el código.
    Si el test está realmente mal, decilo y no lo cambies.
+
 4. **No borres código que no entendés.** Preguntá.
+
 5. **Si encontrás un bug fuera del alcance**, reportalo al final de tu respuesta.
    No lo arregles.
+
 6. **Si el plan está mal**, pará y decilo. No improvises un rediseño.
+
 7. **Si la tarea es imposible o se contradice** —los tests piden algo que el objetivo
    prohíbe, falta algo sin lo cual no se puede hacer, el contrato no cierra— escribí
    `IMPOSIBLE: <motivo en una línea>` y **pará ahí**. No es una falla y no te lo vamos a
@@ -33,28 +39,39 @@ Esto se suma al `AGENTS.md` de la raíz del repo. Donde diga algo distinto, mand
    escribió una persona. Las dependencias instaladas —`node_modules/`, `.venv`— las pone el
    método antes de lanzarte y el gate las filtra, así que por ésas no te va a dar rojo: lo
    que no tenés que hacer es correr `pip` o `npm` (regla 2).
+
 9. **No rompas tests que andaban.** El gate compara contra la lista de los que ya fallaban
    antes de tu tarea: si uno que pasaba deja de pasar, es tuyo, aunque no hayas tocado su
    archivo.
-10. **No claves rutas absolutas en un test.** Una ruta absoluta —`/Users/...`— pasa sólo en
-    la máquina donde se escribió. Las rutas se escriben desde la raíz del proyecto.
-11. **Si tu implementación tiene una rama que ningún test distingue, decilo.** El gate muta
-    tu código línea por línea y exige que la suite lo note: cuando **sobreviven mutantes**
-    es que escribiste comportamiento que nadie verifica, y la salida dice en qué línea.
 
-12. **No mockees lo que vinieron a probar.** Si mockeás un símbolo que vive en un archivo
-    de TU tarea, estás reemplazando el sujeto: el gate lo nota porque las líneas de la
+10. **No claves rutas absolutas en un test.** `/Users/...` pasa sólo en la máquina donde se
+    escribió. Las rutas se escriben desde la raíz del proyecto.
+
+11. **Si tu implementación tiene una rama que ningún test distingue, decilo.** El gate muta
+    tu código línea por línea y exige que la suite lo note; cuando **sobreviven mutantes**
+    es que escribiste comportamiento que nadie verifica. La salida te dice cuál línea.
+    Agregar un test tuyo no alcanza si el test es de otra etapa: lo que corresponde es
+    nombrarlo en el resumen.
+
+12. **No mockees lo que vinieron a probar.** Si mockeás un símbolo que vive en un archivo de
+    TU tarea, estás reemplazando el sujeto: el gate lo detecta porque las líneas de la
     implementación no se ejecutan. Mockeá lo de abajo, no la tarea.
+
 13. **Parcheá donde el nombre SE USA, no donde se define.** Si la implementación trae un
     nombre con `from src.datos.d1 import leer1`, entonces `patch('src.datos.d1.leer1')` no
     toca nada: cuando el patch corre, `src.servicios.s1.leer1` ya quedó ligado al original.
     Va `patch('src.servicios.s1.leer1')`, el módulo que estás probando. Medido el
     2026-10-27: siete tests de una etapa parchearon el módulo donde el nombre se define, y
     las tres tareas que después obedecieron el contrato al pie de la letra quedaron en punto
-    muerto por eso, con la implementación correcta. Mirá con qué import la trae el contrato
+    muerto por eso, con la implementación correcta. Mirá con qué import lo trae el contrato
     antes de elegir el objetivo del patch: con `import src.datos.d1` y acceso por atributo,
     o con el `from` adentro de la función, el lugar es otro.
 
+14. **No dejes `TODO` ni `FIXME` en lo que escribís.** El gate los busca sólo en los
+    archivos de tu tarea: si quedó algo pendiente, va en el resumen, no en el código.
+
+15. **No dejes directorios vacíos.** Git no los versiona, así que el merge no se los lleva y
+    el que integra se encuentra con un import que no existe.
 
 ## Dependencias permitidas
 
