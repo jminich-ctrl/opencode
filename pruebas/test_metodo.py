@@ -1374,7 +1374,12 @@ class TestLaEtapaQueEscribeLosTestsEntraAlRegistroYEsComparable(unittest.TestCas
         c = (SCRIPTS / "_comun.sh").read_text()
         self.assertEqual(1, c.count("huella_instrumento() {"),
                          "hay más de una definición de la huella del instrumento")
-        self.assertEqual(1, c.count("rev-parse --short HEAD:scripts"),
+        # El patrón cuenta el `rev-parse` de scripts SIN exigir su ortografía exacta: el
+        # 2026-11-29 le puse comillas a `HEAD:scripts` y este guardia dio rojo por la forma y
+        # no por el fondo —la huella seguía calculándose en un solo lugar—. Es la misma lección
+        # que el canario de los curl de la sonda: un guardia que se rompe cuando el sujeto
+        # cambia de forma sin cambiar de fondo enseña a desactivarlo.
+        self.assertEqual(1, len(re.findall(r'rev-parse --short "?HEAD:scripts', c)),
                          "la huella está calculada a mano en más de un lugar: va a divergir")
         self.assertIn("huella_instrumento", (SCRIPTS / "escribir-tests.sh").read_text(),
                       "la etapa de tests no usa la huella común: si la copia, diverge")
@@ -8621,6 +8626,145 @@ class TestLosDosJuecesDeG0CuentanLoMismo(unittest.TestCase):
                 self.assertNotIn('re.findall(r"^\\|\\s*T', s,
                                  f"{consumidor} parsea la tabla por su cuenta: dos censos del "
                                  f"mismo conjunto es el defecto que esto arregla")
+
+
+
+class TestElArquitectoTieneSusReglasDeFormaDentroDelProyecto(unittest.TestCase):
+    """Medido el 2026-11-29. Las reglas MECÁNICAS de forma del plan y de los enunciados vivían
+    sólo en `plantillas/PLAN.md` y `plantillas/TAREA.md`, y las TRES vías que llegan al
+    arquitecto las dejaban afuera a la vez:
+
+      · el prompt de sistema le mandaba seguir `plantillas/TAREA.md`, y `plantillas/` NO EXISTE
+        dentro de un proyecto (verificado en los dos ejemplos);
+      · el pedido de cada vuelta termina con «No abras la documentación del método», y las
+        plantillas SON documentación del método;
+      · los validadores que las exigen o dan verde en silencio —el nombre del archivo, la tabla
+        de tests ausente, `## Contrato`, los montajes— o dan rojo sin que el modelo hubiera
+        podido deducirlas.
+
+    El contraejemplo que prueba que se arregla ya estaba en el repo: el pedido del tester dice
+    «las reglas de cómo escribir tests están en AGENTS.md: leelas», y ese archivo SÍ existe
+    dentro del proyecto. Por eso las reglas mecánicas del tester llegan.
+
+    La medición que lo cierra: al mismo modelo capaz, el mismo arreglo, con UNA línea que
+    nombra FORMA.md en vez de tres reglas inlineadas. Con las tres reglas dejó la fila de la
+    tarea retirada en la tabla y le puso fila de test a una de las tres piezas; con el archivo
+    sacó la fila de las DOS tablas y le puso fila a cada pieza. Un archivo con quince reglas y
+    sus consecuencias le ganó a tres reglas en el pedido."""
+
+    LANZADORES = ("planificar.sh", "replanificar.sh", "replanificar-relevo.sh",
+                  "replanificar-coherencia.sh")
+
+    def test_la_plantilla_de_forma_existe_y_llega_a_los_proyectos(self):
+        self.assertTrue((PLANTILLAS / "FORMA.md").is_file(), "no existe plantillas/FORMA.md")
+        for proy in sorted(RAIZ.glob("ejemplo-*/")):
+            with self.subTest(proyecto=proy.name):
+                suyo = proy / "FORMA.md"
+                self.assertTrue(suyo.is_file(),
+                                f"{proy.name} no tiene FORMA.md: el arquitecto no puede leer "
+                                f"sus reglas, y es el defecto que esto arregla")
+                self.assertEqual((PLANTILLAS / "FORMA.md").read_text(), suyo.read_text(),
+                                 "la copia del proyecto quedó vieja: el método la mantiene")
+
+    def test_cubre_todas_las_exigencias_mecanicas_medidas(self):
+        """El cruce que impide la deriva que causó los cuatro huecos. Los marcadores se buscan
+        sobre el texto con los saltos de línea NORMALIZADOS: la primera versión de este canario
+        dio un falso rojo porque la palabra que buscaba caía partida por el envoltorio de
+        líneas, que es el mismo defecto que un patrón que no tolera un motivo truncado."""
+        forma = " ".join((PLANTILLAS / "FORMA.md").read_text().split())
+        EXIGE = {
+            "el glob del nombre de archivo": "tareas/<id>-*.md",
+            "las cuatro cabeceras": "Prohibido tocar",
+            "tests/ y scripts/ fuera del alcance": "insatisfacible",
+            "nada entre <>": "<título>",
+            "la sección Contrato": "## Contrato",
+            "la línea del test con punto final": "punto final",
+            "una fila en cada tabla": "tabla de tests",
+            "la asimetría de la tabla de tests": "declarar a medias",
+            "el estado del archivo contra el de la fila": "se relanza",
+            "las etapas cubren toda pendiente": "cubrir toda tarea pendiente",
+            "dos tareas en la misma etapa van en paralelo": "EN PARALELO",
+            "los montajes automáticos": "Montajes automáticos",
+            "la fila sale de las dos tablas": "DOS tablas",
+            "el huérfano no se borra": "huérfano",
+            "las piezas TNNa saltando letras tomadas": "saltando las letras",
+            "quién más nombra el test renombrado": "apuntando al vacío",
+        }
+        faltan = sorted(k for k, v in EXIGE.items() if v not in forma)
+        self.assertEqual([], faltan,
+                         "FORMA.md no nombra exigencias que los chequeos SÍ hacen cumplir. "
+                         "Cada una que falte es una corrida perdida, y varias fallan en "
+                         f"silencio:\n  · " + "\n  · ".join(faltan))
+
+    def test_los_cuatro_que_lanzan_al_arquitecto_lo_verifican_antes(self):
+        for guion in self.LANZADORES:
+            s = codigo_de(SCRIPTS / guion)
+            with self.subTest(guion=guion):
+                self.assertIn("asegurar_forma", s,
+                              "lanza al arquitecto sin verificar que tenga sus reglas: la "
+                              "corrida se gasta igual")
+
+    def test_el_guardia_no_vive_dentro_de_un_subshell(self):
+        """El defecto que cometí AL CABLEARLO. Lo puse al lado del primer `opencode run`, y en
+        dos de estos scripts ese `opencode run` vive dentro de un `( subshell )`: ahí el
+        `exit 1` sale del subshell y el script sigue como si nada. Un guardia con el rechazo
+        silenciado es lo que este repo tiene medido nueve veces en sus escritores automáticos.
+
+        La columna 0 no es estilo: es la prueba de que la línea está en el flujo principal."""
+        for guion in self.LANZADORES:
+            s = (SCRIPTS / guion).read_text()
+            lineas = [l for l in s.splitlines() if "asegurar_forma" in l and not l.lstrip().startswith("#")]
+            with self.subTest(guion=guion):
+                self.assertTrue(lineas, "no lo llama")
+                for l in lineas:
+                    self.assertFalse(l.startswith((" ", "\t")),
+                                     f"la llamada está sangrada, así que puede vivir dentro de "
+                                     f"una función o un subshell donde su `exit 1` no frena "
+                                     f"nada:\n    {l}")
+
+    def test_el_pedido_nombra_el_archivo_y_sigue_prohibiendo_el_resto(self):
+        s = codigo_de(SCRIPTS / "planificar.sh")
+        i = s.index("pedido_de_la_vuelta() {")
+        cuerpo = s[i:s.index("\n}", i)]
+        self.assertIn("FORMA.md", cuerpo,
+                      "el pedido no nombra el archivo, así que el arquitecto no sabe que "
+                      "existe y la prohibición de leer la doc lo deja sin las reglas")
+        self.assertIn("NINGUNA otra documentación", cuerpo,
+                      "la prohibición tiene que seguir, con la excepción nombrada: leer "
+                      "DESCOMPOSICION.md son 5807 tokens y FORMA.md son 1365")
+
+    def test_el_prompt_de_sistema_no_apunta_a_una_ruta_que_no_existe(self):
+        """`plantillas/` no existe dentro de un proyecto, y el arquitecto corre con el cwd en
+        el proyecto. Una referencia que no resuelve es peor que ninguna: parece que la regla
+        está dicha."""
+        for proy in sorted(RAIZ.glob("ejemplo-*/")):
+            self.assertFalse((proy / "plantillas").exists(),
+                             f"{proy.name} ahora SÍ tiene plantillas/: este test se escribió "
+                             f"sobre la premisa contraria y hay que revisarlo")
+        for nombre in ("arquitecto.md", "arquitecto.en.md"):
+            p = RAIZ / "colabhive" / "config" / "prompts" / nombre
+            if not p.is_file():
+                continue
+            with self.subTest(prompt=nombre):
+                self.assertIn("FORMA.md", p.read_text(),
+                              "el prompt de sistema no nombra FORMA.md")
+                self.assertNotIn("siguiendo `plantillas/", p.read_text(),
+                                 "sigue mandando a seguir una plantilla que el proyecto no "
+                                 "tiene")
+
+    def test_la_huella_del_instrumento_cubre_los_prompts(self):
+        """Los prompts son el instrumento tanto como los scripts: cambiar lo que el arquitecto
+        tiene escrito cambia lo que hace. Hasta hoy `huella_instrumento` hasheaba sólo
+        `HEAD:scripts`, así que dos corridas con prompts distintos quedaban indistinguibles en
+        el registro. Es «un dato declarado que nadie cruza contra otro», sobre las mediciones."""
+        c = codigo_de(SCRIPTS / "_comun.sh")
+        i = c.index("huella_instrumento()")
+        cuerpo = c[i:c.index("\n}", i)]
+        self.assertIn("config/prompts", cuerpo,
+                      "la huella no cubre los prompts de sistema")
+        self.assertIn("config/prompts", cuerpo[cuerpo.index("diff --quiet"):],
+                      "la marca de «sin commitear» mira sólo scripts/: un prompt editado y no "
+                      "commiteado viajaría con la huella del commit viejo y sin aviso")
 
 
 class TestLaSuiteNoEnsuciaSuPropiaSalida(unittest.TestCase):
@@ -24115,7 +24259,15 @@ class TestElPedidoNoLeCobraAlModeloLoQueElArnesYaSabe(unittest.TestCase):
         pedido de cero sí la nombra. Se lo dice con el motivo, porque una prohibición sin
         motivo es una que el modelo pondera contra su propio criterio."""
         salida = self.pedido(self.ROJO)
-        self.assertIn("No abras la documentación del método", salida, salida)
+        # EL INVARIANTE CAMBIÓ A PROPÓSITO el 2026-11-29, y es más fuerte: el pedido prohíbe
+        # la documentación del método MENOS una cosa, y la nombra. Antes prohibía todo, y las
+        # reglas mecánicas de forma vivían sólo en `plantillas/`, referenciadas por una ruta
+        # que no existe dentro de un proyecto: un modelo capaz falló en cuatro de ellas por no
+        # tenerlas. Prohibir sin dar de dónde sacarlas es lo que se arregló.
+        self.assertIn("No abras NINGUNA otra documentación del método", salida, salida)
+        self.assertIn("FORMA.md", salida,
+                      "prohíbe la documentación y no nombra la excepción: el arquitecto queda "
+                      "sin las reglas mecánicas que los chequeos le hacen cumplir")
         self.assertIn("presupuesto", salida,
                       "prohíbe sin decir por qué: el modelo no tiene cómo saber que leerla "
                       "le cuesta la corrida")

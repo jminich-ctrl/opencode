@@ -28,6 +28,16 @@ cargar_entorno_colabhive
 : "${DIAGNOSTICA:?falta DIAGNOSTICA=<id de modelo>}"
 : "${ESCRIBE:?falta ESCRIBE=<id de modelo>}"
 
+# El arquitecto lee sus reglas de forma de FORMA.md, DENTRO del proyecto. Se verifica acá,
+# en el flujo principal y antes de gastar una corrida: lanzarlo sin ellas es lo que midió el
+# 2026-11-29 cuatro fallas mecánicas en un modelo capaz que hizo bien la parte difícil.
+#
+# Y va ACÁ y no al lado del `opencode run` por un defecto que cometí al cablearla: en dos de
+# estos scripts el primer `opencode run` vive dentro de un `( subshell )`, donde el `exit 1`
+# sale del subshell y el script sigue como si nada. Un guardia con el rechazo silenciado es
+# exactamente lo que este repo tiene medido nueve veces y lo que no hay que agregar.
+asegurar_forma "$BASE" || exit 1
+
 for id in "$@"; do
   archivo="$(ls "$BASE/tareas/${id}"-*.md 2>/dev/null | head -1)"
   [ -n "$archivo" ] || { echo "✗ $id: no existe tareas/${id}-*.md" >&2; continue; }

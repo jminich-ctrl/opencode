@@ -346,7 +346,7 @@ Si partís una tarea TNN, las piezas se llaman TNNa, TNNb, TNNc… en el orden d
   [ -n "$archivo" ] && corregir="$corregir
 El enunciado de ${tid} está en ${archivo}: abrí ese y no busques entre los demás."
   corregir="$corregir
-Todo lo que necesitás saber para esto está en este pedido. No abras la documentación del método: leerla te consume el presupuesto de la corrida y después no te alcanza para escribir."
+Las reglas de FORMA del plan y de los enunciados están en FORMA.md, en la raíz del proyecto: leelo. Son mecánicas y los chequeos las hacen cumplir, así que no hay nada que decidir ahí. No abras NINGUNA otra documentación del método: leerla te consume el presupuesto de la corrida y después no te alcanza para escribir."
 
   if [ "$vuelta" -eq 1 ] && [ -n "$INSTRUCCION" ]; then
     printf '%s' "Leé $ENCARGO y el PLAN.md que ya existe. $INSTRUCCION No rehagas el resto del plan ni toques las tareas que ya están."
@@ -407,6 +407,16 @@ if [ -z "$INTENTOS_EXPLICITO" ] && [ -n "$PROBLEMAS" ]; then
     echo "· $n_defectos defecto(s) en el plan y una vuelta arregla uno: presupuesto $INTENTOS vueltas"
   fi
 fi
+
+# El arquitecto lee sus reglas de forma de FORMA.md, DENTRO del proyecto. Se verifica acá,
+# en el flujo principal y antes de gastar una corrida: lanzarlo sin ellas es lo que midió el
+# 2026-11-29 cuatro fallas mecánicas en un modelo capaz que hizo bien la parte difícil.
+#
+# Y va ACÁ y no al lado del `opencode run` por un defecto que cometí al cablearla: en dos de
+# estos scripts el primer `opencode run` vive dentro de un `( subshell )`, donde el `exit 1`
+# sale del subshell y el script sigue como si nada. Un guardia con el rechazo silenciado es
+# exactamente lo que este repo tiene medido nueve veces y lo que no hay que agregar.
+asegurar_forma "$BASE" || exit 1
 
 while [ "$YA_VALIDA" -eq 0 ] && [ "$vuelta" -lt "$INTENTOS" ]; do
   vuelta=$((vuelta+1))

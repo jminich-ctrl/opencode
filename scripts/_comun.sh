@@ -503,6 +503,44 @@ cargar_entorno_colabhive() {
   return 0
 }
 
+# Las reglas de FORMA del plan y de los enunciados, DENTRO del proyecto.
+#
+# Medido el 2026-11-29 con un modelo capaz sobre el pedido textual del arnés: hizo la
+# descomposición bien —partió la tarea por capas, saltó la letra tomada— y falló en cuatro
+# reglas mecánicas, las cuatro porque no las tenía de dónde sacar. Las tres vías que llegan al
+# arquitecto las dejaban afuera A LA VEZ: el prompt de sistema le manda seguir
+# `plantillas/TAREA.md` y `plantillas/` NO EXISTE dentro de un proyecto; el pedido de cada
+# vuelta termina con «No abras la documentación del método»; y los validadores que las exigen o
+# dan verde en silencio o dan rojo sin que hubiera podido deducirlas.
+#
+# El contraejemplo que prueba que se arregla está en el repo: el pedido del tester dice «las
+# reglas de cómo escribir tests están en AGENTS.md: leelas», y ese archivo SÍ existe dentro del
+# proyecto. Por eso sus reglas mecánicas llegan y las del arquitecto no.
+#
+# Va COMMITEADO y no sólo copiado: los replanificadores corren al agente en un worktree creado
+# de HEAD, así que un archivo sin commitear no existe ahí. Y el commit lo hace una persona a
+# propósito: ya hay nueve escritores automáticos en el método que silencian el rechazo de git
+# con `>/dev/null 2>&1`, y agregar el décimo —encima en medio de una corrida, dejando el tronco
+# sucio para que `correr-todo.sh` aborte con un mensaje que no se parece a su causa— es peor
+# que frenar acá con el motivo escrito.
+asegurar_forma() {
+  local proy="${1:-${BASE:-.}}" origen="${RAIZ:-.}/plantillas/FORMA.md" destino
+  [ -f "$origen" ] || return 0            # sin la plantilla no opinamos
+  destino="$proy/FORMA.md"
+  cmp -s "$origen" "$destino" 2>/dev/null && return 0
+  local que="falta"; [ -f "$destino" ] && que="quedó viejo"
+  cp "$origen" "$destino" 2>/dev/null || {
+    echo "⊘ no pude escribir $destino: lanzo igual, pero el arquitecto no tiene sus reglas" >&2
+    return 0
+  }
+  echo "✗ FORMA.md $que en $proy, y acabo de copiarlo. Commitealo antes de lanzar:" >&2
+  echo "    git add $destino && git commit -m 'reglas de forma del plan'" >&2
+  echo "  Son las reglas mecánicas que los chequeos hacen cumplir, y el arquitecto las lee de" >&2
+  echo "  ahí. Sin commitear no existen en el worktree donde corre el replanificador, y el" >&2
+  echo "  tronco sucio además haría abortar al runner con un mensaje que no se parece a esto." >&2
+  return 1
+}
+
 modelo_del_agente() {
   local agente="${1:-ejecutor}" cfg="${CONFIG_OC:-$HOME/.config/opencode/opencode.json}"
   [ -f "$cfg" ] || return 1
@@ -1450,15 +1488,30 @@ PYTOPE
 # regla en dos lados que este repo tiene documentado que diverge — pasó con el marcador de
 # `sin-commitear`, que `congelar-banco.sh` tenía y el registro no.
 huella_instrumento() {
+  # Cubre `scripts/` Y los prompts de sistema, porque las dos cosas son el instrumento.
+  #
+  # Medido el 2026-11-29: hasta ese día hasheaba sólo `HEAD:scripts`, así que cambiar lo que el
+  # arquitecto tiene escrito en su prompt —la pieza que más influye en lo que hace— no movía
+  # ninguna huella: dos corridas con prompts distintos quedaban indistinguibles en `.metricas`.
+  # `huella_contextos` cubre los `limit.context` de la config y nadie cubría `config/prompts/`.
+  # Es «un dato declarado que nadie cruza contra otro», aplicado al registro de mediciones.
+  #
+  # El valor da un salto de una sola vez el día que esto entra: las filas anteriores llevan la
+  # huella vieja y no son comparables con las nuevas. Es el precio de que de ahora en más sí lo
+  # sean, y queda dicho acá para que nadie lo lea como una regresión.
   local instrumento
   instrumento="$(git -C "$RAIZ" rev-parse --short HEAD:scripts 2>/dev/null || echo "?")"
+  local prompts
+  prompts="$(git -C "$RAIZ" rev-parse --short HEAD:colabhive/config/prompts 2>/dev/null || echo "")"
+  [ -n "$prompts" ] && instrumento="${instrumento}.${prompts}"
   # Si el árbol de trabajo tiene cambios en scripts/, la huella del COMMIT miente: lo que
   # corrió no es lo commiteado, y dos corridas con scripts distintos comparten huella — que
   # es justo el estado contra el que avisa el guardia de `correr-todo.sh`.
   # Con HEAD: `git diff --quiet -- <ruta>` compara árbol↔ÍNDICE, así que un `git add scripts/`
   # —el reflejo de cualquiera que quiera mirar su propio diff antes de lanzar— apagaba la
   # marca y la fila quedaba con la huella del commit viejo y sin aviso.
-  git -C "$RAIZ" diff --quiet HEAD -- scripts 2>/dev/null || instrumento="${instrumento}+sin-commitear"
+  git -C "$RAIZ" diff --quiet HEAD -- scripts colabhive/config/prompts 2>/dev/null \
+    || instrumento="${instrumento}+sin-commitear"
   printf '%s\n' "$instrumento"
 }
 

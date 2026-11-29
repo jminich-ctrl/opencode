@@ -80,6 +80,16 @@ n=0; fallo=""
 # El bucle lee de un heredoc y NO de una tubería: `printf | while` corre el cuerpo en un
 # subshell, así que `fallo` y `n` volverían vacíos al terminar y el script informaría que
 # todos los rojos se trataron bien cuando ninguno lo hizo.
+# El arquitecto lee sus reglas de forma de FORMA.md, DENTRO del proyecto. Se verifica acá,
+# en el flujo principal y antes de gastar una corrida: lanzarlo sin ellas es lo que midió el
+# 2026-11-29 cuatro fallas mecánicas en un modelo capaz que hizo bien la parte difícil.
+#
+# Y va ACÁ y no al lado del `opencode run` por un defecto que cometí al cablearla: en dos de
+# estos scripts el primer `opencode run` vive dentro de un `( subshell )`, donde el `exit 1`
+# sale del subshell y el script sigue como si nada. Un guardia con el rechazo silenciado es
+# exactamente lo que este repo tiene medido nueve veces y lo que no hay que agregar.
+asegurar_forma "$BASE" || exit 1
+
 while IFS= read -r rojo; do
   [ -n "$rojo" ] || continue
   n=$((n+1))
