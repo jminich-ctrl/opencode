@@ -501,13 +501,22 @@ for tid, ruta, clase in FILA_TEST.findall(texto):
 # Es AVISO y no error a propósito: convertirlo en rojo dejaría a pacman sin validar de un
 # día para el otro, y un chequeo que muerde al material existente se apaga en una semana. Lo
 # que no puede faltar es el CONTEO y la consecuencia: un aviso sin número es ruido.
-if tareas and not tests_plan:
-    avisos.append(
+# ERROR Y NO AVISO, pero sólo si queda trabajo por delante. Era aviso para no invalidar un
+# plan terminado, y eso dejaba una asimetría absurda: declarar a medias es ROJO y no declarar
+# NADA pasaba en verde, así que el camino más barato para que un plan validara era borrar la
+# tabla. Con la tabla ausente, `escribir-tests.sh` no sabe qué archivo pedir y SALTEA la tarea;
+# medido el 2026-11-29 en pacman: 16 de 19 tareas podían cerrar en verde sin su test propio.
+# La condición de «pendientes» es lo que lo vuelve gratis hoy: un plan con todo hecho no tiene
+# tests que escribir, y marcarlo sería un rojo que nadie puede limpiar.
+_pendientes_sin_tabla = sorted(t for t in tareas if not tareas[t].get("hecha"))
+if _pendientes_sin_tabla and not tests_plan:
+    errores.append(
         f"ninguna de las {len(tareas)} tarea(s) declara su test en una «## Tests» con filas "
         f"| T01 | ruta | Clase |: escribir-tests.sh no sabe qué archivo pedir, y los chequeos "
         f"que cruzan test contra implementación —brazo nulo por archivo, aserciones que no "
         f"pueden fallar, contrato que el test obliga— no pueden auditar NINGUNA. "
-        f"La plantilla la trae: plantillas/PLAN.md")
+        f"Quedan {len(_pendientes_sin_tabla)} pendiente(s): "
+        f"{' '.join(_pendientes_sin_tabla[:6])}. La plantilla la trae: plantillas/PLAN.md")
 
 if tests_plan:
     sin_test = sorted(set(tareas) - set(tests_plan))

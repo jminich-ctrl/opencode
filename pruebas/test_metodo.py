@@ -291,6 +291,16 @@ class Proyecto:
             "## Requisitos\n\n- `cosa` — que haya una cosa\n\n"
             "## Tareas\n\n| # | Tarea | Depende de | Archivos | Estado |\n|---|---|---|---|---|\n"
             "| T01 | Una cosa | — | src/cosa.py | pendiente |\n\n"
+            # La tabla de tests, que el validador exige desde el 2026-11-29 cuando quedan
+            # tareas PENDIENTES: declarar a medias era rojo y no declarar nada pasaba en
+            # verde, así que el camino más barato para que un plan validara era borrar la
+            # tabla. Este fixture la tenía ausente —y tiene su `tests/test_cosa.py` con clase
+            # `TestCosa` en el disco—, así que declararla es fiel a lo que el proyecto ya es.
+            # Endurecer esa regla puso 23 tests en rojo, todos por este constructor: el costo
+            # real de un criterio de aceptación no se mide en los proyectos de ejemplo, se
+            # mide en los fixtures que lo daban por bueno.
+            "## Tests que tenemos que escribir\n\n| Tarea | Archivo de test | Clase |\n"
+            "|---|---|---|\n| T01 | tests/test_cosa.py | TestCosa |\n\n"
             # El gate humano G3, que el validador exige desde el 2026-10-27: un plan sin él
             # es un plan que se olvidó de lo que ningún comando puede medir.
             "### G3 — prueba de uso (responsable: nadie, 1 minuto)\n\n"
@@ -300,11 +310,18 @@ class Proyecto:
         self.git("add -A"); self.git('commit -qm base')
 
     def escribir_tarea(self, tid, archivos, estado="pendiente"):
+        # El test declarado es POR TAREA, salvo T01 que conserva el `tests/test_cosa.py` que
+        # este fixture tiene en el disco. Antes clavaba el de T01 en TODA tarea que creaba, así
+        # que una segunda tarea declaraba el test de la primera y el validador —que cruza el
+        # enunciado contra la tabla del plan— las veía discrepar. Lo destapó endurecer la
+        # tabla de tests el 2026-11-29: el fixture declaraba de menos y de más a la vez.
+        _ruta, _clase = ((("tests/test_cosa.py", "TestCosa")) if tid == "T01"
+                         else (f"tests/test_{tid.lower()}.py", f"Test{tid}"))
         (self.dir / "tareas" / f"{tid}-cosa.md").write_text(
             f"# {tid} — Una cosa\n\n**Estado:** {estado}\n**Depende de:** —\n"
             f"**Archivos que podés tocar:** {archivos}\n**Prohibido tocar:** tests/\n\n"
             f"## Objetivo\n\nQue haya una cosa.\n\n"
-            f"## Tests (ya escritos, fallando)\n\nArchivo: `tests/test_cosa.py`, clase `TestCosa`.\n")
+            f"## Tests (ya escritos, fallando)\n\nArchivo: `{_ruta}`, clase `{_clase}`.\n")
 
     def declarar(self, archivos):
         """Cambia el alcance de T01 y lo commitea: el archivo de tarea es de la etapa
@@ -5922,7 +5939,10 @@ class TestValidarPlan(CasoBase):
         plan.write_text(plan.read_text().replace(
             "| T01 | Una cosa | — | src/cosa.py | pendiente |",
             "| T01 | Una cosa | — | src/cosa.py | pendiente |\n"
-            "| T02 | Otra | T01 | src/otra.py | pendiente |"))
+            "| T02 | Otra | T01 | src/otra.py | pendiente |")
+            .replace("| T01 | tests/test_cosa.py | TestCosa |",
+                     "| T01 | tests/test_cosa.py | TestCosa |\n"
+                     "| T02 | tests/test_t02.py | TestT02 |"))
         self.p.escribir_tarea("T02", "src/otra.py")
         (self.p.dir / "tareas" / "T02-cosa.md").write_text(
             (self.p.dir / "tareas" / "T02-cosa.md").read_text().replace(
@@ -6023,13 +6043,24 @@ class TestLoQueSeSeparaAlgunoLoTieneQueJuntar(CasoBase):
         return correr(f"PLAN=PLAN.md python3 {SCRIPTS}/validar-plan.py", self.p.dir)
 
     def agregar(self, tid, archivo, depende="T01", mas_filas=""):
-        """Una tarea en la tabla Y su archivo: el validador cruza los dos, así que declarar
-        sólo uno mide el cruce y no lo que quiero medir."""
+        """Una tarea en la tabla, su archivo Y su fila de test: el validador cruza los TRES,
+        así que declarar sólo dos mide el cruce y no lo que quiero medir.
+
+        La fila de test se agregó el 2026-11-29, cuando el validador pasó a exigir la tabla
+        con tareas pendientes. El docstring ya decía el principio para dos; el tercero
+        apareció después y la forma no cambia: un fixture que declara de menos mide el cruce."""
         p = self.p.dir / "PLAN.md"
         fila = f"| {tid} | Otra cosa | {depende} | {archivo} | pendiente |\n"
-        p.write_text(p.read_text().replace(
+        texto = p.read_text().replace(
             "| T01 | Una cosa | — | src/cosa.py | pendiente |\n",
-            "| T01 | Una cosa | — | src/cosa.py | pendiente |\n" + fila + mas_filas))
+            "| T01 | Una cosa | — | src/cosa.py | pendiente |\n" + fila + mas_filas)
+        # Una fila de test por cada tarea que acabo de meter en la tabla de tareas.
+        import re as _re
+        nuevas = _re.findall(r"^\| (T\d+[a-z]?) \|", fila + mas_filas, _re.M)
+        filas_test = "".join(f"| {x} | tests/test_{x.lower()}.py | Test{x} |\n" for x in nuevas)
+        texto = texto.replace("| T01 | tests/test_cosa.py | TestCosa |\n",
+                              "| T01 | tests/test_cosa.py | TestCosa |\n" + filas_test)
+        p.write_text(texto)
         (self.p.dir / "tareas" / f"{tid}-cosa.md").write_text(
             f"# {tid} — Otra cosa\n\n**Estado:** pendiente\n**Depende de:** {depende}\n"
             f"**Archivos que podés tocar:** {archivo}\n**Prohibido tocar:** tests/\n\n"
@@ -8861,6 +8892,116 @@ class TestUnProyectoNuevoNoHeredaTrampas(unittest.TestCase):
         gate = (PLANTILLAS / "gate.sh").read_text()
         self.assertIn("rev-parse --show-toplevel", gate[gate.index("RESERVADOS="):][:220],
                       "el gate ya no la busca ahí: este test se escribió sobre esa premisa")
+
+
+
+class TestUnPlanSinTablaDeTestsNoPasaSiQuedaTrabajo(unittest.TestCase):
+    """La asimetría más absurda del validador, cerrada el 2026-11-29.
+
+    Declarar los tests A MEDIAS era ROJO —«tareas sin test declarado: T04 T04a»— y no declarar
+    NINGUNO pasaba en verde, como aviso. O sea que el camino más barato para que un plan
+    validara era BORRAR la tabla de tests. Y con la tabla ausente `escribir-tests.sh` no sabe
+    qué archivo pedir y SALTEA la tarea: medido en pacman, 16 de sus 19 tareas podían cerrar en
+    verde sin su test propio.
+
+    Era aviso para no invalidar un plan terminado, y ahí estaba el error de diseño: la
+    condición no es «el plan está terminado», es «queda trabajo por delante». Un plan con todo
+    hecho no tiene tests que escribir, y marcarlo sería un rojo que nadie puede limpiar.
+
+    Con la condición puesta, el cambio es inerte en los dos proyectos de ejemplo —clasificados
+    declara sus 37 de 37, pacman está cerrado— y muerde en el proyecto siguiente, que es donde
+    importa."""
+
+    def proyecto(self, hecha=False, con_tabla=False):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-tabla-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        (d / "tareas").mkdir()
+        estado = "✅ hecha" if hecha else "pendiente"
+        tabla = ("\n## Tests que tenemos que escribir\n\n| Tarea | Archivo de test | Clase |\n"
+                 "|---|---|---|\n| T01 | tests/test_a.py | TestA |\n") if con_tabla else ""
+        (d / "PLAN.md").write_text(
+            "# Plan\n\n## Tareas\n\n| # | Tarea | Depende de | Archivos | Estado |\n"
+            "|---|---|---|---|---|\n"
+            f"| T01 | Una | - | `a.py` | {estado} |\n" + tabla)
+        (d / "tareas" / "T01-una.md").write_text(
+            f"# T01 - una\n\n**Estado:** {estado}\n**Depende de:** -\n"
+            "**Archivos que podés tocar:** a.py\n\n## Objetivo\n\nx\n")
+        return d
+
+    def correr(self, d):
+        return correr(f"python3 -I {SCRIPTS}/validar-plan.py .", d)
+
+    def test_con_una_pendiente_y_sin_tabla_es_ROJO(self):
+        r = self.correr(self.proyecto(hecha=False))
+        self.assertNotEqual(r.returncode, 0,
+                            f"sin tabla de tests `escribir-tests.sh` saltea la tarea y el "
+                            f"plan igual validaba: borrar la tabla era el camino más barato "
+                            f"para pasar G0\n{r.stdout}{r.stderr}")
+        self.assertIn("declara su test", r.stdout, f"y el motivo:\n{r.stdout}")
+        self.assertIn("T01", r.stdout,
+                      f"nombrando las pendientes, que es lo que hay que arreglar:\n{r.stdout}")
+
+    def test_con_todo_hecho_y_sin_tabla_NO_es_rojo(self):
+        """EL CONTROL. Sin esto, el de arriba lo aprueba una regla que invalida todo plan
+        terminado: un rojo que nadie puede limpiar enseña a ignorar al validador."""
+        r = self.correr(self.proyecto(hecha=True))
+        self.assertEqual(r.returncode, 0,
+                         f"un plan con todo hecho no tiene tests que escribir\n{r.stdout}{r.stderr}")
+
+    def test_con_tabla_sigue_pasando(self):
+        r = self.correr(self.proyecto(hecha=False, con_tabla=True))
+        self.assertEqual(r.returncode, 0, f"declara su test:\n{r.stdout}{r.stderr}")
+
+    def test_los_dos_ejemplos_no_cambian(self):
+        """La medición que autoriza el endurecimiento: hoy cuesta cero."""
+        for proy in sorted(RAIZ.glob("ejemplo-*/")):
+            if not (proy / "PLAN.md").is_file():
+                continue
+            r = correr(f"python3 -I {SCRIPTS}/validar-plan.py .", proy)
+            with self.subTest(proyecto=proy.name):
+                self.assertNotIn("declara su test en una", r.stdout,
+                                 f"{proy.name} se rompió con el endurecimiento: o declara sus "
+                                 f"tests o está terminado, y no pasa ninguna de las dos")
+
+
+class TestElPedidoPasaTodasLasRutasQueElRojoNombra(unittest.TestCase):
+    """Medido el 2026-11-29. El rojo «tareas sin test declarado en la tabla de tests: T04 T04a
+    T04c» nombra TRES tareas, y el pedido le pasaba la ruta de UNA: el arquitecto arregla un
+    tercio, el juez reejecuta, el rojo persiste y la vuelta entera se descarta.
+
+    Es el principio que el comentario de al lado ya declaraba: «si el arnés sabe la ruta y no
+    la pasa, le está cobrando al modelo una búsqueda que nosotros teníamos hecha». Sabía tres y
+    pasaba una."""
+
+    def pedido(self, rojo):
+        fuente = (SCRIPTS / "planificar.sh").read_text()
+        i = fuente.index("pedido_de_la_vuelta() {")
+        funcion = fuente[i:fuente.index("\n}", i) + 2]
+        base = RAIZ / "ejemplo-clasificados"
+        with tempfile.TemporaryDirectory() as d:
+            guion = pathlib.Path(d) / "p.sh"
+            guion.write_text(
+                'set -uo pipefail\nBASE="$1"\nENCARGO="OBJETIVO.md"\nAQUI="/x"\n'
+                f'INSTRUCCION=""\nPROBLEMAS="{rojo}"\n' + funcion + '\npedido_de_la_vuelta 1\n')
+            return correr(f"bash {guion} {base}", pathlib.Path(d)).stdout
+
+    def test_un_rojo_que_nombra_tres_tareas_trae_las_tres_rutas(self):
+        salida = self.pedido("tareas sin test declarado en la tabla de tests: T04 T04b T05a")
+        for tid in ("T04-", "T04b-", "T05a-"):
+            with self.subTest(tarea=tid):
+                self.assertIn(f"tareas/{tid}", salida,
+                              f"el pedido no trae la ruta de {tid}: el arquitecto va a "
+                              f"arreglar una parte, el juez va a reejecutar y la vuelta se "
+                              f"descarta\n{salida}")
+
+    def test_con_una_sola_tarea_la_oracion_sigue_leyendo_bien(self):
+        """Un mensaje que nombra mal a su sujeto es la familia de siempre: al pasar de una ruta
+        a varias, la primera versión decía «El enunciado de T05a está en» y listaba tres,
+        porque la variable del bucle quedaba con el último valor."""
+        salida = self.pedido("T04 declara archivos de 3 capas a la vez. Partila por capa")
+        self.assertIn("tareas/T04-", salida, f"no trae la ruta:\n{salida}")
+        self.assertNotRegex(salida, r"enunciado de T\d+[a-z]? está en [^\n]*,",
+                            f"la oración quedó en singular nombrando varias rutas:\n{salida}")
 
 
 class TestLaSuiteNoEnsuciaSuPropiaSalida(unittest.TestCase):
@@ -12675,7 +12816,14 @@ class TestElPreflightTieneCaminoAlArquitecto(unittest.TestCase):
         (d / "PLAN.md").write_text(
             "# Plan\n\n## Tareas\n\n"
             "| # | Tarea | Depende de | Archivos | Estado |\n|---|---|---|---|---|\n"
-            "| T26 | Registro | — | `app/x.py` | pendiente |\n")
+            "| T26 | Registro | — | `app/x.py` | pendiente |\n\n"
+            # La tabla de tests: el validador la exige desde el 2026-11-29 cuando quedan
+            # tareas pendientes, y varios flujos —`reabrir.sh`, los replanificadores—
+            # validan el plan como parte de su camino. Sin ella el fixture describe un
+            # plan que el método debe rechazar, y el test fallaba por el plan y no por
+            # su sujeto.
+            "## Tests que tenemos que escribir\n\n| Tarea | Archivo de test | Clase |\n"
+            "|---|---|---|\n| T26 | tests/test_x.py | TestX |\n")
         return d
 
     def arquitecto_falso(self, d, guion):
@@ -12831,7 +12979,15 @@ class TestUnaCorridaPorRojo(unittest.TestCase):
         (d / "PLAN.md").write_text(
             "# Plan\n\n## Tareas\n\n| # | Tarea | Depende de | Archivos | Estado |\n"
             "|---|---|---|---|---|\n| T26 | Algo | — | `app/x.py` | pendiente |\n"
-            "| T28 | Otro | — | `app/y.py` | pendiente |\n")
+            "| T28 | Otro | — | `app/y.py` | pendiente |\n\n"
+            # La tabla de tests: el validador la exige desde el 2026-11-29 cuando quedan
+            # tareas pendientes, y varios flujos —`reabrir.sh`, los replanificadores—
+            # validan el plan como parte de su camino. Sin ella el fixture describe un
+            # plan que el método debe rechazar, y el test fallaba por el plan y no por
+            # su sujeto.
+            "## Tests que tenemos que escribir\n\n| Tarea | Archivo de test | Clase |\n"
+            "|---|---|---|\n| T26 | tests/test_x.py | TestX |\n"
+            "| T28 | tests/test_y.py | TestY |\n")
         return d
 
     def test_dos_contradicciones_son_dos_corridas_y_cada_prompt_nombra_un_archivo(self):
@@ -13971,7 +14127,14 @@ class TestReplanificarSinCanalDeMemoria(unittest.TestCase):
         (d / "PLAN.md").write_text(
             "# Plan\n\n## Tareas\n\n"
             "| # | Tarea | Depende de | Archivos | Estado |\n|---|---|---|---|---|\n"
-            "| T26 | Registro | — | `app/x.py` | pendiente |\n")
+            "| T26 | Registro | — | `app/x.py` | pendiente |\n\n"
+            # La tabla de tests: el validador la exige desde el 2026-11-29 cuando quedan
+            # tareas pendientes, y varios flujos —`reabrir.sh`, los replanificadores—
+            # validan el plan como parte de su camino. Sin ella el fixture describe un
+            # plan que el método debe rechazar, y el test fallaba por el plan y no por
+            # su sujeto.
+            "## Tests que tenemos que escribir\n\n| Tarea | Archivo de test | Clase |\n"
+            "|---|---|---|\n| T26 | tests/test_x.py | TestX |\n")
         correr("git add -A && git commit -qm base", d)
         return d
 
@@ -14086,8 +14249,13 @@ class TestReplanificarSinCanalDeMemoria(unittest.TestCase):
             "# T27 — Sesión\n\n**Estado:** ✅ hecha\n**Depende de:** —\n"
             "**Archivos que podés tocar:** app/registro.py\n**Prohibido tocar:** Ninguno\n\n"
             "## Objetivo\n\nLeer la sesión.\n\n## Terminado cuando\n\n- [ ] anda\n")
-        (d / "PLAN.md").write_text((d / "PLAN.md").read_text()
-                                   + "| T27 | Sesión | — | `app/registro.py` | ✅ hecha |\n")
+        # La fila de T27 va ANTES de la tabla de tests, y su fila de test con ella: el
+        # validador cruza las dos tablas y una tarea sin su fila es rojo.
+        _plan = (d / "PLAN.md").read_text().replace(
+            "\n## Tests que tenemos que escribir",
+            "| T27 | Sesión | — | `app/registro.py` | ✅ hecha |\n\n## Tests que tenemos que escribir")
+        (d / "PLAN.md").write_text(_plan.rstrip("\n")
+                                   + "\n| T27 | tests/test_sesion.py | TestSesion |\n")
         correr("git add -A && git commit -qm t27", d)
         previo = correr(f'PROYECTO=. python3 "{SCRIPTS}/coherencia.py"', d)
         self.assertIn("da por hecha la tabla", previo.stdout,
@@ -14482,7 +14650,14 @@ class TestReabrirUnaTareaConVeredictoFalso(unittest.TestCase):
         (d / "PLAN.md").write_text(
             "# Plan\n\n## Tareas\n\n"
             "| # | Tarea | Depende de | Archivos | Estado |\n|---|---|---|---|---|\n"
-            "| T07 | Cosas | — | `app/datos/cosas.py` | ✅ hecha |\n")
+            "| T07 | Cosas | — | `app/datos/cosas.py` | ✅ hecha |\n\n"
+            # La tabla de tests: el validador la exige desde el 2026-11-29 cuando quedan
+            # tareas pendientes, y varios flujos —`reabrir.sh`, los replanificadores—
+            # validan el plan como parte de su camino. Sin ella el fixture describe un
+            # plan que el método debe rechazar, y el test fallaba por el plan y no por
+            # su sujeto.
+            "## Tests que tenemos que escribir\n\n| Tarea | Archivo de test | Clase |\n"
+            "|---|---|---|\n| T07 | tests/test_cosas.py | TestCosas |\n")
         correr("git add -A && git commit -qm base", d)
         return d
 
@@ -14583,8 +14758,14 @@ class TestReabrirUnaTareaConVeredictoFalso(unittest.TestCase):
             "**Archivos que podés tocar:** app/datos/otras.py\n**Prohibido tocar:** Ninguno\n\n"
             "## Objetivo\n\nLeer otras.\n\n## Terminado cuando\n\n- [ ] anda\n")
         plan = d / "PLAN.md"
-        plan.write_text(plan.read_text()
-                        + "| T09 | Otras | — | `app/datos/otras.py` | ✅ hecha |\n")
+        # La fila va ANTES de la tabla de tests y su fila de test con ella. Agregarla al final
+        # la metía DENTRO de esa tabla y rompía su estructura: el validador veía un plan
+        # malformado y `reabrir.sh` revertía diciendo «el plan dejó de validar», con el sujeto
+        # equivocado —el plan del fixture, no la reapertura—.
+        plan.write_text(plan.read_text().replace(
+            "\n## Tests que tenemos que escribir",
+            "| T09 | Otras | — | `app/datos/otras.py` | ✅ hecha |\n\n## Tests que tenemos que escribir"
+        ).rstrip("\n") + "\n| T09 | tests/test_otras.py | TestOtras |\n")
         correr("git add -A && git commit -qm t09", d)
         r = self.reabrir(d)
         self.assertEqual(0, r.returncode, f"\n{r.stdout}{r.stderr}")

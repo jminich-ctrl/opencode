@@ -147,10 +147,22 @@ done
 NOTA="$(printf '## Reabierta\n\n%s\n\nSe reabrió con scripts/reabrir.sh el %s. Su código anterior\nse sacó del tronco (copia en %s): esta tarea vuelve a pasar por tests-first,\nasí que el test tiene que fallar antes de que exista la implementación.\n\n' \
   "$(printf '%s' "$MOTIVO" | tr -d '`')" "$(date -u +'%Y-%m-%d %H:%M UTC')" \
   "$(basename "$RESPALDO")")"
-python3 - "$archivo" <<PYNOTA
+# EL DELIMITADOR VA ENTRE COMILLAS Y LA NOTA POR ARGUMENTO.
+#
+# Iba sin comillas para interpolar `$NOTA` en el fuente, y entonces bash expandía TODO lo que
+# pareciera una expansión adentro del python — incluido un COMENTARIO de más abajo que
+# explica un defecto viejo y contiene, literal, los backticks y el `$(...)` de su ejemplo.
+# Medido el 2026-11-29: dos «command not found», la sustitución se come parte del fuente, la
+# nota de reapertura NO se escribe, y el script informa «✓ T07 queda pendiente … y el plan
+# valida». La explicación de un defecto causaba un defecto, y el veredicto decía verde.
+#
+# Con el delimitador citado nada se expande, y la nota entra por `sys.argv` — que es la forma
+# que este repo ya usa en todos los demás: los datos van por argumento, no por interpolación
+# en el código que los va a leer.
+python3 - "$archivo" "$NOTA" <<'PYNOTA'
 import sys
 ruta = sys.argv[1]
-nota = """$NOTA"""
+nota = sys.argv[2]
 lineas = open(ruta).read().split("\n")
 # La primera sección. Si la tarea no tiene ninguna, la nota va al final: es el único lugar
 # que queda, y quedarse sin escribirla sería perder el motivo.

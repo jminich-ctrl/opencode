@@ -318,13 +318,19 @@ pedido_de_la_vuelta() {
   # abrió T04, T04b y T05a buscando el patrón. Tres de las siete lecturas fueron para
   # ENCONTRAR el archivo, y el rojo ya dice de qué tarea habla. Si el arnés sabe la ruta y no
   # la pasa, le está cobrando al modelo una búsqueda que nosotros teníamos hecha.
-  local tid archivo
-  tid="$(printf '%s\n' "$uno" | grep -oE '\bT[0-9]+[a-z]?\b' | head -1 || true)"
+  # TODAS las tareas que el rojo nombra, no la primera. Medido el 2026-11-29: el rojo
+  # «tareas sin test declarado en la tabla de tests: T04 T04a T04c» nombra tres, y pasarle una
+  # sola ruta hace que arregle un tercio, el juez reejecute, el rojo persista y la vuelta
+  # entera se descarte. Es el mismo principio que el comentario de arriba: si el arnés sabe las
+  # rutas y no las pasa, le está cobrando al modelo una búsqueda que nosotros teníamos hecha.
+  local tid archivo tids
+  tids="$(printf '%s\n' "$uno" | grep -oE '\bT[0-9]+[a-z]?\b' | sort -u | tr '\n' ' ')"
   archivo=""
-  if [ -n "${tid:-}" ]; then
-    archivo="$(ls "$BASE"/tareas/"${tid}"-*.md 2>/dev/null | head -1 || true)"
-    [ -n "$archivo" ] && archivo="tareas/$(basename "$archivo")"
-  fi
+  for tid in ${tids:-}; do
+    local uno_arch
+    uno_arch="$(ls "$BASE"/tareas/"${tid}"-*.md 2>/dev/null | head -1 || true)"
+    [ -n "$uno_arch" ] && archivo="${archivo:+$archivo, }tareas/$(basename "$uno_arch")"
+  done
 
   # LO QUE EL ARREGLO ARRASTRA ESTÁ AUTORIZADO, Y HAY QUE DECIRLO.
   #
@@ -344,7 +350,7 @@ No rehagas el resto del plan: las tareas que no tienen que ver con esto no se to
 Pero lo que ESTE arreglo arrastra sí es parte del arreglo, y no hace falta que lo preguntes: si otras tareas dependían de la que cambiás, actualizá su «Depende de», y si la tabla de tests nombra la tarea que partiste, actualizá también esas filas.
 Si partís una tarea TNN, las piezas se llaman TNNa, TNNb, TNNc… en el orden de las capas, de la más baja a la más alta. Si una letra ya está tomada por otra tarea, salteala y seguí con la siguiente libre: la tarea que ya la usaba NO se renombra. No hay nada que elegir acá, es mecánico."
   [ -n "$archivo" ] && corregir="$corregir
-El enunciado de ${tid} está en ${archivo}: abrí ese y no busques entre los demás."
+Los enunciados que este arreglo toca están acá: ${archivo}. Abrí ésos y no busques entre los demás."
   corregir="$corregir
 Las reglas de FORMA del plan y de los enunciados están en FORMA.md, en la raíz del proyecto: leelo. Son mecánicas y los chequeos las hacen cumplir, así que no hay nada que decidir ahí. No abras NINGUNA otra documentación del método: leerla te consume el presupuesto de la corrida y después no te alcanza para escribir."
 
