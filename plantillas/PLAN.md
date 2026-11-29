@@ -34,13 +34,21 @@ Módulos, qué hace cada uno y quién depende de quién. Un diagrama de texto al
 | T01 | <título> | — | <rutas> | pendiente |
 | T02 | <título> | T01 | <rutas> | pendiente |
 
-**ETAPA 1:** T01 T02
-**ETAPA 2:** T03 T04
+**ETAPA 1:** T01
+**ETAPA 2:** T02
 
 > **El formato es exacto**: `ETAPA <n>:` en mayúsculas y después **sólo identificadores**.
 > Nada de prosa en esa línea — las explicaciones van abajo. El runner lanza en paralelo todo
 > lo que esté en la misma línea, así que un "T05, luego T06" se ejecutaría junto y no en
 > serie. Si el formato no es exacto, el runner avisa y deduce las etapas de la tabla.
+>
+> **Si declarás etapas, tienen que cubrir TODA tarea pendiente de la tabla**, y no pueden
+> nombrar ninguna que la tabla no tenga. El runner lo cruza: si falta alguna, avisa nombrándola
+> y deduce el corte entero, porque una pendiente que ninguna etapa nombra no se lanza nunca y
+> el informe final diría que el plan terminó. Esta plantilla repartía ese defecto en las dos
+> direcciones hasta el 2026-11-29: declaraba una etapa con T03 y T04, que su tabla no tiene, y
+> ponía T01 y T02 en la misma etapa teniendo T02 declarada como dependiente de T01 —el error
+> exacto que el párrafo de arriba dice que no hay que cometer—.
 >
 > Si no declarás etapas, se deducen solas (dependencias + choques de archivo), que suele ser
 > mejor. Verificá el corte antes de lanzar:

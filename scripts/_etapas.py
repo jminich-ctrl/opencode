@@ -17,6 +17,7 @@ from collections import OrderedDict
 # estos scripts se invocan con `python3 "$AQUI/_etapas.py"` desde el directorio del PROYECTO.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _grafo import un_ciclo
+from _arquitectura_motor import fila_esta_hecha
 
 texto = open(os.environ.get("PLAN", "PLAN.md")).read()
 
@@ -38,8 +39,19 @@ for linea in re.findall(r"^\|\s*T\d+[a-z]?\s*\|.*$", texto, re.M):
     # quedaban en la misma etapa, que es justo lo que este script existe para evitar.
     archivos = {a.strip(" `") for a in re.split(r"[,\s]+", celdas[3]) if "." in a or "/" in a}
     archivos = {a for a in archivos if a}
-    hecha = "✅" in linea
+    # La COLUMNA, no la linea entera: ver `fila_esta_hecha`. Leer la linea sacaba de toda
+    # etapa, en silencio, a una tarea con un tilde en el titulo.
+    hecha = fila_esta_hecha(celdas)
     tareas[tid] = {"deps": deps, "archivos": archivos, "hecha": hecha}
+
+# EL CENSO de la tabla: quien existe y quien esta pendiente. Un solo modo que contesta las
+# dos preguntas, para que quien declara etapas a mano pueda cruzar su cobertura sin inventar
+# un segundo parser de la tabla. Un censo mas es exactamente el defecto que este repo
+# persigue: `correr-plan.sh` PREGUNTA, no vuelve a parsear.
+if "--censo" in sys.argv:
+    for _tid, _t in tareas.items():
+        print(_tid, "hecha" if _t["hecha"] else "pendiente")
+    sys.exit(0 if tareas else 2)
 
 if not tareas:
     # No hay tabla de tareas que leer: es un problema del plan, y quien nos llama tiene

@@ -82,6 +82,47 @@ elif [ "${CANONICAS:-0}" -gt 0 ]; then
 fi
 fi
 
+# COBERTURA, no sólo formato. El guardia de arriba compara CUÁNTAS líneas hay en cada formato;
+# no compara QUÉ TAREAS cubren, y su propio comentario dice el daño: «las que no matchean
+# DESAPARECEN, y sus tareas no se ejecutan sin que nadie se entere». Eso pasa igual con líneas
+# perfectamente canónicas que nombran de menos.
+#
+# MEDIDO el 2026-11-29: `ejemplo-pacman` declara 5 etapas canónicas que nombran 7 de sus 19
+# tareas, así que gana la rama declarada y las 12 restantes no se lanzan NUNCA. Reproducido con
+# un plan de 4 tareas pendientes y 2 etapas: el runner toma las 2 declaradas y T03 y T04 no
+# corren, y el informe final dice que el plan está terminado. Y la plantilla reparte el defecto
+# de fábrica: `plantillas/PLAN.md` declaraba «ETAPA 2: T03 T04» con una tabla de T01 y T02.
+#
+# El remedio es el del guardia hermano —avisar nombrando y deducir—, y el censo lo da
+# `_etapas.py --censo`, que ya parsea la tabla. Preguntarle es lo que evita un censo más, que
+# es el defecto que este repo persigue.
+if [ "${CANONICAS:-0}" -gt 0 ] && [ "${#ETAPAS[@]}" -gt 0 ]; then
+  NOMBRADAS=" $(printf '%s ' ${ETAPAS[@]+"${ETAPAS[@]}"}) "
+  SIN_ETAPA=""; FANTASMAS=""; EXISTENTES=" "
+  CENSO="$(PLAN="$PLAN" python3 "$AQUI/_etapas.py" --censo 2>/dev/null || true)"
+  while read -r _t _est; do
+    [ -n "$_t" ] || continue
+    EXISTENTES="$EXISTENTES$_t "
+    case "$NOMBRADAS" in
+      *" $_t "*) ;;
+      *) [ "$_est" = "pendiente" ] && SIN_ETAPA="${SIN_ETAPA:+$SIN_ETAPA }$_t" ;;
+    esac
+  done <<CENSOFIN
+$CENSO
+CENSOFIN
+  for _n in $NOMBRADAS; do
+    case "$EXISTENTES" in *" $_n "*) ;; *) FANTASMAS="${FANTASMAS:+$FANTASMAS }$_n" ;; esac
+  done
+  if [ -n "$SIN_ETAPA" ] || [ -n "$FANTASMAS" ]; then
+    echo "⚠ $PLAN declara etapas que no cubren su propia tabla de tareas:" >&2
+    [ -n "$SIN_ETAPA" ] && echo "    PENDIENTES que ninguna etapa nombra: $SIN_ETAPA" >&2
+    [ -n "$SIN_ETAPA" ] && echo "    Esas tareas NO se lanzarían, y el informe diría que el plan terminó." >&2
+    [ -n "$FANTASMAS" ] && echo "    nombradas en una etapa y ausentes de la tabla: $FANTASMAS" >&2
+    echo "    Se ignoran TODAS las etapas declaradas y se deducen de la tabla." >&2
+    ETAPAS=()
+  fi
+fi
+
 if [ "${#ETAPAS[@]}" -eq 0 ]; then
   echo "· el plan no declara etapas; deduciendo de la tabla de tareas"
   SALIDA_ETAPAS="$(PLAN="$PLAN" python3 "$AQUI/_etapas.py")"; rc_etapas=$?

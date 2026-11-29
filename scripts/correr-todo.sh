@@ -162,8 +162,13 @@ AVISOS_ETAPAS="$(mktemp)"
 SALIDA_ETAPAS="$(SOLO_ETAPAS=1 bash "$AQUI/correr-plan.sh" 2>"$AVISOS_ETAPAS")"; RC_ETAPAS=$?
 ETAPAS_TXT="$(printf '%s\n' "$SALIDA_ETAPAS" | sed -n 's/^  ETAPA [0-9]*: //p')"
 if grep -q ⚠ "$AVISOS_ETAPAS" 2>/dev/null; then
-  echo "⚠ el corte de etapas se dedujo CON AVISOS — leelos, pueden poner dos tareas que"
-  echo "   escriben el mismo archivo en la misma etapa:"
+  # El encabezado NO afirma la causa. Decía «pueden poner dos tareas que escriben el mismo
+  # archivo en la misma etapa», que era la única causa que había cuando se escribió; desde el
+  # 2026-11-29 también avisa por cobertura —pendientes que ninguna etapa nombra, o etapas que
+  # nombran tareas que la tabla no tiene—, y un encabezado que nombra la causa equivocada es
+  # un veredicto que no nombra a su sujeto.
+  echo "⚠ el corte de etapas se dedujo CON AVISOS — leelos:"
+  echo "   (dos tareas sobre el mismo archivo en una etapa, o etapas que no cubren la tabla)"
   sed 's/^/     /' "$AVISOS_ETAPAS"
 fi
 if [ "$RC_ETAPAS" -ne 0 ]; then

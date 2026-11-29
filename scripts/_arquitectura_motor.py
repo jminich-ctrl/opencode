@@ -387,3 +387,22 @@ def tarea_esta_hecha(texto):
     valor = m.group(1).split("←")[0].lower()
     return "hecha" in valor or "✅" in valor
 
+
+def fila_esta_hecha(celdas):
+    """La hermana de `tarea_esta_hecha`, para el otro lado del mismo hecho: la FILA de la
+    tabla de tareas.
+
+    Medido el 2026-11-29. `_etapas.py` hacia `hecha = "OK" in linea` sobre la linea ENTERA,
+    cuando su propio comentario decia que la intencion era no perder la columna de estado.
+    `validar-plan.py` leia `celdas[-1]`. Reproducido con una fila cuyo TITULO lleva el tilde:
+
+        | T01 | Parser (el lexer OK ya existe) | - | `a.py` | pendiente |
+
+    `_etapas.py` imprime solo `T02` —T01 queda FUERA DE TODA ETAPA— y `validar-plan` no dice
+    nada de su estado. El runner lanzaria T02 sin que T01 hubiera corrido nunca, y el
+    ImportError se le cobra a T02. Un tilde en el titulo no es exotico: es la forma natural de
+    anotar «esta parte ya existe» mientras se escribe un plan."""
+    if not celdas:
+        return False
+    valor = str(celdas[-1]).split("←")[0].lower()
+    return "hecha" in valor or "✅" in valor

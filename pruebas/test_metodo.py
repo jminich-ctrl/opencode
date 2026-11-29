@@ -8412,6 +8412,123 @@ class TestElInstrumentoNoLeCobraAlModeloLoQueNoEsDelModelo(unittest.TestCase):
                                  "medición falló, y esa fila sale de toda tasa por modelo")
 
 
+
+class TestLasEtapasDeclaradasCubrenSuPropiaTabla(unittest.TestCase):
+    """El verde falso del runner, medido el 2026-11-29 y reproducido en dos direcciones.
+
+    `correr-plan.sh` ya tenía el guardia correcto para el FORMATO: si hay líneas de etapa en
+    prosa mezcladas con canónicas, descarta todas y deduce, con el comentario «las que no
+    matchean DESAPARECEN, y sus tareas no se ejecutan sin que nadie se entere». Pero comparaba
+    CUÁNTAS líneas hay en cada formato, no QUÉ TAREAS cubren.
+
+    `ejemplo-pacman` declara 5 etapas perfectamente canónicas que nombran 7 de sus 19 tareas:
+    gana la rama declarada y las 12 restantes no se lanzarían nunca. Hoy queda tapado porque
+    las 19 están hechas. Reproducido con un plan de 4 pendientes y 2 etapas: el runner tomaba
+    las 2 declaradas, T03 y T04 no corrían, y el informe decía que el plan terminó.
+
+    Y `plantillas/PLAN.md` repartía el defecto de fábrica, con las dos direcciones a la vez:
+    declaraba «ETAPA 2: T03 T04» con una tabla de T01 y T02 —dos fantasmas— y «ETAPA 1: T01
+    T02», que pone en paralelo dos tareas donde su propia tabla dice que T02 depende de T01.
+
+    El censo lo da `_etapas.py --censo`, que ya parsea la tabla: preguntarle es lo que evita un
+    SEGUNDO parser, que es el defecto que este repo persigue."""
+
+    def proyecto(self, plan):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-etapas-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        (d / "tareas").mkdir()
+        (d / "PLAN.md").write_text(plan)
+        for tid in re.findall(r"^\| (T\d+[a-z]?) \|", plan, re.M):
+            (d / "tareas" / f"{tid}-x.md").write_text(
+                f"# {tid} - x\n\n**Estado:** pendiente\n**Depende de:** -\n"
+                f"**Archivos que podés tocar:** {tid}.py\n\n## Objetivo\n\nx\n")
+        # `correr-plan.sh` exige estar adentro de un repo git: sin esto el fixture no llega al
+        # bloque que se está probando y el test da rojo por el arnés, no por el sujeto.
+        correr("git init -q . && git -c user.email=t@t -c user.name=t add -A && "
+               "git -c user.email=t@t -c user.name=t commit -qm base", d)
+        return d
+
+    PLAN_BASE = """# Plan
+
+{etapas}
+
+## Tareas
+
+| # | Tarea | Depende de | Archivos | Estado |
+|---|---|---|---|---|
+| T01 | Una | - | `a.py` | pendiente |
+| T02 | Dos | T01 | `b.py` | pendiente |
+| T03 | Tres | T02 | `c.py` | {e3} |
+| T04 | Cuatro | T02 | `d.py` | pendiente |
+"""
+
+    def correr(self, etapas, e3="pendiente"):
+        d = self.proyecto(self.PLAN_BASE.format(etapas=etapas, e3=e3))
+        return correr(f"SOLO_ETAPAS=1 bash {SCRIPTS}/correr-plan.sh", d)
+
+    def test_una_pendiente_que_ninguna_etapa_nombra_frena_las_declaradas(self):
+        r = self.correr("**ETAPA 1:** T01\n**ETAPA 2:** T02")
+        salida = r.stdout + r.stderr
+        self.assertIn("T03", salida, f"no nombra las pendientes que quedaban afuera:\n{salida}")
+        self.assertIn("T04", salida, f"ídem T04:\n{salida}")
+        self.assertRegex(salida, r"ETAPA 3:|deduciendo",
+                         f"no deduce: las dos tareas seguirían sin lanzarse\n{salida}")
+
+    def test_una_etapa_que_nombra_una_tarea_inexistente_tambien(self):
+        r = self.correr("**ETAPA 1:** T01\n**ETAPA 2:** T02\n**ETAPA 3:** T03 T04 T99")
+        salida = r.stdout + r.stderr
+        self.assertIn("T99", salida,
+                      f"una etapa nombra un id que la tabla no tiene y no lo dice:\n{salida}")
+
+    def test_si_las_etapas_cubren_todo_se_respetan_y_se_calla(self):
+        """EL CONTROL. Sin esto, el guardia de arriba lo aprueba un chequeo que descarta las
+        etapas declaradas SIEMPRE, o sea que apaga la función en vez de vigilarla."""
+        r = self.correr("**ETAPA 1:** T01\n**ETAPA 2:** T02\n**ETAPA 3:** T03 T04")
+        salida = r.stdout + r.stderr
+        self.assertNotIn("deduciendo", salida,
+                         f"descartó etapas que cubrían toda la tabla:\n{salida}")
+        self.assertNotIn("no cubren", salida, f"avisó sin motivo:\n{salida}")
+
+    def test_una_tarea_HECHA_que_ninguna_etapa_nombra_no_es_defecto(self):
+        """El otro control: una tarea ya integrada no necesita etapa, y marcarla sería un rojo
+        falso en todo plan que haya avanzado."""
+        r = self.correr("**ETAPA 1:** T01\n**ETAPA 2:** T02\n**ETAPA 3:** T04", e3="✅ hecha")
+        salida = r.stdout + r.stderr
+        self.assertNotIn("no cubren", salida,
+                         f"acusa por una tarea hecha, que no necesita etapa:\n{salida}")
+
+    def test_la_plantilla_no_reparte_el_defecto(self):
+        t = (PLANTILLAS / "PLAN.md").read_text()
+        tabla = set(re.findall(r"^\| (T\d+[a-z]?) \|", t, re.M))
+        etapas = re.findall(r"^\*\*ETAPA \d+:\*\*(.*)$", t, re.M)
+        nombradas = set(re.findall(r"T\d+[a-z]?", " ".join(etapas)))
+        self.assertEqual(set(), nombradas - tabla,
+                         f"la plantilla declara etapas con tareas que su tabla no tiene: "
+                         f"{sorted(nombradas - tabla)}. Todo proyecto nuevo nace con el "
+                         f"defecto, y el runner ahora lo frena en el primer lanzamiento")
+        # Y la regla que la plantilla enseña: dos tareas en la misma etapa no pueden depender
+        # una de la otra. Su propio ejemplo la violaba.
+        deps = {m.group(1): m.group(2) for m in
+                re.finditer(r"^\| (T\d+[a-z]?) \| [^|]* \| ([^|]*) \|", t, re.M)}
+        for linea in etapas:
+            ids = re.findall(r"T\d+[a-z]?", linea)
+            for i in ids:
+                for otro in ids:
+                    if i != otro:
+                        self.assertNotIn(otro, deps.get(i, ""),
+                                         f"la plantilla pone {i} y {otro} en la misma etapa y "
+                                         f"{i} depende de {otro}: es el error que el texto de "
+                                         f"al lado dice que no hay que cometer")
+
+    def test_el_censo_lo_da_el_lector_de_la_tabla_y_no_un_parser_nuevo(self):
+        s = codigo_de(SCRIPTS / "correr-plan.sh")
+        self.assertIn("--censo", s,
+                      "el guardia de cobertura no le pregunta a `_etapas.py`: si volvió a "
+                      "parsear la tabla por su cuenta, hay un censo más, que es el defecto")
+        self.assertIn("--censo", codigo_de(SCRIPTS / "_etapas.py"),
+                      "`_etapas.py` no ofrece el censo que su llamador le pide")
+
+
 class TestLaSuiteNoEnsuciaSuPropiaSalida(unittest.TestCase):
     """Toda corrida VERDE terminaba con un traceback de BrokenPipeError de veinte líneas.
 
