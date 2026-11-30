@@ -75,9 +75,13 @@ El gate además los filtra por su cuenta, así que un olvido acá no te rompe un
 `.metricas/` sí te frena en `integrar.sh`.
 
 `gate.sh` viene de `plantillas/` y corre tal cual en un proyecto Python con `unittest`,
-tests en `tests/` y código en `src/`. Para otro stack son **cuatro líneas marcadas
-`ADAPTAR`**: el comando de tests, cómo se ve una suite que no corrió nada, dónde vive el
-código, y las reglas de higiene propias.
+tests en `tests/` y código en `src/`. Para otro stack son **cinco líneas marcadas `ADAPTAR`,
+repartidas en DOS archivos**: en `scripts/gate.sh` van tres —dónde vive el código, lo que
+genera tu stack, y el import no declarado— y en `scripts/correr-suite.sh` van dos —el comando
+de tests y cómo se ve una suite que no corrió nada—. Decían «cuatro líneas» y las atribuían
+todas a `gate.sh`: dos de las cuatro viven en el otro archivo, así que el que adaptaba iba a
+buscar a `gate.sh` dos marcadores que no están ahí. Las líneas 50-51 de arriba ya lo decían
+bien, archivo por archivo: el defecto era este párrafo, no la receta.
 
 Dos cosas que **no** conviene tocar al adaptarlo, porque cada una salió de un falso verde
 real: que un chequeo que no pudo ejecutarse dé **rojo** y no verde, y que la lista de

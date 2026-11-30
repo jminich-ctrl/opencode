@@ -12,6 +12,33 @@ Las que el agente no debe volver a discutir. Una línea cada una, con el porqué
 
 - <decisión> — <por qué>
 
+## Decisiones abiertas
+
+**Las que el plan NO puede cerrar solo**, porque tienen un trade-off que decide una persona.
+Una línea cada una, con las opciones y qué cambia según cuál se elija. Si no hay ninguna,
+escribí «Ninguna» — la sección vacía y la sección ausente se leen igual y no son lo mismo.
+
+- <decisión> — opción A: <qué implica> / opción B: <qué implica>
+
+Esta sección es la mitad del bucle que `OBJETIVO.md` describe: el plan las abre acá, la persona
+las contesta en la sección «Decisiones cerradas» de `OBJETIVO.md`, y el plan se rehace con
+ellas cerradas. Es la parte del método que **no se automatiza**.
+
+## Decisiones cerradas en G0
+
+Vacío mientras el plan sea borrador. Acá baja lo que la persona cerró al firmar G0, con el
+mismo texto que puso en `OBJETIVO.md`, para que una tarea pueda leerlo sin abrir otro archivo.
+
+- <decisión> — <lo que se eligió, y por qué>
+
+Las tres secciones de arriba —Arquitectura, Decisiones cerradas en G0, Decisiones tomadas— son
+las que `brief_tarea.py` lleva TEXTUALES al brief de cada tarea: son invariantes del proyecto,
+no inventario, y el que reescribe una tarea no puede inferirlas. Hasta el 2026-11-30 esta
+plantilla no traía ni «Decisiones abiertas» ni «Decisiones cerradas en G0», así que **todo
+proyecto nacido de acá arrancaba con un ⊘ que era nuestro y no del plan**, y la mitad del
+método que no se automatiza no tenía dónde escribirse. Lo vigila
+`test_la_plantilla_del_plan_trae_las_secciones_que_sus_lectores_exigen`.
+
 ## Arquitectura
 
 Módulos, qué hace cada uno y quién depende de quién. Un diagrama de texto alcanza.

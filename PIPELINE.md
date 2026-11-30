@@ -1,6 +1,6 @@
 # De planificar a desplegar
 
-El método base (`METODO.md`) cubre del plan a la integración, y los seis chequeos del gate.
+El método base (`METODO.md`) cubre del plan a la integración, y los ocho chequeos del gate.
 Esto agrega la otra mitad — lo que hace falta para que el trabajo llegue a producción — y el
 rol que faltaba al principio: quién escribe el plan.
 

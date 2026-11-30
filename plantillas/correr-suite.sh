@@ -78,6 +78,14 @@ correr_suite() {
 # tests de sus hermanas. El runner guarda esta lista al crear el worktree, antes de que el
 # agente toque nada, y el gate culpa sólo por las fallas NUEVAS — la misma regla que
 # `integrar.sh` ya usa para los merges, un nivel más abajo.
+#
+# ADAPTAR. El patrón que EXTRAE las fallas de la salida de tu corredor. El encabezado de este
+# archivo dice «ADAPTAR DOS funciones» desde el 2026-10-26 y hasta el 2026-11-30 sólo
+# `correr_suite` tenía el marcador: el arreglo vivía en una hermana y no en la otra, en la
+# mitad que falla CALLADA. El patrón de abajo pide el formato de `unittest`; con otro corredor
+# —`node --test` informa TAP— la lista sale vacía con tests rojos en el disco, y una lista
+# vacía se lee igual que un proyecto limpio. El gate culpa sólo por las fallas NUEVAS, así que
+# una línea base vacía absuelve todo lo que ya estaba roto.
 fallas() {
   local salida
   salida="$(correr_suite 2>&1)"

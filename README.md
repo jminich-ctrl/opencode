@@ -51,7 +51,7 @@ file (your previous one is kept as `.bak`). More on choosing roles:
 > Retrying is cheap: launch several in parallel and discard the ones that went wrong.
 
 Each task runs in its own git worktree with a clean context, and the project's `scripts/gate.sh`
-gives the verdict. It checks six things: that the tests and the gate itself were not touched, that the
+gives the verdict. It checks eight things: that the tests and the gate itself were not touched, that the
 suite passes *and ran at least one test*, that only the declared files changed, hygiene including
 suppressed signals, that **reverting the implementation makes the task's own tests fail**, and — on the
 trunk only — architectural fitness plus a held-out suite no agent has seen. Template:

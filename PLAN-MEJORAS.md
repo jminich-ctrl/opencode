@@ -457,29 +457,94 @@ problema no es que haya hooks: es **qué** verifica el que yo propuse.
 
 ## M8 · Los pendientes, corregidos
 
-1. **`validar-plan.py:469` ancla y el gate no.** `patron.match` contra `grep -E`: con el
-   `INTOCABLES` de `plantillas/gate.sh:110` —el que copia todo proyecto nuevo— **4 de 6 rutas
-   las bendice el validador y las reprueba el gate** (`backend/tests/test_x.py`,
-   `src/tests/a.py`, `backend/app/test_y.py`, `frontend/src/a.test.ts`). Con los `INTOCABLES`
-   anclados de los dos ejemplos no se manifiesta: es una trampa para el proyecto siguiente.
-2. **`escribir-tests.sh:447` ↔ `_ensayo_agente.sh:34`:** el instrumento de ensayo decide la
-   fase con `grep -q "CREA los tests"` sobre el prompt. `grep -c 'CREA los tests'
-   pruebas/test_metodo.py` → **0**: ningún test vigila esa frase. Si alguien la reescribe, toda
-   corrida se clasifica como implementación, en silencio.
-3. **`plantillas/test_reservado.py:4-5` manda la suite reservada a `~/`** y los tres gates la
-   buscan en el padre del repo. `EMPEZAR.md:142` ya está bien: el arreglo vive en un hermano.
-4. **La config dice que Qwen3-8B está y la doc dice que salió.** `OPENCODE.md:186`: «**Qwen3-8B
-   salió** porque para títulos y resúmenes razonaba antes de contestar», y `a9aa41f2` sigue
-   siendo el `small_model`. `INFRAESTRUCTURA.md:31` publica que esos papeles son gpt-oss-20b.
-5. **`OPENCODE.md:70` publica `context: 204000`** para el ejecutor contra 31000 declarados: 6,6×.
-6. **La cuenta de pasos del gate** está mal en cuatro lugares: `ejemplo-pacman/scripts/gate.sh:3`
-   dice 3, `ejemplo-clasificados/scripts/gate.sh:4` dice 6, `README.md:54` «six things»,
-   `PIPELINE.md:3` «los seis chequeos». Los que aciertan son `plantillas/gate.sh:3-6`,
-   `PIPELINE.md:280` y `LEEME.md:58`: **ocho**.
-7. **`EMPEZAR.md:49,76` dice «cuatro líneas ADAPTAR»**; los marcadores reales son **5** (3 en
-   `plantillas/gate.sh`, 2 en `correr-suite.sh`), como ya decía `AUDITORIA-20261126.md:204`.
-8. **`validar-plan.py:53`** deduplica filas con un `Estado` de un solo token: es ciego a las
-   filas ya marcadas `✅ hecha`.
+1. ~~**`validar-plan.py:469` ancla y el gate no.**~~ **✓ cerrado el 2026-11-30, medido.**
+   La regex de `plantillas/gate.sh` ya está anclada en los tres alternantes y los dos motores
+   coinciden: sobre un juego de 10 rutas de prueba el gate atrapa 8 y el validador 8; las dos
+   regex de los ejemplos (`^(tests/|scripts/)` y
+   `^(backend/tests/|frontend/tests/|scripts/)`) también coinciden, 1 y 1, 2 y 2. El pendiente
+   estaba vivo en esta lista y muerto en el código.
+   Lo que SÍ faltaba, y es el arreglo de hoy: el canario
+   `test_los_intocables_de_la_plantilla_se_leen_igual_anclados_y_no` mide **la regex de la
+   plantilla** contra los árboles de los ejemplos, y la que corre en producción es **la de cada
+   proyecto** —`validar-plan.py:457` abre `RAIZ / "scripts" / "gate.sh"`, nunca la plantilla—.
+   O sea: el canario de la familia dominante tenía un hermano sin cubrir. Lo cubre ahora
+   `test_cada_proyecto_lee_SUS_intocables_igual_que_el_gate`, con `grep -E` de verdad en vez de
+   emular un motor con el otro, y con su control medido: con `(tests/|scripts/)` sin anclar, de
+   cuatro rutas de prueba el gate atrapa 3 y el validador 1 —se le escapan un test bajo un
+   directorio `backend/tests/` y un script bajo un `scripts/` anidado, las dos cosas que el
+   gate sí reprueba—.
+2. ~~**`escribir-tests.sh:447` ↔ `_ensayo_agente.sh:34`**~~ **✓ cerrado el 2026-11-30.**
+   `TestElEnsayoDistingueLasDosFasesPorUnaFraseQueNadieVigilaba`, dos tests que **leen la frase
+   del lector** en vez de escribirla en el test: uno exige que el emisor la contenga, el otro
+   —el hermano, que es el que de verdad podía quedar sin cubrir— exige que los prompts de la
+   fase que IMPLEMENTA (`correr-tarea.sh`, `comparar-modelos.sh`) **no** la contengan, porque
+   si aparece en los dos lados las dos fases se clasifican igual y el ensayo vuelve a medir una
+   sola cosa, del otro lado.
+   Control medido sobre una copia, no sobre el repo: sin tocar, verde; renombrando la frase
+   sólo en el lector, rojo; colándola en el prompt de implementación, rojo.
+3. ~~**`plantillas/test_reservado.py:4-5` manda la suite reservada a `~/`**~~ **✓ la
+   plantilla ya estaba arreglada** —hoy explica el defecto viejo en su propio docstring— así
+   que este ítem también estaba vivo en el papel y muerto en el código. Lo que faltaba era el
+   guardia: `TestLaSuiteReservadaSeGuardaDondeElGateLaBusca` cruza la plantilla, `EMPEZAR.md` y
+   los tres `gate.sh`, y exige que nadie ancle la suite en `$HOME` y que todos nombren el mismo
+   directorio. Importa porque el paso 6 informa «no hay suite reservada» como **⊘ y no como ✗**:
+   cuando las rutas no coinciden el gate sigue y la única suite que el agente no pudo optimizar
+   no corre nunca.
+4. ~~**La config dice que Qwen3-8B está y la doc dice que salió.**~~ **✓ cerrado el
+   2026-11-30, y era más grande de lo que decía este ítem.** La decisión estaba tomada, medida
+   y escrita, y la config hacía lo contrario: `small_model` apuntaba a `a9aa41f2` (Qwen3-8B),
+   el modelo que `OPENCODE.md` declara fuera *de ese papel exacto*, mientras `title` y `summary`
+   ya usaban gpt-oss-20b. Tres papeles que hacen lo mismo con dos modelos, y el impar era el
+   descartado: se estaba pagando el 12,8s contra 1,1s por título. Aplicado a las DOS copias de
+   `opencode.json`, que siguen byte-idénticas; `a9aa41f2` **sigue declarado** como worker
+   rápido. Chequeado antes de tocar: `huella_contextos` sólo hashea `mid=context`, así que esto
+   **no** mueve la huella y las filas de `.metricas` siguen comparables.
+   Y al cruzar la tabla entera apareció lo que el ítem no nombraba: `INFRAESTRUCTURA.md §2`
+   estaba mal en **5 de sus 6 filas** —`plan` publicaba gpt-oss-20b y la config asigna
+   Qwen3.8-27B FP8, o sea **otro modelo**; `build` y `tester` 204k contra 31000; `explore` 69k
+   contra 120000— y el renglón siguiente decía «se corrige sola con `sync_limits.py`», que vale
+   para la config y nunca para la tabla. Lo vigilan
+   `test_la_tabla_de_papeles_dice_lo_que_la_config_hace` y
+   `test_el_papel_de_titulos_no_usa_un_modelo_que_delibera`.
+5. ~~**`OPENCODE.md:70` publica `context: 204000`**~~ **✓ cerrado el 2026-11-30.** Era 6,6× en
+   contexto y 4× en salida (`16384` contra `4000`), con el mismo id de modelo y tres líneas
+   arriba de su propia regla «`limit.context` tiene que ser menor al real. Si mentís para
+   arriba, la sesión muere a mitad de camino». Sincronizado, y vigilado por
+   `test_el_ejemplo_de_OPENCODE_md_no_miente_sobre_los_limites`, que cruza cada bloque ```json
+   de la doc contra la config por nombre de modelo y tiene su propio control de no-vacuidad
+   (`cruzados > 0`), porque un chequeo que no encuentra a su sujeto da verde sin medir.
+6. ~~**La cuenta de pasos del gate**~~ **✓ cerrado el 2026-11-30.** Medido: los **tres**
+   `gate.sh` del repo corren ocho pasos, y los encabezados de los dos ejemplos listaban tres y
+   seis —se comían 4b (la mutación del diff) y 6 (la suite reservada), justo los dos que el
+   propio repo declara como los que más atrapan, así que quien adaptara esos gates no sabía que
+   existían—. Corregidos los cuatro lugares. Lo vigilan
+   `test_cada_gate_lista_en_su_encabezado_los_pasos_que_corre`, que compara el encabezado de
+   cada gate contra sus propios pasos, y
+   `test_los_documentos_publican_la_cantidad_real_de_pasos_del_gate`, que CUENTA los pasos y los
+   compara contra cada cantidad publicada en vez de traer el número escrito: el día que el gate
+   gane un paso con razón, los rojos son los documentos que no lo nombran.
+7. ~~**`EMPEZAR.md:49,76` dice «cuatro líneas ADAPTAR»**~~ **✓ cerrado el 2026-11-30, y el
+   ítem tenía razón por una razón distinta.** Las líneas 50-51 ya acertaban archivo por archivo
+   («son TRES líneas» en gate.sh, «DOS ADAPTAR» en correr-suite.sh); el que mentía era el
+   párrafo de la 78, que decía «cuatro» y atribuía las cuatro a `gate.sh` cuando dos viven en
+   el otro archivo —el que adaptaba buscaba en `gate.sh` dos marcadores que no están ahí—.
+   Al contar los marcadores REALES apareció el defecto de fondo: `correr-suite.sh` dice en su
+   encabezado «ADAPTAR DOS funciones» y sólo `correr_suite` tenía marcador; **`fallas` no
+   tenía ninguno**, y es la mitad que falla CALLADA: su patrón pide el formato de `unittest` y
+   con otro corredor devuelve lista vacía con tests rojos en el disco, lo que el gate lee como
+   línea base limpia y absuelve todo lo que ya estaba roto. Marcador agregado, cuenta
+   corregida a cinco nombrando los dos archivos, y vigilado por
+   `test_la_guia_reparte_los_ADAPTAR_en_los_archivos_donde_estan`, que cuenta sólo los
+   marcadores que son INSTRUCCIÓN y no las menciones en prosa.
+8. ~~**`validar-plan.py:53`**~~ **✓ cerrado el 2026-11-30, medido.** El `\S+` exigía que el
+   Estado fuera un solo token y `✅ hecha` tiene un espacio adentro: en `ejemplo-pacman/PLAN.md`
+   el deduplicador veía **0 de 19** filas y en `ejemplo-clasificados/PLAN.md` 21 de 39. O sea
+   que `--arreglar` no podía tocar ninguna fila cerrada, que son justo las que más se duplican
+   —al reabrir una tarea se agrega la fila nueva y queda la vieja—: el rojo de «filas
+   repetidas» salía igual, lo que no existía era el arreglo, y el usuario leía «corré
+   --arreglar» sobre algo que no cambiaba nada. Vigilado por
+   `test_arreglar_quita_la_fila_duplicada_YA_CERRADA`, el hermano del test que ya existía (ese
+   duplicaba una fila `pendiente`, el token único que sí se veía).
 9. **`_comun.sh:2123-2127`**: la guarda `len(celdas) < 5` vive **dentro** de un
    `re.sub(count=1)`, así que devuelve la fila sin tocar y la sustitución ya se gastó. Latente
    hoy (en `ejemplo-clasificados/PLAN.md` la tabla de tareas está en `:68` y la de tests en
@@ -488,11 +553,28 @@ problema no es que haya hooks: es **qué** verifica el que yo propuse.
     `planificar.sh:368` pide `'Decisiones abiertas'` y `brief_tarea.py:52` declara
     `Decisiones cerradas en G0` como invariante, emitiendo ⊘ cuando falta. Todo proyecto nacido
     de la plantilla arranca con un ⊘ que es nuestro, no del plan.
-11. **`LEEME.md:76`** dice «son 12 plantillas» y no nombra `OBJETIVO.md` ni `test_reservado.py`.
-12. **El censo de `AUDITORIA-20261126.md:197-199`**: «54 abiertos» y «19 declarados abiertos que
-    ya están hechos». **⊘ no verificado**, nadie lo recorrió, y es el pendiente de mayor
-    volumen del repo. Va **primero** entre los de volumen, no último: sin ese censo, cada plan
-    que escribamos vuelve a descubrir lo mismo.
+11. ~~**`LEEME.md:76`** dice «son 12 plantillas»~~ **✓ la cuenta, cerrada el 2026-11-30**: son
+    **13** según `git ls-files plantillas`, y lo vigila
+    `test_la_cantidad_de_plantillas_publicada_es_la_que_hay`, que cuenta con git y no con `ls`
+    porque `plantillas/__pycache__` está en el disco y no es una plantilla. **⊘ queda abierto**
+    lo otro que decía el ítem: que la lista no nombra `OBJETIVO.md` ni `test_reservado.py`. Eso
+    es prosa que hay que escribir, no una cuenta que se verifica, y no lo cubre ningún test.
+12. ~~**El censo de `AUDITORIA-20261126.md:197-199`**~~ **✓ recorrido el 2026-11-30, con su ⊘
+    delimitado.** «54 abiertos» era el **TOTAL** de hallazgos con letra —10+15+10+19, contados—
+    escrito en el renglón de los abiertos. De los 54, **sólo 29 tienen columna `estado`** (las
+    tablas C y D; A y B no la tienen en ninguna parte del repo), y esos 29 se reparten **19
+    arreglados, 9 pendientes y 1 parcial** (D17). Los **25 de A y B quedan ⊘**: su estado no es
+    abierto ni cerrado, es no registrado, y decidirlo pide 25 investigaciones contra el código,
+    no una lectura. Por lo mismo quedan ⊘ el «44+16 hechos» —exigiría 25 cierres que nadie
+    declara— y el «19 declarados abiertos que ya están hechos», que es una afirmación sobre el
+    código y no sobre el texto.
+    Y apareció **por qué** sobrevivió tanto: cuatro filas no las podía contar ningún lector
+    mecánico. D1 y D12 tenían tuberías sin escapar dentro de un code span, D17 le faltaba una
+    celda, y el canario nuevo encontró una cuarta que este ítem no nombraba —la fila 5 de
+    `AUDITORIA-20261019.md`, con `.py|.ts|.tsx|.jsx` partiendo la fila en 8 celdas—. Un censo no
+    se mantiene al día por disciplina: se mantiene cuando es barato de recalcular. Las cuatro
+    arregladas y vigiladas por `test_toda_fila_de_hallazgo_con_estado_se_puede_contar`, más
+    `test_el_censo_publicado_no_vuelve_a_llamar_abiertos_al_total`.
 
 ---
 
@@ -536,7 +618,12 @@ Cada paso es un commit propio con sus tests, y la suite completa antes de cerrar
    de hoy, P3 y P5. Va después de la corrida porque mueve `huella_contextos` y **las filas de
    `.metricas/*.csv` anteriores dejan de ser comparables**.
 8. **M7** — los canarios de los cinco pares. Sin hook de mensaje.
-9. **M8** — empezando por el censo (12) y la trampa del anclado (1).
+9. **M8** — hecho el 2026-11-30 salvo tres ítems: **9** (la guarda dentro de
+   `re.sub(count=1)`, latente hasta que se inviertan las tablas), la prosa del **11** (la lista
+   de plantillas no nombra `OBJETIVO.md` ni `test_reservado.py`) y el **⊘ de los 25 hallazgos
+   de A y B** que el censo delimitó. Los otros nueve quedaron cerrados con su canario, y tres
+   de ellos —1, 3 y parte del 7— estaban **ya arreglados en el código y vivos en esta lista**:
+   una lista de pendientes sin verificar es un instrumento más que miente.
 
 ## Lo que este plan NO hace
 

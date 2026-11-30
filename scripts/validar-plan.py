@@ -50,7 +50,15 @@ if ARREGLAR:
     original = texto
     vistas, salida, quitadas = set(), [], 0
     for linea in texto.split("\n"):
-        m = re.match(r"^\|\s*(T\d+[a-z]?)\s*\|.*\|\s*\S+\s*\|\s*$", linea)
+        # `[^|\s][^|]*` y no `\S+`: el `\S+` exigía que el Estado fuera UN SOLO TOKEN, así
+        # que era CIEGO a toda fila ya cerrada —`✅ hecha` tiene un espacio adentro—. Medido el
+        # 2026-11-30: en `ejemplo-pacman/PLAN.md` veía **0 de 19** filas y en
+        # `ejemplo-clasificados/PLAN.md` 21 de 39, o sea que `--arreglar` no podía deduplicar
+        # ninguna fila cerrada y el rojo de «filas repetidas» no tenía arreglo automático
+        # justo para las filas que más se duplican al reabrir. El conteo de columnas de abajo
+        # es lo que distingue la tabla de tareas (5) de la de tests (3), no la forma del
+        # Estado.
+        m = re.match(r"^\|\s*(T\d+[a-z]?)\s*\|.*\|\s*[^|\s][^|]*\|\s*$", linea)
         if m and len(linea.strip("|").split("|")) >= 4:
             if m.group(1) in vistas:
                 quitadas += 1

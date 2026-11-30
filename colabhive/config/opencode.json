@@ -132,7 +132,7 @@
     }
   },
   "model": "colabhive/5d21e32a-3bbb-4040-9c34-3b06c4415b84",
-  "small_model": "colabhive/a9aa41f2-b238-4de1-8abf-c58b84eb0331",
+  "small_model": "colabhive/5d21e32a-3bbb-4040-9c34-3b06c4415b84",
   "agent": {
     "plan": {
       "model": "colabhive/1af07b1f-5832-4451-a61c-76d1fe43115a",

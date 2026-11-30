@@ -194,9 +194,33 @@ Es el hallazgo más grande de la vuelta, y toca la garantía que más citamos.
 
 El quinto frente barrió la prosa contra el código. Primero una corrección de rótulo: **no
 existen hallazgos «G3 a G12»** —`G0..G5` son los gates— y los numerados de code-review son
-**A1–A10, B1–B15, C1–C10, D1–D19** del 20/10 más los 1–16 del 19/10. De todos ésos: **44+16
-hechos** (casi todos con test de conducta), **54 abiertos**, **19 declarados abiertos que ya
-están hechos** —sólo hay que borrar el texto— y 6 que ya no aplican.
+**A1–A10, B1–B15, C1–C10, D1–D19** del 20/10 más los 1–16 del 19/10.
+
+> **Censo recorrido el 2026-11-30**, que es lo que este párrafo decía ⊘ y nadie había hecho.
+> Lo publicado acá estaba mal, y de una forma que vale nombrar: **«54 abiertos» es el TOTAL de
+> hallazgos con letra** —10 de A + 15 de B + 10 de C + 19 de D = 54, contados— **reportado
+> como si fuera la cantidad de abiertos**. Un total escrito en el renglón de un subconjunto.
+>
+> Lo que sí se puede decidir leyendo el documento: **sólo las tablas C y D tienen columna
+> `estado`**. Son 29 hallazgos, y se reparten **19 arreglados** (C1–C8, C10, D1–D10),
+> **9 pendientes** (C9, D11–D16, D18, D19) y **1 parcial** (D17: «renombrada a
+> `instrumento-proyecto`; el resto, pendiente»).
+>
+> **⊘ los 25 de A y B.** Las tablas A (`# | hallazgo | evidencia`) y B (`# | hallazgo`) **no
+> tienen columna de estado en ninguna parte del repo**, así que su estado no es «abierto» ni
+> «cerrado»: es no registrado. Decidirlo pide ir hallazgo por hallazgo contra el código, 25
+> investigaciones, y eso no se hace de memoria ni se deduce de este documento. Por eso también
+> queda ⊘ el «44+16 hechos»: 44 hechos entre los 54 con letra exigiría que 25 de A y B
+> estuvieran cerrados, y ninguno lo declara. Y queda ⊘ el «19 declarados abiertos que ya están
+> hechos», que es una afirmación sobre el código y no sobre el texto.
+>
+> Al recorrerlo aparecieron **tres filas que ningún lector mecánico podía contar**, y son la
+> razón de que un censo así sobreviva años: D1 y D12 tenían tuberías sin escapar dentro de un
+> code span (`echo ERROR || veredicto`, `git branch | grep -c item/`), que parten la fila en 6 y
+> 5 celdas, y D17 le faltaba la celda de evidencia, así que su estado caía en la columna de al
+> lado. Arregladas las tres: ahora las 29 filas parsean. Lo vigila
+> `test_toda_fila_de_hallazgo_con_estado_se_puede_contar`.
+
 
 Lo que sigue es más barato que todo lo de arriba y rompe a cualquiera que arranque hoy:
 

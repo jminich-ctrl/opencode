@@ -67,9 +67,15 @@ Los tres existen en el [schema de OpenCode](https://opencode.ai/config.json). Si
   "tool_call": true,
   "reasoning": false,
   "temperature": true,
-  "limit": { "context": 204000, "output": 16384 }
+  "limit": { "context": 31000, "output": 4000 }
 }
 ```
+
+Los números del ejemplo son **los de la config viva**, y no es un detalle de prolijidad: hasta el
+2026-11-30 acá decía `204000 / 16384` contra los `31000 / 4000` declarados —6,6× y 4×— es decir
+que este archivo rompía la regla que escribe tres líneas más abajo, con el mismo id de modelo.
+Quien dimensionara un prompt leyendo esto se comía la muerte a mitad de camino que la regla
+avisa. Lo vigila `test_el_ejemplo_de_OPENCODE_md_no_miente_sobre_los_limites`.
 
 - **La clave es el id del endpoint**, no el nombre del modelo. Sale de `GET /v1/models`.
 - **`tool_call: true` es obligatorio** para un agente. Si el servidor no levantó el modelo

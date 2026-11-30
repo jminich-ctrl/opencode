@@ -23,12 +23,22 @@ OpenCode (tu máquina)  ──►  api.colabhive.com/v1  ──►  modelos serv
 
 | Rol en OpenCode | Modelo | Contexto | Para qué |
 |---|---|---|---|
-| `plan` | gpt-oss-20b | 69k | Entender el pedido, repartir. Razona antes de responder |
-| `build` | Qwen3-Coder-30B-A3B | 204k | Implementar tareas: instruct, actúa en vez de deliberar |
-| `explore` (subagente) | gpt-oss-20b | 69k | Buscar en el código: el que antes llama a la herramienta |
-| `reviewer` (subagente) | Qwen3.8-27B FP8 | 117k | Revisar diffs, sin permiso de edición |
-| `tester` (subagente) | Qwen3-Coder-30B-A3B | 204k | Escribir y correr tests |
-| `small_model`, `title`, `summary` | gpt-oss-20b | 69k | Títulos y resúmenes: un modelo que delibera tarda segundos en un título |
+| `plan` | Qwen3.8-27B FP8 | 117000 | Entender el pedido, repartir. Razona antes de responder |
+| `build` | Qwen3-Coder-30B-A3B | 31000 | Implementar tareas: instruct, actúa en vez de deliberar |
+| `explore` (subagente) | gpt-oss-20b | 120000 | Buscar en el código: el que antes llama a la herramienta |
+| `reviewer` (subagente) | Qwen3.8-27B FP8 | 117000 | Revisar diffs, sin permiso de edición |
+| `tester` (subagente) | Qwen3-Coder-30B-A3B | 31000 | Escribir y correr tests |
+| `small_model`, `title`, `summary` | gpt-oss-20b | 120000 | Títulos y resúmenes: un modelo que delibera tarda segundos en un título |
+
+Esta tabla estaba mal en **5 de sus 6 filas** hasta el 2026-11-30, y el renglón de abajo decía
+«se corrige sola con `sync_limits.py`» — lo que se corrige solo es la CONFIG, nunca esta tabla.
+Medido contra `colabhive/config/opencode.json`: `plan` publicaba gpt-oss-20b y es Qwen3.8-27B
+FP8 (**otro modelo**, no otro número); `build` y `tester` publicaban 204k contra 31000 (6,6×);
+`explore` 69k contra 120000; y `small_model` apuntaba a **Qwen3-8B**, justo el modelo que
+[OPENCODE.md](OPENCODE.md) declara fuera *para este papel* («salió porque para títulos y
+resúmenes razonaba antes de contestar: 12,8s contra 1,1s»). Esa decisión estaba tomada y
+medida, y nunca se había aplicado a la config: ahora sí, y `a9aa41f2` sigue declarado como
+worker rápido. Lo vigila `test_la_tabla_de_papeles_dice_lo_que_la_config_hace`.
 
 El agente por defecto de OpenCode es `build` (el que usan la TUI, `oc "tarea"` y el runner);
 `plan` se elige con Tab en la TUI. El contexto es el `limit.context` de [`colabhive/config/opencode.json`](colabhive/config/opencode.json):

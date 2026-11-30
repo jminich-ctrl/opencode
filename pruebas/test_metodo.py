@@ -5853,6 +5853,37 @@ class TestValidarPlan(CasoBase):
         self.validar("--arreglar")
         self.assertVerde(self.validar(), "después de --arreglar tiene que quedar limpio")
 
+    def test_arreglar_quita_la_fila_duplicada_YA_CERRADA(self):
+        """El hermano del test de arriba, y el que estaba sin cubrir. Ese duplica una fila con
+        Estado `pendiente` —un solo token— y el deduplicador lo veía. La regex exigía
+        `\\s*\\S+\\s*` en la última columna, así que **toda fila ya cerrada era invisible**:
+        `✅ hecha` tiene un espacio adentro.
+
+        Medido antes del arreglo, el 2026-11-30: en `ejemplo-pacman/PLAN.md` el deduplicador
+        veía **0 de 19** filas y en `ejemplo-clasificados/PLAN.md` 21 de 39. O sea que
+        `--arreglar` no podía tocar ninguna fila cerrada, y son exactamente las que más se
+        duplican —al reabrir una tarea se agrega la fila nueva y queda la vieja—. El rojo de
+        «filas repetidas» salía igual; lo que no existía era el arreglo, y el usuario leía
+        «corré --arreglar» sobre algo que no cambiaba nada."""
+        p = self.p.dir / "PLAN.md"
+        fila = "| T01 | Una cosa | — | src/cosa.py | pendiente |\n"
+        cerrada = "| T01 | Una cosa | — | src/cosa.py | ✅ hecha |\n"
+        p.write_text(p.read_text().replace(fila, cerrada * 2))
+        self.assertRojo(self.validar(), "filas repetidas")
+        self.validar("--arreglar")
+        # El sujeto de este test es el DEDUPLICADOR, no la coherencia del plan entero: con la
+        # fila marcada hecha y el archivo de la tarea en pendiente, el validador tiene otro
+        # rojo —correcto, y de otro chequeo— que taparía el que se mide acá. Así que se afirma
+        # que la fila quedó UNA sola, que es el arreglo, y que el rojo de filas repetidas se
+        # fue. Mi primera versión afirmaba verde general y falló por el otro rojo: un test que
+        # afirma más de lo que mide se pone rojo por algo que no es su asunto.
+        quedan = p.read_text().count(cerrada.rstrip("\n"))
+        self.assertEqual(quedan, 1,
+                         f"--arreglar dejó {quedan} copias de la fila cerrada: era ciego a "
+                         f"toda tarea ya cerrada porque su Estado tiene un espacio adentro")
+        self.assertNotIn("filas repetidas", self.validar().stdout,
+                         "el rojo de filas repetidas sigue después de --arreglar")
+
     def test_un_archivo_que_ya_existe_no_lo_tiene_que_escribir_nadie(self):
         """El chequeo usa la sección (`## Contrato`, `## Alcance`) como aproximación a «te
         pido que lo escribas», que no distingue «escribí esto» de «leé esto». La existencia
@@ -8812,6 +8843,525 @@ class TestElArquitectoTieneSusReglasDeFormaDentroDelProyecto(unittest.TestCase):
 
 
 
+class TestElCensoDeHallazgosSePuedeContar(unittest.TestCase):
+    """«54 abiertos» sobrevivió en `AUDITORIA-20261126.md` desde el 2026-11-26 siendo el TOTAL
+    de hallazgos con letra reportado como la cantidad de abiertos. Lo que lo hizo sobrevivir no
+    fue el número: fue que **nadie podía contar**. Tres filas de la tabla de hallazgos no
+    parseaban —D1 y D12 con tuberías sin escapar dentro de un code span, D17 con una celda
+    faltante— y una fila que no parsea no tiene estado contable, así que cualquier recuento
+    mecánico salía distinto del humano y nadie hacía ninguno.
+
+    Este test no afirma cuántos hay abiertos: eso cambia, con razón, cada vez que se arregla
+    algo. Afirma que **se puede contar**, que es la precondición de todo lo demás. Un censo no
+    se mantiene al día por disciplina; se mantiene al día cuando es barato de recalcular."""
+
+    def celdas(self, linea):
+        """Parte por tuberías NO escapadas. `\\|` dentro de un code span es markdown válido y
+        es la forma correcta de escribir una tubería en una celda: un contador que parta por
+        `|` a secas castiga la escritura correcta, que es como se perdieron D1 y D12."""
+        return [x.strip() for x in re.split(r"(?<!\\)\|", linea.strip().strip("|"))]
+
+    def tablas_con_estado(self):
+        """(archivo, nº de columnas, [filas de hallazgo]) por cada tabla cuyo encabezado
+        declare una columna `estado`."""
+        for f in sorted(RAIZ.glob("AUDITORIA-*.md")):
+            cols, filas = None, []
+            for linea in f.read_text().split("\n"):
+                if re.match(r"^\| *# *\|", linea):
+                    if cols and filas:
+                        yield f.name, cols, filas
+                    cs = self.celdas(linea)
+                    cols, filas = (len(cs) if "estado" in cs else None), []
+                elif cols and re.match(r"^\|\s*[A-Z]?\d{1,2}\s*\|", linea):
+                    filas.append(linea)
+                elif not linea.startswith("|"):
+                    if cols and filas:
+                        yield f.name, cols, filas
+                    cols, filas = None, []
+            if cols and filas:
+                yield f.name, cols, filas
+
+    def test_toda_fila_de_hallazgo_con_estado_se_puede_contar(self):
+        tablas = list(self.tablas_con_estado())
+        self.assertTrue(tablas, "no encontré ninguna tabla de hallazgos con columna `estado` "
+                                "en las auditorías: si el formato cambió, este test tiene que "
+                                "cambiar con él, y por eso falla en vez de saltearse")
+        malas, total = [], 0
+        for archivo, ncols, filas in tablas:
+            for linea in filas:
+                total += 1
+                cs = self.celdas(linea)
+                if len(cs) != ncols:
+                    malas.append(f"{archivo} {cs[0]}: {len(cs)} celdas contra {ncols} del "
+                                 f"encabezado")
+        self.assertGreater(total, 20,
+                           f"sólo encontré {total} filas de hallazgo: el chequeo quedó mirando "
+                           f"al aire y habría dado verde sin contar casi nada")
+        self.assertEqual(
+            malas, [],
+            "hay filas de hallazgo que no se pueden contar, así que ningún censo mecánico "
+            "cierra y el número publicado no se puede verificar. Causa habitual: una tubería "
+            "sin escapar dentro de un code span —se escribe `\\|`— o una celda faltante.\n  "
+            + "\n  ".join(malas))
+
+    def test_el_censo_publicado_no_vuelve_a_llamar_abiertos_al_total(self):
+        """El hermano concreto: que el párrafo del censo no afirme como cantidad de ABIERTOS un
+        número que coincide con el TOTAL de hallazgos con letra. Es la forma exacta del error
+        —un total escrito en el renglón de un subconjunto— y es barata de detectar."""
+        f = RAIZ / "AUDITORIA-20261126.md"
+        texto = f.read_text()
+        ids = set()
+        for m in re.finditer(r"^\|\s*([A-D]\d{1,2})\s*\|", (RAIZ / "AUDITORIA-20261020.md").read_text(), re.M):
+            ids.add(m.group(1))
+        total = len(ids)
+        self.assertGreater(total, 0, "no pude contar los hallazgos con letra del 20/10")
+        for m in re.finditer(r"\*\*(\d+) abiertos\*\*", texto):
+            self.assertNotEqual(
+                int(m.group(1)), total,
+                f"{f.name} publica «{m.group(1)} abiertos» y los hallazgos con letra del 20/10 "
+                f"son {total} en total: es el total escrito en el renglón de los abiertos, el "
+                f"mismo error que este censo tenía hasta el 2026-11-30")
+
+
+class TestLaSuiteReservadaSeGuardaDondeElGateLaBusca(unittest.TestCase):
+    """La plantilla decía `~/reservados-<proyecto>` y los tres gates la buscan en el PADRE DEL
+    REPO. Coincide sólo si el repo vive directo en `$HOME` —como el repo del método, que es
+    donde se escribió—; con el repo en `~/proyectos/` dejan de coincidir y el paso 6 informa
+    «no hay suite reservada», que es un ⊘ y no un ✗, así que el gate sigue y nadie se enteró de
+    que la suite que el agente no puede optimizar no corrió nunca. `EMPEZAR.md:142` ya decía
+    `../reservados-...`: el arreglo vivía en la guía y no en la plantilla.
+
+    Ya está arreglado en la plantilla. Lo que no existía es el guardia, y sin guardia un
+    arreglo de este género vuelve: son dos lugares que tienen que decir lo mismo y ningún
+    lector mecánico los cruzaba. Se compara el NOMBRE del directorio y el ancla, no la
+    expresión entera, porque las dos formas correctas se escriben distinto —`../reservados-…`
+    en prosa y `$(cd "$(git rev-parse --show-toplevel)/.." && pwd)/reservados-…` en bash— y
+    exigir el mismo texto sería pedirle a la doc que sea código."""
+
+    NOMBRE = 'reservados-$(basename "$PWD")'
+
+    def fuentes(self):
+        yield "plantillas/test_reservado.py", (RAIZ / "plantillas" / "test_reservado.py").read_text()
+        yield "EMPEZAR.md", (RAIZ / "EMPEZAR.md").read_text()
+        for g in [RAIZ / "plantillas" / "gate.sh"] + sorted(RAIZ.glob("ejemplo-*/scripts/gate.sh")):
+            linea = [l for l in g.read_text().split("\n") if "RESERVADOS=" in l and "${RESERVADOS" in l]
+            yield str(g.relative_to(RAIZ)), "\n".join(linea)
+
+    def test_nadie_ancla_la_suite_reservada_en_HOME(self):
+        for nombre, texto in self.fuentes():
+            with self.subTest(archivo=nombre):
+                self.assertNotRegex(
+                    texto, r'(?<!`)(~|\$HOME)/reservados',
+                    f"{nombre} ancla la suite reservada en $HOME y los gates la buscan en el "
+                    f"padre del repo: coincide sólo si el repo vive directo en $HOME, y cuando "
+                    f"no coincide el paso 6 da ⊘ en vez de ✗ y la suite no corre nunca")
+
+    def test_todos_nombran_el_mismo_directorio(self):
+        for nombre, texto in self.fuentes():
+            with self.subTest(archivo=nombre):
+                self.assertTrue(
+                    texto.strip(), f"no encontré en {nombre} la línea que declara RESERVADOS")
+                self.assertIn(
+                    self.NOMBRE, texto,
+                    f"{nombre} no nombra el directorio «{self.NOMBRE}»: si el nombre cambió "
+                    f"hay que cambiarlo en TODOS, que es exactamente lo que este test mide")
+
+
+class TestLaPlantillaDelPlanTraeLoQueSusLectoresPiden(unittest.TestCase):
+    """`brief_tarea.py` declara tres secciones del plan como INVARIANTES del proyecto y las
+    lleva textuales al brief de cada tarea, porque «una tarea mal escrita suele estar mal
+    contra una de éstas, y el que la reescribe no puede inferirlas». Hasta el 2026-11-30
+    `plantillas/PLAN.md` traía dos de las tres: faltaba «Decisiones cerradas en G0». Y
+    `plantillas/OBJETIVO.md` describe el bucle del método —«el planificador escribe el plan con
+    una sección "Decisiones abiertas", vos las cerrás acá, y el plan se rehace»— y esa sección
+    tampoco estaba.
+
+    O sea: **todo proyecto nacido de la plantilla arrancaba con un ⊘ que era nuestro y no del
+    plan**, y la mitad del método que el propio método declara no automatizable —una persona
+    cerrando decisiones con trade-off en G0— no tenía dónde escribirse.
+
+    El test LEE la lista del lector en vez de escribirla acá. Si alguien agrega una cuarta
+    sección invariante a `brief_tarea.py`, el rojo sale en la plantilla, que es donde hay
+    trabajo que hacer; si el guardia trajera los tres nombres escritos, el día que la lista
+    creciera el guardia seguiría verde y la plantilla seguiría incompleta."""
+
+    def plantilla(self):
+        return (RAIZ / "plantillas" / "PLAN.md").read_text()
+
+    def titulos(self):
+        return re.findall(r"^## +(.+?) *$", self.plantilla(), re.M)
+
+    def invariantes_que_declara_el_lector(self):
+        s = (RAIZ / "scripts" / "brief_tarea.py").read_text()
+        m = re.search(r"SECCIONES_INVARIANTE *= *\(([^)]*)\)", s, re.S)
+        self.assertIsNotNone(
+            m, "brief_tarea.py ya no declara SECCIONES_INVARIANTE: si cambió de mecanismo, "
+               "este test tiene que cambiar con él, y por eso falla en vez de saltearse")
+        return re.findall(r'"([^"]+)"', m.group(1))
+
+    def test_la_plantilla_del_plan_trae_las_secciones_que_sus_lectores_exigen(self):
+        pedidas = self.invariantes_que_declara_el_lector()
+        self.assertGreaterEqual(len(pedidas), 3,
+                                f"leí {len(pedidas)} secciones invariantes y esperaba al menos "
+                                f"tres: {pedidas}")
+        tengo = self.titulos()
+        for s in pedidas:
+            with self.subTest(seccion=s):
+                self.assertIn(
+                    s, tengo,
+                    f"`brief_tarea.py` lleva «{s}» textual al brief de cada tarea y "
+                    f"`plantillas/PLAN.md` no la trae, así que todo proyecto nuevo arranca con "
+                    f"un ⊘ que es nuestro. Secciones de la plantilla: {tengo}")
+
+    def test_la_plantilla_abre_el_lado_del_bucle_que_le_toca(self):
+        """El hermano: las invariantes son lo que el brief LEE, y «Decisiones abiertas» es lo
+        que el plan tiene que ESCRIBIR para que la persona pueda cerrar algo. Una sin la otra
+        deja el bucle manco, y el lado que falta es siempre el que no tiene un lector
+        mecánico que se queje."""
+        objetivo = (RAIZ / "plantillas" / "OBJETIVO.md").read_text()
+        self.assertIn("Decisiones abiertas", objetivo,
+                      "plantillas/OBJETIVO.md ya no describe el bucle con «Decisiones "
+                      "abiertas»: si el método cambió, este test cambia con él")
+        self.assertIn("Decisiones abiertas", self.titulos(),
+                      "plantillas/OBJETIVO.md dice que el plan trae una sección «Decisiones "
+                      "abiertas» y plantillas/PLAN.md no la tiene: el bucle que el método "
+                      "declara NO automatizable no tiene dónde escribirse")
+
+
+class TestLasCuentasPublicadasSeCuentan(unittest.TestCase):
+    """Cinco lugares publicaban una cantidad que nadie verificaba, y las cinco estaban mal.
+    No son errores de tipeo: son el aviso de que **el único lector de una cuenta es una
+    persona**, y una persona no recuenta.
+
+    Medido el 2026-11-30: los tres `gate.sh` del repo corren **ocho** pasos; el encabezado de
+    `ejemplo-pacman` listaba tres y el de `ejemplo-clasificados` seis, o sea que los dos se
+    comían 4b —la mutación del diff— y 6 —la suite reservada—, justo los dos que más atrapan.
+    `README.md` decía «six things», `PIPELINE.md` «los seis chequeos» (y en su propia línea 280
+    «ocho pasos»: el mismo archivo se contradecía), y `LEEME.md` «son 12 plantillas» contra 13
+    trackeadas.
+
+    Los tests CUENTAN y comparan; no traen el número escrito. Un guardia que afirme «son ocho»
+    se pone rojo el día que el gate gane un paso con razón, y entonces alguien lo ajusta sin
+    mirar si los documentos siguieron. Acá el día que el gate gane un paso, se ponen rojos
+    todos los documentos que no lo nombren, que es el trabajo que hay que hacer."""
+
+    PALABRAS = {"un": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6,
+                "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12,
+                "trece": 13, "catorce": 14,
+                "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+                "eight": 8, "nine": 9, "ten": 10}
+
+    def numero(self, texto):
+        t = texto.strip().lower()
+        return int(t) if t.isdigit() else self.PALABRAS.get(t)
+
+    def gates(self):
+        return [RAIZ / "plantillas" / "gate.sh"] + sorted(RAIZ.glob("ejemplo-*/scripts/gate.sh"))
+
+    def pasos_reales(self, g):
+        return re.findall(r'^\s*echo "── (\d+b?)\.', g.read_text(), re.M)
+
+    def test_cada_gate_lista_en_su_encabezado_los_pasos_que_corre(self):
+        """El encabezado es lo que lee quien adapta el gate a un proyecto nuevo. Si nombra
+        menos pasos de los que corre, el que adapta no sabe que existen los que faltan —y los
+        que faltaban eran los dos que el propio repo declara como los que más atrapan."""
+        for g in self.gates():
+            cab = [l for l in g.read_text().split("\n")[:20]
+                   if l.startswith("#") and re.search(r"\b\d+b?\)", l)]
+            listados = sorted({m for l in cab for m in re.findall(r"\b(\d+b?)\)", l)})
+            reales = sorted(set(self.pasos_reales(g)))
+            with self.subTest(gate=str(g.relative_to(RAIZ))):
+                self.assertTrue(reales, "no encontré ningún paso «── N.» en el gate")
+                self.assertEqual(
+                    listados, reales,
+                    f"el encabezado de {g.relative_to(RAIZ)} lista {len(listados)} pasos "
+                    f"({listados}) y el archivo corre {len(reales)} ({reales}). Falta(n) en el "
+                    f"encabezado: {sorted(set(reales) - set(listados))}")
+
+    def test_los_documentos_publican_la_cantidad_real_de_pasos_del_gate(self):
+        real = len(set(self.pasos_reales(RAIZ / "plantillas" / "gate.sh")))
+        self.assertGreater(real, 0, "no pude contar los pasos de plantillas/gate.sh")
+        # (archivo, regex con UN grupo que capture la cantidad). Cada par es un lugar donde
+        # alguien escribió a mano una cantidad que el gate decide.
+        pares = [("README.md", r"It checks (\w+) things"),
+                 ("PIPELINE.md", r"los (\w+) chequeos del gate"),
+                 ("PIPELINE.md", r"sus (\w+) pasos"),
+                 ("LEEME.md", r"el juez: (\w+) pasos")]
+        vistos = 0
+        for nombre, patron in pares:
+            texto = (RAIZ / nombre).read_text()
+            for m in re.finditer(patron, texto):
+                n = self.numero(m.group(1))
+                vistos += 1
+                with self.subTest(doc=nombre, dice=m.group(1)):
+                    self.assertIsNotNone(
+                        n, f"{nombre} dice «{m.group(1)}» donde va una cantidad y no sé "
+                           f"leerlo como número: agregalo a PALABRAS en vez de borrar el par")
+                    self.assertEqual(
+                        n, real,
+                        f"{nombre} publica {n} pasos del gate y `plantillas/gate.sh` corre "
+                        f"{real}. Quien lea el documento va a creer que el juez mira menos de "
+                        f"lo que mira, y los pasos que no se nombran son los que nadie adapta")
+        self.assertEqual(vistos, len(pares),
+                         f"sólo encontré {vistos} de las {len(pares)} cantidades publicadas: "
+                         f"si un documento cambió la frase, el par hay que ACTUALIZARLO, no "
+                         f"dejarlo sin match — un chequeo que no encuentra a su sujeto da "
+                         f"verde sin medir")
+
+    def test_la_cantidad_de_plantillas_publicada_es_la_que_hay(self):
+        """`git ls-files` y no `ls`: `plantillas/__pycache__` aparece en el disco y no es una
+        plantilla, y contar el disco haría que el número cambiara según si alguien corrió los
+        tests antes."""
+        r = correr("git ls-files plantillas", RAIZ)
+        reales = len([l for l in r.stdout.split("\n") if l.strip()])
+        self.assertGreater(reales, 0, "no pude listar las plantillas con git")
+        texto = (RAIZ / "LEEME.md").read_text()
+        m = re.search(r"Son (\w+) plantillas", texto)
+        self.assertIsNotNone(m, "LEEME.md ya no publica la cantidad de plantillas: si la frase "
+                                "cambió, este test tiene que cambiar con ella")
+        n = self.numero(m.group(1))
+        self.assertEqual(n, reales,
+                         f"LEEME.md dice {m.group(1)} plantillas y `git ls-files plantillas` "
+                         f"devuelve {reales}")
+
+    def test_la_guia_reparte_los_ADAPTAR_en_los_archivos_donde_estan(self):
+        """`EMPEZAR.md` decía «cuatro líneas marcadas ADAPTAR» y enumeraba cuatro cosas como si
+        las cuatro vivieran en `gate.sh`; dos viven en `correr-suite.sh`. El que adaptaba
+        buscaba en `gate.sh` dos marcadores que no están ahí.
+
+        Se cuentan sólo los marcadores que son una INSTRUCCIÓN —`# ADAPTAR...` al principio de
+        la línea—, no las menciones en prosa: `plantillas/gate.sh` nombra la palabra cinco
+        veces y tres son marcadores. Esa distinción es el chequeo: contar la palabra daría un
+        número que no sirve para adaptar nada."""
+        def marcadores(ruta):
+            s = (RAIZ / "plantillas" / ruta).read_text()
+            return len(re.findall(r"^#+ *ADAPTAR\b", s, re.M))
+        g, c = marcadores("gate.sh"), marcadores("correr-suite.sh")
+        self.assertGreater(g, 0, "no encontré marcadores ADAPTAR en plantillas/gate.sh")
+        self.assertGreater(c, 0, "no encontré marcadores ADAPTAR en plantillas/correr-suite.sh")
+        guia = (RAIZ / "EMPEZAR.md").read_text()
+        m = re.search(r"son \*\*(\w+) líneas marcadas", guia)
+        self.assertIsNotNone(m, "EMPEZAR.md ya no publica cuántas líneas ADAPTAR hay")
+        self.assertEqual(
+            self.numero(m.group(1)), g + c,
+            f"EMPEZAR.md dice «{m.group(1)} líneas marcadas ADAPTAR» y los marcadores reales "
+            f"son {g} en plantillas/gate.sh más {c} en plantillas/correr-suite.sh = {g + c}")
+        for archivo in ("gate.sh", "correr-suite.sh"):
+            self.assertIn(archivo, guia.split("líneas marcadas")[1][:600],
+                          f"el párrafo de EMPEZAR.md que cuenta los ADAPTAR no nombra "
+                          f"{archivo}, así que no dice DÓNDE buscarlos")
+
+
+class TestLaTablaDePapelesNoMienteSobreLaConfig(unittest.TestCase):
+    """`INFRAESTRUCTURA.md §2` publica qué modelo juega cada papel y con cuánto contexto. El
+    2026-11-30 estaba mal en **5 de sus 6 filas**, y el renglón siguiente decía «se corrige
+    sola con `sync_limits.py`» —lo que se corrige solo es la config, nunca la tabla—, que es
+    peor que estar mal en silencio: el lector tiene un motivo para creerle.
+
+    Lo medido: `plan` publicaba gpt-oss-20b y la config asigna Qwen3.8-27B FP8 (**otro
+    modelo**, no otro número); `build` y `tester` publicaban 204k contra 31000 declarados, 6,6×;
+    `explore` 69k contra 120000; y `small_model` apuntaba a Qwen3-8B, el modelo que
+    `OPENCODE.md` declara fuera *de ese papel exacto* con la medición al lado (12,8s contra
+    1,1s para un título). O sea: la decisión estaba tomada, medida y escrita, y la config hacía
+    lo contrario. Nadie cruzaba los dos archivos.
+
+    El nombre del modelo se compara por PREFIJO hasta el `·`, porque la config lo escribe con
+    su papel pegado («Qwen3.8-27B FP8 · reviewer (razona, NO ejecuta)») y la tabla sólo con el
+    modelo. Comparar el nombre entero obligaría a duplicar el sufijo en la doc, y ahí el
+    guardia estaría pidiendo que dos textos sean iguales en vez de que dos declaraciones
+    coincidan."""
+
+    def config(self):
+        return json.loads((RAIZ / "colabhive" / "config" / "opencode.json").read_text())
+
+    def modelos(self, c):
+        d = {}
+        for p in c.get("provider", {}).values():
+            for mid, m in p.get("models", {}).items():
+                d[mid] = (m.get("name", ""), (m.get("limit") or {}).get("context"))
+        return d
+
+    def filas(self):
+        """Las filas de la tabla de §2, como (roles, nombre, contexto)."""
+        doc = (RAIZ / "INFRAESTRUCTURA.md").read_text()
+        filas = []
+        for linea in doc.split("\n"):
+            m = re.match(r"^\|([^|]*`[^|]*)\|([^|]+)\|\s*(\d+)k?\s*\|", linea)
+            if not m:
+                continue
+            roles = re.findall(r"`([a-z_]+)`", m.group(1))
+            if roles:
+                filas.append((roles, m.group(2).strip(), int(m.group(3))))
+        return filas
+
+    def test_la_tabla_de_papeles_dice_lo_que_la_config_hace(self):
+        c = self.config()
+        mods = self.modelos(c)
+        filas = self.filas()
+        self.assertTrue(filas, "no pude leer ninguna fila de la tabla de papeles de "
+                               "INFRAESTRUCTURA.md: si cambió de formato este test tiene que "
+                               "cambiar con él, y por eso falla en vez de saltearse")
+        cruzados = 0
+        for roles, nombre, ctx in filas:
+            for rol in roles:
+                ref = (c.get("small_model") if rol == "small_model"
+                       else (c.get("agent", {}).get(rol) or {}).get("model"))
+                if not ref:
+                    continue
+                cruzados += 1
+                real_nombre, real_ctx = mods.get(ref.split("/", 1)[-1], ("", None))
+                corto = real_nombre.split("·")[0].strip()
+                with self.subTest(rol=rol):
+                    self.assertEqual(
+                        nombre, corto,
+                        f"INFRAESTRUCTURA.md dice que `{rol}` es «{nombre}» y la config le "
+                        f"asigna «{corto}». No es un número desactualizado: es otro modelo")
+                    self.assertEqual(
+                        ctx, real_ctx,
+                        f"INFRAESTRUCTURA.md publica contexto {ctx} para `{rol}` y la config "
+                        f"declara {real_ctx}. La doc es lo que se lee para dimensionar un "
+                        f"prompt, y publicar de más manda la sesión a morir a mitad de camino")
+        self.assertGreater(cruzados, 3,
+                           f"sólo pude cruzar {cruzados} papel(es) contra la config: el "
+                           f"chequeo quedó mirando al aire y habría dado verde sin comparar "
+                           f"casi nada")
+
+    def test_el_papel_de_titulos_no_usa_un_modelo_que_delibera(self):
+        """El hermano, y el que convierte la tabla en algo que se puede verificar sin leerla:
+        `small_model`, `title` y `summary` tienen que apuntar TODOS al mismo modelo. La config
+        tenía `title` y `summary` en gpt-oss-20b y `small_model` en Qwen3-8B: tres papeles que
+        hacen lo mismo con dos modelos distintos, y el impar era el que la doc declaró fuera.
+        Si alguna vez conviene separarlos, este test se cambia a propósito y queda dicho; lo
+        que no puede volver a pasar es que se separen sin que nadie lo note."""
+        c = self.config()
+        refs = {rol: (c.get("small_model") if rol == "small_model"
+                      else (c.get("agent", {}).get(rol) or {}).get("model"))
+                for rol in ("small_model", "title", "summary")}
+        self.assertNotIn(None, refs.values(), f"falta declarar alguno de los tres: {refs}")
+        self.assertEqual(
+            len(set(refs.values())), 1,
+            f"los tres papeles de títulos y resúmenes no comparten modelo: {refs}. La "
+            f"medición que decidió esto está en OPENCODE.md: un modelo que delibera tarda "
+            f"12,8s contra 1,1s en un título")
+
+
+class TestLaDocNoMienteSobreLosLimitesDelModelo(unittest.TestCase):
+    """`OPENCODE.md` enseña a escribir la entrada de un modelo y, en el ejemplo, publicaba
+    `context: 204000, output: 16384` para el ejecutor, contra los `31000 / 4000` que declara
+    la config viva: **6,6× y 4×**. Con el MISMO id de modelo, y tres líneas arriba de su propia
+    regla «`limit.context` tiene que ser menor al real. Si mentís para arriba, la sesión muere a
+    mitad de camino».
+
+    Por qué importa y no es prolijidad: la doc es lo que lee una persona para dimensionar un
+    prompt. Con 204000 en la cabeza, un pedido de 50k tokens parece holgado y muere a mitad de
+    camino con un error que no nombra la causa. Es la familia dominante del repo entre dos
+    lectores que nadie cruzaba —la config y su documentación—, y de las peores, porque el
+    documento que explica la trampa la contenía."""
+
+    def bloques_de_la_doc(self):
+        """Cada cerca ```json de la doc que declare un `name` Y un `limit`, como pares
+        (name, context, output). Se lee por regex y no con `json.loads` porque el ejemplo trae
+        la clave abreviada (`"f5d76140-...": {`), que no es JSON válido: eso es correcto para
+        un ejemplo, y un test que exija JSON válido acá mediría otra cosa."""
+        doc = (RAIZ / "OPENCODE.md").read_text()
+        salida = []
+        for bloque in re.findall(r"```json\n(.*?)```", doc, re.S):
+            n = re.search(r'"name"\s*:\s*"([^"]+)"', bloque)
+            c = re.search(r'"context"\s*:\s*(\d+)', bloque)
+            o = re.search(r'"output"\s*:\s*(\d+)', bloque)
+            if n and c and o:
+                salida.append((n.group(1), int(c.group(1)), int(o.group(1))))
+        return salida
+
+    def config(self):
+        cfg = json.loads((RAIZ / "colabhive" / "config" / "opencode.json").read_text())
+        por_nombre = {}
+        for prov in cfg.get("provider", {}).values():
+            for mid, m in prov.get("models", {}).items():
+                lim = m.get("limit", {})
+                if "name" in m and "context" in lim and "output" in lim:
+                    por_nombre[m["name"]] = (mid, lim["context"], lim["output"])
+        return por_nombre
+
+    def test_el_ejemplo_de_OPENCODE_md_no_miente_sobre_los_limites(self):
+        bloques = self.bloques_de_la_doc()
+        self.assertTrue(bloques, "ningún bloque ```json de OPENCODE.md declara name y limit: "
+                                 "si el formato de la doc cambió, este test tiene que cambiar "
+                                 "con él, y por eso falla en vez de saltearse")
+        cfg = self.config()
+        self.assertTrue(cfg, "no pude leer ningún modelo con limit de la config")
+        cruzados = 0
+        for nombre, ctx, out in bloques:
+            if nombre not in cfg:
+                continue
+            cruzados += 1
+            mid, c_real, o_real = cfg[nombre]
+            with self.subTest(modelo=nombre):
+                self.assertEqual(
+                    (ctx, out), (c_real, o_real),
+                    f"OPENCODE.md publica context={ctx} output={out} para «{nombre}» y la "
+                    f"config declara context={c_real} output={o_real} (id {mid[:8]}). La doc "
+                    f"es lo que se lee para dimensionar un prompt: publicar más de lo real "
+                    f"manda la sesión a morir a mitad de camino, que es justo lo que esa "
+                    f"misma página advierte")
+        self.assertGreater(cruzados, 0,
+                           f"ningún nombre de los bloques de la doc ({[b[0] for b in bloques]}) "
+                           f"coincide con un modelo de la config: el chequeo quedó mirando al "
+                           f"aire y habría dado verde sin comparar nada")
+
+
+class TestElEnsayoDistingueLasDosFasesPorUnaFraseQueNadieVigilaba(unittest.TestCase):
+    """`_ensayo_agente.sh:34` decide con qué comportamiento responder —el de la fase que
+    ESCRIBE LOS TESTS o el de la fase que IMPLEMENTA— haciendo `grep -q` de una frase sobre el
+    prompt que recibe. La frase la emite `escribir-tests.sh`. Dos archivos, un contrato
+    implícito, y hasta el 2026-11-30 `grep -c 'CREA los tests' pruebas/test_metodo.py` daba
+    **0**: ningún test vigilaba la frase.
+
+    Qué pasa si alguien la reescribe en el emisor y no en el lector: `CREA_TESTS` queda en 0 y
+    **toda** corrida de ensayo se clasifica como implementación, en silencio. Y el ensayo es el
+    instrumento con el que medimos si el gate atrapa una forma de fallar: mediríamos el eslabón
+    equivocado sin una sola señal de que algo cambió. Es la familia dominante del repo —el
+    arreglo vive en un hermano y no en el otro— en el instrumento de medición mismo.
+
+    Los dos tests LEEN LA FRASE DEL LECTOR en vez de escribirla acá. Pinchar la ortografía en
+    el test es el defecto que este repo se hizo nueve veces en un día: el guardia se pone rojo
+    cuando la implementación se muda, y entonces alguien lo ajusta sin mirar si el contrato
+    sigue vivo. Acá el test no sabe cuál es la frase; sabe que el que la busca y el que la
+    emite tienen que coincidir."""
+
+    def frase(self):
+        s = (RAIZ / "scripts" / "_ensayo_agente.sh").read_text()
+        m = re.search(r'grep -q "([^"]+)"', s)
+        self.assertIsNotNone(
+            m, "_ensayo_agente.sh ya no decide la fase con un `grep -q \"...\"`: si cambió de "
+               "mecanismo, este test tiene que cambiar con él, y por eso falla en vez de "
+               "saltearse")
+        return m.group(1)
+
+    def test_la_fase_que_crea_los_tests_emite_la_frase_que_el_ensayo_busca(self):
+        emisor = (RAIZ / "scripts" / "escribir-tests.sh").read_text()
+        f = self.frase()
+        self.assertIn(
+            f, emisor,
+            f"`_ensayo_agente.sh` clasifica la fase buscando «{f}» y `escribir-tests.sh` no la "
+            f"emite. CREA_TESTS queda en 0 y TODA corrida de ensayo se mide como "
+            f"implementación, sin aviso: el ensayo mediría el eslabón equivocado")
+
+    def test_la_fase_que_implementa_NO_emite_esa_frase(self):
+        """El hermano del test de arriba, y el que de verdad puede quedar sin cubrir: que la
+        frase esté en el emisor correcto no alcanza si además aparece en el otro. Entonces las
+        dos fases se clasifican igual y el ensayo vuelve a medir una sola cosa, sólo que del
+        otro lado."""
+        f = self.frase()
+        for nombre in ("correr-tarea.sh", "comparar-modelos.sh"):
+            with self.subTest(emisor=nombre):
+                self.assertNotIn(
+                    f, (RAIZ / "scripts" / nombre).read_text(),
+                    f"{nombre} emite el prompt de la fase que IMPLEMENTA y contiene «{f}», la "
+                    f"frase con la que `_ensayo_agente.sh` reconoce la fase que CREA los "
+                    f"tests. Las dos fases se clasificarían igual")
+
+
 class TestUnProyectoNuevoNoHeredaTrampas(unittest.TestCase):
     """Las cuatro trampas que `plantillas/` repartía de fábrica, medidas el 2026-11-29.
 
@@ -8847,6 +9397,56 @@ class TestUnProyectoNuevoNoHeredaTrampas(unittest.TestCase):
                                  f"que el gate y el validador la leen distinto. El validador "
                                  f"bendice {len(gate - validador)} archivo(s) que el gate "
                                  f"reprueba: {sorted(gate - validador)[:4]}")
+
+    def test_cada_proyecto_lee_SUS_intocables_igual_que_el_gate(self):
+        """El hermano que el test de arriba no cubre. Ese mide la regex de la PLANTILLA; la
+        que corre en producción es la de CADA proyecto: `validar-plan.py:457` abre
+        `RAIZ / "scripts" / "gate.sh"` —la del proyecto juzgado— y nunca la plantilla. Así que
+        un proyecto que adapte el marcador ADAPTAR con una regex sin anclar recupera el
+        defecto completo mientras el canario de la plantilla sigue verde: la misma forma que
+        este repo arregla todo el tiempo, acá dentro del canario mismo.
+
+        Y el lado del gate es `grep -E` DE VERDAD, no `re.search` como aproximación. El
+        defecto que se mide ES que dos motores distintos leen la misma regex distinto, así
+        que emular uno de los dos con el otro mide una cosa parecida y no la cosa.
+
+        Hoy las dos regex de los ejemplos están ancladas y este test no cambia de color.
+        Medido antes de escribirlo, por si alguna vez parece decorativo: con
+        `(tests/|scripts/)` —la que tenía pacman antes de anclarla— el gate atrapa 3 de 4
+        rutas de prueba y el validador 1, o sea que el validador bendice
+        `backend/tests/test_x.py` y `x/scripts/y.sh`. Una tarea que los declare en su alcance
+        pasa G0 y muere en el gate dos corridas después, por una razón que no es la suya."""
+        gates = sorted(RAIZ.glob("ejemplo-*/scripts/gate.sh"))
+        self.assertTrue(gates, "no encontré ninguna gate.sh de proyecto que medir")
+        for g in gates:
+            proyecto = g.parent.parent.name
+            with self.subTest(proyecto=proyecto):
+                m = re.search(r"^INTOCABLES='([^']+)'", g.read_text(), re.M)
+                self.assertIsNotNone(
+                    m, f"{proyecto}/scripts/gate.sh no declara INTOCABLES con comillas "
+                       f"simples: el validador lo lee con esta misma regex y, si no matchea, "
+                       f"se saltea el chequeo entero sin decir nada")
+                patron = m.group(1)
+                archivos = self.ls_files(proyecto)
+                self.assertTrue(archivos, f"no pude listar los archivos de {proyecto}")
+                # El lado gate: el grep real, alimentado por la lista de archivos igual que
+                # `git diff --name-only | grep -E` en el paso 0.
+                r = subprocess.run(["grep", "-E", patron],
+                                   input="\n".join(archivos) + "\n",
+                                   capture_output=True, text=True, errors="replace")
+                gate = {x for x in r.stdout.split("\n") if x}
+                # El lado validador: `patron.match`, literalmente lo que hace validar-plan.py.
+                validador = {x for x in archivos if re.match(patron, x)}
+                self.assertEqual(
+                    gate, validador,
+                    f"la regex INTOCABLES de {proyecto} no está anclada en todos sus "
+                    f"alternantes, así que el gate (grep -E, busca en cualquier parte) y "
+                    f"validar-plan.py (re.match, ancla en 0) la leen distinto.\n"
+                    f"  El validador BENDICE {len(gate - validador)} archivo(s) que el gate "
+                    f"reprueba: {sorted(gate - validador)[:4]}\n"
+                    f"  El validador reprueba {len(validador - gate)} que el gate deja "
+                    f"pasar: {sorted(validador - gate)[:4]}\n"
+                    f"  Poné `^` en cada alternante, como `plantillas/gate.sh`.")
 
     def test_el_camino_documentado_copia_FORMA_md(self):
         """El arquitecto lee sus reglas de forma de `FORMA.md`. `asegurar_forma` lo instala

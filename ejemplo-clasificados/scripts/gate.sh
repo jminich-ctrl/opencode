@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Gate G1 del sitio de clasificados. Adaptado de ejemplo-pacman/scripts/gate.sh:
 # mismo esqueleto, distinta suite (pytest atrás, vitest adelante) y distintas capas.
-#   0) integridad  1) tests  2) alcance  3) higiene  4) ¿distinguen?  5) coherencia
+#   0) integridad  1) tests  2) alcance  3) higiene  4) ¿distinguen?
+#   4b) ¿distinguen ESTA implementación?  5) coherencia  6) suite reservada
+# El encabezado nombraba SEIS y el archivo corre OCHO: faltaban 4b —la mutación del diff—
+# y 6 —la suite reservada—, justo los dos que más atrapan.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 # El intérprete del proyecto si hay uno. Con `python3` a secas el gate corre contra el del

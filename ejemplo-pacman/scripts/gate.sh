@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Gate G1: decide si una tarea está terminada. No opina, ejecuta.
-#   1) tests   2) alcance   3) higiene
+#   0) integridad  1) tests  2) alcance  3) higiene  4) ¿distinguen?
+#   4b) ¿distinguen ESTA implementación?  5) coherencia  6) suite reservada
+# El encabezado nombraba TRES y el archivo corre OCHO: se comía los cinco que más
+# atrapan, el 0 y del 4 al 6. Lo vigila `test_cada_gate_lista_en_su_encabezado_los_pasos_que_corre`.
 # Verde => imprime "GATE VERDE". Cualquier rojo => sale con código 1.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
