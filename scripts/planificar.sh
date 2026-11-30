@@ -24,6 +24,36 @@ ubicar_proyecto   # RAIZ, PROYECTO, BASE: ver _comun.sh
 cargar_entorno_colabhive
 
 AGENTE="${AGENTE:-arquitecto}"
+# MODELO: medir el papel de arquitecto con otro modelo SIN tocar la config.
+#
+# `replanificar.sh` lo tiene desde siempre y esto no: el mismo arreglo en un hermano y no en el
+# otro. Sin el override, medir otro modelo en este papel obliga a editar `opencode.json`, lo
+# que mueve `huella_contextos` y vuelve incomparables todas las filas anteriores de
+# `.metricas` — o sea que el instrumento cobraba un precio por medirse.
+#
+# Hace falta ahora por una medición concreta: el 2026-11-30, con la contradicción del prompt
+# de sistema ya resuelta y el extractor arreglado, el 27B leyó sus tres archivos, deliberó y
+# lo cortó el reloj sin llegar a los marcadores. Cuatro intervenciones sobre sus entradas y
+# cero cambio en especie, que es lo que `experimentos/plan-robustez.md:255` ya llamaba «un
+# perfil de modelo, no una configuración». El candidato obvio tiene 42,8 tok/s contra 6,7 y un
+# techo de salida de 8625 contra 4600, y hasta hoy no había forma de probarlo.
+# EL PUENTE DE API, medido el 2026-11-30 (`openai/gpt-6-luna`):
+#   · $0,10 por millón de entrada y $0,50 de salida, ctx 1.050.000, salida 128.000, tool_call.
+#     Domina a gpt-5.6-luna ($0,20/$1,20) y a gpt-5-mini ($0,25/$2,00) en las tres columnas.
+#     A ~10 K tokens de salida por vuelta son medio centavo por vuelta: planificar es UNA
+#     llamada por proyecto, así que el costo no es el criterio. La EJECUCIÓN —19 tareas por
+#     varias vueltas— se queda local, que es el punto del método.
+#   · El id tiene que estar en el catálogo de opencode Y alcanzarlo la clave, y son dos
+#     listas distintas: `/v1/models` NO lista gpt-6-luna y la clave lo llama igual, así que
+#     ese endpoint sub-reporta y no sirve para decidir. Lo que decide es una llamada real.
+#   · Declarar `provider.openai` en opencode.json NO sirve: el id choca con el proveedor que
+#     opencode ya trae y gana el suyo. Medido: con un modelo declarado así la corrida muere
+#     con «UnknownError» sin llegar a cargar el papel, y con un id del catálogo imprime
+#     «> arquitecto · <modelo>» y falla recién en la clave. Una declaración sin efecto en la
+#     config es peor que ninguna, porque se lee como si estuviera configurado.
+#   · La clave va en ~/.config/openai/env y la carga `cargar_entorno_colabhive`.
+COMO_MODELO=""
+[ -n "${MODELO:-}" ] && COMO_MODELO="--model $(modelo_con_proveedor "$MODELO")"
 ENCARGO="${1:-OBJETIVO.md}"
 # Si el que llama lo fijó, manda él. Si no, lo decide la cantidad de defectos del plan: ver
 # el ajuste después del primer `revisar`.
@@ -228,7 +258,7 @@ dos_fases() {
   # Importa especialmente acá: medido el 2026-11-28, esta fase leyó sus tres archivos, empezó
   # a deliberar y murió sin llegar a los marcadores. Una fase cuya única salida son unas
   # líneas entre dos marcas no puede permitirse deliberar sin techo declarado.
-  bruto="$( cd "$BASE" && con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" \
+  bruto="$( cd "$BASE" && con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} \
     "DECISION ONLY. Do not write or edit any single file: this run has no file output and anything you write will be discarded. State what you decided, nothing else.
 
 $pedido_original
@@ -279,7 +309,7 @@ Answer with the decision between these two markers, and put nothing outside them
   # FASE 2 — transcribir. Su propia decisión servida de vuelta: no es inferirle el plan, es
   # devolverle el que ya escribió en su transcripto.
   ( cd "$BASE" || exit 1
-    con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" \
+    con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} \
       "TRANSCRIPTION JOB. No analysis, no design, no alternatives: the decision below is already yours, made in the previous run. Your first move is the write tool. Write the files exactly as decided and stop.
 
 YOUR DECISION:
@@ -475,7 +505,7 @@ while [ "$YA_VALIDA" -eq 0 ] && [ "$vuelta" -lt "$INTENTOS" ]; do
   # equivocado: había decidido el plan entero.
   export LOG_VIGILADO="$log"
   ( cd "$BASE" || exit 1
-    con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" \
+    con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} \
       "$pedido Tu única salida son archivos. UNA HERRAMIENTA POR COSA, y no hay nada que elegir: el archivo que NO existe se crea con write, y el archivo que YA existe se cambia con edit, que reemplaza el trozo que le indiques. PLAN.md ya existe: tocalo con edit, nunca con write. Reescribirlo entero cuesta 13 KB de salida y el presupuesto de esta corrida no da para eso. Lo que no quedó en un archivo no existe. Antes de terminar verificá con read que cada archivo que dijiste escribir esté ahí. Tu respuesta final es la lista de archivos que escribiste." 2>&1
     # 142 = SIGALRM. Se deja escrito con la forma que `error_del_agente` reconoce, para que
     # el bucle corte con el motivo real en vez de dar otra vuelta contra el mismo muro.

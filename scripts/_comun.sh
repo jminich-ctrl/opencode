@@ -484,7 +484,34 @@ error_del_agente() {
 # Lo que ya viene seteado GANA; el archivo sólo rellena lo que falte. Y vive acá porque es una
 # regla con siete lectores, y una regla copiada en siete lados es una regla que va a divergir
 # —la forma que este repo repite, y que hoy ya costó tres defectos—.
+# UN solo lector del prefijo de proveedor, para que los lanzadores no lo fijen cada uno.
+#
+# `MODELO=` existe para medir un papel con otro modelo sin tocar la config. Hasta el
+# 2026-11-30 los dos lanzadores que lo aceptan —`planificar.sh` y `replanificar.sh`— armaban
+# «colabhive/$MODELO» a mano, cada uno en su línea. O sea que un modelo de otro proveedor no
+# era expresable, y el día que uno de los dos lo aprendiera el otro seguiría sin saberlo: el
+# arreglo vive en un hermano y no en el otro, que es la familia de defectos que este repo
+# persigue desde el principio.
+#
+# Con proveedor explícito («openai/gpt-5-mini») pasa tal cual; sin él, es de ColabHive.
+modelo_con_proveedor() {
+  case "${1:-}" in
+    */*) printf '%s' "$1" ;;
+    *)   printf 'colabhive/%s' "$1" ;;
+  esac
+}
+
 cargar_entorno_colabhive() {
+  # La clave de la API externa se carga ACÁ, dentro del único punto de entrada que ya existe,
+  # y no con una llamada aparte en cada lanzador: hay ONCE scripts que cargan el entorno, así
+  # que una segunda llamada serían once oportunidades de que a uno le falte. El nombre de la
+  # función queda más angosto que lo que hace, y lo digo en vez de taparlo.
+  if [ -f "$HOME/.config/openai/env" ]; then
+    local _k="${OPENAI_API_KEY:-}"
+    . "$HOME/.config/openai/env"
+    [ -n "$_k" ] && OPENAI_API_KEY="$_k"     # lo que ya estaba en el entorno manda
+    export OPENAI_API_KEY
+  fi
   [ -f "$HOME/.config/colabhive/env" ] || return 0
   local url="${COLABHIVE_BASE_URL:-}" clave="${COLABHIVE_API_KEY:-}"
   . "$HOME/.config/colabhive/env"
@@ -754,6 +781,19 @@ plataforma_responde() {
     echo "  ⊘ no pude saber qué modelo usa el ejecutor: la sonda de plataforma no corre" >&2
     return 0   # no sabemos: no es excusa para frenar, pero queda dicho
   fi
+  # Un modelo de otro proveedor NO lo mide esta sonda. Sin esto, pedir «openai/gpt-5-mini»
+  # hacía que `modelo_declarado` lo buscara en la config de ColabHive, no lo encontrara, y el
+  # arnés informara un defecto nuestro —o un corte— por un modelo que esta sonda nunca iba a
+  # poder consultar: un veredicto que no nombra a su sujeto. Es seguro distinguirlo por la
+  # barra porque `modelo_del_agente` devuelve el id pelado, medido el 2026-11-30.
+  case "$modelo" in
+    */*)
+      echo "  ⊘ el modelo pedido ($modelo) es de otro proveedor: la sonda de ColabHive no" >&2
+      echo "    lo mide, así que no opino sobre si responde. Si falla, el error va a venir" >&2
+      echo "    del propio opencode." >&2
+      return 0 ;;
+  esac
+
   # Antes de preguntarle a la plataforma, preguntarle a nuestra config. Si el id no está
   # declarado, el 2 segundos que viene después NO es un dato sobre el modelo: es un defecto
   # nuestro, y hay que decirlo con ese nombre.

@@ -42,6 +42,7 @@ import sys
 import tempfile
 import time
 import traceback
+import math
 import unittest
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
@@ -9334,6 +9335,114 @@ class TestLaFaseDeDecisionPuedeContestarSinDesobedecerAlSistema(unittest.TestCas
                       "sobre lo que le dimos nosotros, y eso ya pasó una vez")
 
 
+
+class TestElPlanificadorPuedeSerDeOtroProveedor(unittest.TestCase):
+    """El puente de API para el papel de arquitecto, hasta que corra local uno abierto más
+    grande. Medido el 2026-11-30: el 27B leyó sus tres archivos, deliberó y lo cortó el reloj
+    sin escribir, en toda corrida registrada; `gpt-oss-20b` escribió y partió T04 en las capas
+    correctas pero no creó los enunciados. Planificar es UNA llamada por proyecto más unas
+    vueltas de arreglo, así que el papel se puede puentear con una API sin que eso toque la
+    ejecución, que es la que se repite 19 veces y se queda local."""
+
+    def test_un_solo_lector_arma_el_prefijo_del_proveedor(self):
+        """Los dos lanzadores que aceptan `MODELO=` lo fijaban a mano, cada uno en su línea:
+        un modelo de otro proveedor no era expresable, y el día que uno lo aprendiera el otro
+        seguiría sin saberlo. Es la familia de defectos del repo."""
+        for n in ("planificar.sh", "replanificar.sh"):
+            s = codigo_de(SCRIPTS / n)
+            if "MODELO" not in s:
+                continue
+            self.assertNotIn('colabhive/$MODELO', s,
+                             f"{n} arma el prefijo a mano en vez de usar modelo_con_proveedor")
+            self.assertNotIn('"colabhive/$MODELO"', s,
+                             f"{n} arma el prefijo a mano en vez de usar modelo_con_proveedor")
+            self.assertIn("modelo_con_proveedor", s,
+                          f"{n} acepta MODELO= pero no usa el lector compartido")
+
+    def test_el_lector_distingue_con_proveedor_de_sin_proveedor(self):
+        for pedido, espero in (("1af07b1f-5832-4451-a61c-76d1fe43115a",
+                                "colabhive/1af07b1f-5832-4451-a61c-76d1fe43115a"),
+                               ("openai/gpt-5-mini", "openai/gpt-5-mini")):
+            r = subprocess.run(["bash", "-c",
+                                f'. "{SCRIPTS}/_comun.sh"; modelo_con_proveedor "{pedido}"'],
+                               capture_output=True, text=True)
+            self.assertEqual(espero, r.stdout.strip(), f"con «{pedido}»")
+
+    def test_la_sonda_no_opina_sobre_un_modelo_que_no_es_suyo(self):
+        """`modelo_declarado` lo buscaría en la config de ColabHive, no lo encontraría, y el
+        arnés informaría un defecto NUESTRO por un modelo que esa sonda nunca iba a poder
+        consultar: un veredicto que no nombra a su sujeto."""
+        s = codigo_de(SCRIPTS / "_comun.sh")
+        i = s.index("plataforma_responde()")
+        cuerpo = s[i:i + 2200]
+        self.assertIn("es de otro proveedor", cuerpo,
+                      "la sonda de ColabHive mide un modelo de otro proveedor y lo juzga con "
+                      "su propia config")
+
+    def test_pero_SIGUE_sondeando_un_id_pelado(self):
+        """El control que me faltó otras veces. La guarda distingue por la barra, y
+        `modelo_del_agente` devuelve el id pelado (medido): si algún día devolviera
+        «colabhive/<id>», esta guarda apagaría la sonda para TODOS los modelos y dejaría un ⊘
+        donde antes había una medición. Un guardia que se desactiva solo es peor que ninguno."""
+        r = subprocess.run(["bash", "-c",
+                            f'. "{SCRIPTS}/_comun.sh"; modelo_del_agente ejecutor'],
+                           capture_output=True, text=True)
+        salida = r.stdout.strip()
+        if not salida:
+            self.skipTest("no hay config para resolver el modelo del ejecutor")
+        self.assertNotIn("/", salida,
+                         "modelo_del_agente ahora devuelve el proveedor adentro, así que la "
+                         "guarda por barra de plataforma_responde apaga la sonda para todos")
+
+    def test_la_clave_de_la_api_se_carga_en_el_unico_punto_de_entrada(self):
+        """Hay once scripts que cargan el entorno. Una llamada aparte serían once
+        oportunidades de que a uno le falte."""
+        s = codigo_de(SCRIPTS / "_comun.sh")
+        i = s.index("cargar_entorno_colabhive()")
+        self.assertIn("OPENAI_API_KEY", s[i:i + 1200],
+                      "la clave de la API no se carga donde se carga el resto del entorno")
+
+    def test_lo_que_ya_esta_en_el_entorno_manda(self):
+        """Si una corrida exporta la clave a mano, el archivo de config no la puede pisar: es
+        la misma regla que ya cumple la de ColabHive."""
+        r = subprocess.run(
+            ["bash", "-c",
+             f'OPENAI_API_KEY=DEL-ENTORNO; export OPENAI_API_KEY; '
+             f'. "{SCRIPTS}/_comun.sh"; cargar_entorno_colabhive; printf "%s" "$OPENAI_API_KEY"'],
+            capture_output=True, text=True)
+        self.assertEqual("DEL-ENTORNO", r.stdout.strip(),
+                         "el archivo pisó la clave que la corrida ya tenía exportada")
+
+    def test_la_config_no_declara_un_proveedor_sin_efecto(self):
+        """Medido el 2026-11-30: declarar `provider.openai` en opencode.json no tiene efecto
+        —el id choca con el proveedor que opencode ya trae y gana el suyo—. Con un modelo
+        declarado así la corrida muere con «UnknownError» sin llegar a cargar el papel; con un
+        id del catálogo imprime «> arquitecto · <modelo>» y falla recién en la clave. Una
+        declaración sin efecto es peor que ninguna: se lee como si estuviera configurado."""
+        vistas = 0
+        for r in (RAIZ / "colabhive" / "config" / "opencode.json",
+                  pathlib.Path("/Users/jose/colabhive-opencode/config/opencode.json")):
+            if not r.is_file():
+                continue
+            vistas += 1
+            prov = json.loads(r.read_text()).get("provider", {})
+            self.assertNotIn("openai", prov,
+                             f"{r} declara un proveedor «openai» que opencode ignora: el "
+                             f"modelo se pide con MODELO=openai/<id del catálogo>")
+        if not vistas:
+            self.skipTest("no encontré ninguna copia de la config")
+
+    def test_el_puente_de_api_esta_documentado_donde_se_usa(self):
+        """Incluido lo que NO sirve para decidir: `/v1/models` sub-reporta —no lista
+        gpt-6-luna y la clave lo llama igual—, así que el próximo que elija un modelo no
+        tiene que volver a descubrirlo."""
+        s = (SCRIPTS / "planificar.sh").read_text()
+        self.assertIn("gpt-6-luna", s, "no dice qué modelo usar para el papel de arquitecto")
+        self.assertIn("sub-reporta", s,
+                      "no advierte que la lista de modelos de la API no es la que decide")
+        self.assertIn("~/.config/openai/env", s, "no dice dónde va la clave")
+
+
 class TestLaSuiteNoEnsuciaSuPropiaSalida(unittest.TestCase):
     """Toda corrida VERDE terminaba con un traceback de BrokenPipeError de veinte líneas.
 
@@ -18168,12 +18277,25 @@ class TestUnMutanteQueCuelgaElProgramaColgabaElGate(CasoBase):
         sola. Un umbral de tiempo absoluto mide la carga de la máquina, no el arreglo — y un
         verde intermitente es peor que un rojo, porque no se sabe qué guardia tenés."""
         self.con_loop()
-        r = self.mutar(tope=5)
+        # El tope NO puede ser un número fijo de segundos, y el docstring de arriba ya sabe
+        # por qué: lo aprendió para la ASERCIÓN y lo dejó fijo en la ENTRADA, que es el mismo
+        # arreglo viviendo en un hermano y no en el otro. `mutar.py` exige que el tope sea al
+        # menos 3× lo que tarda la suite sin mutar, y eso lo MIDE en cada corrida. El
+        # 2026-11-30, con la máquina en load 143 (ffplay al 134% de CPU), esa suite pasó de
+        # menos de 1,67 s a 2,46 s, el piso subió a 7,39 s y el `tope=5` quedó debajo: la
+        # herramienta se negó —con razón, porque con un tope así el timeout cuenta como
+        # muerte y el verde lo produce el reloj— y el test dio rojo sin que nada del sujeto
+        # hubiera cambiado. Medirlo acá lo hace cierto en cualquier máquina.
+        inicio = time.time()
+        correr("bash scripts/correr-suite.sh", self.p.dir)
+        tope = max(5, math.ceil(4 * (time.time() - inicio)))
+
+        r = self.mutar(tope=tope)
         self.assertEqual(r.returncode, 0,
                          f"el mutante que cuelga tiene que MORIR:\n{r.stdout}{r.stderr}")
         self.assertIn("murieron", r.stdout, f"\n{r.stdout}")
         # Y que el tope se haya aplicado de verdad, que es lo que hizo que vuelva.
-        self.assertIn("tope por mutante: 5s", r.stdout,
+        self.assertIn(f"tope por mutante: {tope}s", r.stdout,
                       f"no usó el tope que le pedí:\n{r.stdout}")
 
     def test_no_deja_procesos_colgados(self):

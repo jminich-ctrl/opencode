@@ -215,7 +215,7 @@ esa frase—. Tu trabajo es que esa tarea se pueda ESCRIBIR como test."
     # eso convirtió un experimento de una variable en uno de cuatro, y la cuarta era un
     # prompt que ORDENA la conducta que el experimento estaba midiendo: conclusión inválida.
     COMO=(--agent "${AGENTE_REPLAN:-arquitecto}")
-    [ -n "${MODELO:-}" ] && COMO+=(--model "colabhive/$MODELO")
+    [ -n "${MODELO:-}" ] && COMO+=(--model "$(modelo_con_proveedor "$MODELO")")
     # EL PEDIDO, AL DISCO: es la ENTRADA del par de entrenamiento. `conservar_pedido_suelto`
     # lo deja junto al transcript del intento, con su prefijo y su timestamp, y guarda además
     # el hash de FORMA.md —la premisa que el pedido referencia y no trae adentro—.
