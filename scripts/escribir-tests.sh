@@ -451,8 +451,14 @@ for id in "$@"; do
   (
     cd "$wt/$PROYECTO" || exit 1
     export XDG_DATA_HOME="$wt/.opencode-data"; mkdir -p "$XDG_DATA_HOME"
+    # EL PEDIDO, A UNA VARIABLE Y AL DISCO: es la ENTRADA del par de entrenamiento, y el
+    # método guardaba la salida (el parche) y la etiqueta (el veredicto) y no la entrada.
+    # `conservar_intento` lo encuentra en `$wt/.pedido.txt` y lo copia con el mismo timestamp
+    # y el mismo prefijo que el transcript, así el par se une por nombre.
+    PEDIDO_DEL_AGENTE="${MOTIVO_TESTS:+Un intento anterior falló así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto, y dice qué poner en su lugar: $(printf '%s' "$DETALLE_TESTS" | head -12 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }Leé $wt/$PROYECTO/tareas/$(basename \"$archivo\"). Ojo: esta corrida es la que CREA los tests, así que todavía no existen, los estás creando vos. Hacé la tarea completa: la implementación Y sus tests, las dos cosas con la herramienta write. El archivo de test es '$ruta' y su agrupador se llama '$clase'. Las reglas de cómo escribir tests están en AGENTS.md: leelas. Al terminar corré 'bash scripts/correr-suite.sh $ruta::$clase' y mostrá su salida real."
+    printf '%s' "$PEDIDO_DEL_AGENTE" > "$wt/.pedido.txt" 2>/dev/null || true
     con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" \
-      "${MOTIVO_TESTS:+Un intento anterior falló así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto, y dice qué poner en su lugar: $(printf '%s' "$DETALLE_TESTS" | head -12 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }Leé $wt/$PROYECTO/tareas/$(basename \"$archivo\"). Ojo: esta corrida es la que CREA los tests, así que todavía no existen, los estás creando vos. Hacé la tarea completa: la implementación Y sus tests, las dos cosas con la herramienta write. El archivo de test es '$ruta' y su agrupador se llama '$clase'. Las reglas de cómo escribir tests están en AGENTS.md: leelas. Al terminar corré 'bash scripts/correr-suite.sh $ruta::$clase' y mostrá su salida real." 2>&1
+      "$PEDIDO_DEL_AGENTE" 2>&1
   ) > "$log" 2>&1
   RC_AGENTE=$?
   SEGUNDOS_DEL_INTENTO=$(( $(date +%s) - _t0 ))
@@ -521,7 +527,14 @@ for id in "$@"; do
   # Ojo: `$$` en bash es el PID, no un `$` literal. Armar el patrón en una variable aparte
   # evita esa clase de error, que en un grep no falla: deja de matchear y todo queda "fuera".
   # El lock lo escribe nuestro `npm install` al preparar el entorno, no el agente.
-  PATRON_OK="^($ruta|\.tests\.log|\.opencode-data/.*|([A-Za-z0-9_-]+/)?package-lock\.json)\$"
+  # `.pedido.txt` lo escribe EL ARNÉS, no el agente: es la entrada del par de entrenamiento y
+  # se guarda en el worktree antes de lanzar. Sin perdonarlo acá, el chequeo de alcance se lo
+  # cobra al agente —«tocó archivos que no le corresponden»— y la tarea llega a punto muerto
+  # por un archivo que el modelo nunca vio. Medido el 2026-11-29 al agregarlo: ocho tests de
+  # pipeline en rojo, y el mensaje acusaba al agente y hasta proponía declarar un HUECO del
+  # plan. Es la SEXTA lista de infraestructura del método; las otras cinco las cruza
+  # `test_lo_que_el_arnes_escribe_en_el_worktree_no_se_le_cobra_al_agente`.
+  PATRON_OK="^($ruta|\.tests\.log|\.pedido\.txt|\.opencode-data/.*|([A-Za-z0-9_-]+/)?package-lock\.json)\$"
   [ -n "$PERMITIDOS" ] && PATRON_OK="$PATRON_OK|$PERMITIDOS"
   FUERA="$(echo "$TOCADOS" | grep -vE "$PATRON_OK" | grep . || true)"
   paso alcance

@@ -992,15 +992,43 @@ tirar_base_del_worktree() {
     || echo "     ⚠ quedó la base $db en el servidor: tirala con MYSQL_DB=$db bash scripts/entorno.sh --tirar"
 }
 
+# El pedido de un lanzador que NO crea worktree —el arquitecto corre en el proyecto mismo— y
+# por lo tanto no pasa por `conservar_intento`. Va al MISMO directorio que los demás para que
+# el índice del dataset tenga un solo lugar donde mirar: dos lugares es la forma en que este
+# repo pierde la mitad de las cosas.
+#
+#   conservar_pedido_suelto <pedido> <id> [prefijo]
+#
+# El prefijo lo decide quien llama, igual que en `conservar_intento`: `intento` por defecto y
+# `exito` cuando el veredicto fue verde. Sin el prefijo, el positivo del dataset queda
+# indistinguible del negativo, que es justo lo que hay que poder distinguir.
+conservar_pedido_suelto() {
+  local pedido="${1:-}" id="${2:-plan}" pre="${3:-intento}" dest ts
+  [ -n "$pedido" ] || return 0
+  dest="$RAIZ/../fallidos-$id"
+  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+  mkdir -p "$dest" 2>/dev/null || return 0
+  printf '%s' "$pedido" > "$dest/$pre-$ts.pedido.txt" 2>/dev/null
+  # La premisa que el pedido no trae adentro: qué versión de FORMA.md leyó el modelo. Sin esto
+  # el par queda sin su premisa y el registro miente por omisión.
+  if [ -f "$BASE/FORMA.md" ] && command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$BASE/FORMA.md" 2>/dev/null | cut -c1-12 > "$dest/$pre-$ts.forma.sha" 2>/dev/null
+  fi
+}
+
 conservar_intento() {
   # $3 = prefijo del archivo, `intento` por defecto y `exito` cuando el gate dio VERDE. El
   # dataset necesita distinguir el positivo del negativo, y el directorio se llama
   # `fallidos-<id>`: sin el prefijo, un éxito guardado ahí queda indistinguible de una falla.
   # (El nombre del directorio quedó: renombrarlo toca cuatro scripts, los documentos y los
   # `fallidos-*` que ya existen en disco en los proyectos. Anotado, no hecho.)
-  local wt="$1" id="${2:-tarea}" pre="${3:-intento}" dest log
+  local wt="$1" id="${2:-tarea}" pre="${3:-intento}" dest log ts
   [ -d "$wt" ] || return 0
   dest="$RAIZ/../fallidos-$id"
+  # UN solo timestamp para todo lo que este intento deja. Estaba calculado adentro del bucle,
+  # así que el transcript y cualquier otra pieza del mismo intento podían caer en segundos
+  # distintos y quedar sin forma de unirse. El par de un dataset se une por nombre o no se une.
+  ts="$(date -u +%Y%m%dT%H%M%SZ)"
   # El log se llama distinto según el camino: .tarea.log en el runner, .tests.log al
   # escribir tests, .log en los arneses de experimento.
   for log in "$wt/.tarea.log" "$wt/.tests.log" "$wt/.log"; do
@@ -1011,9 +1039,27 @@ conservar_intento() {
     # que el transcript se había perdido: comparé dos relojes distintos y por un rato creí
     # que el método destruía su propia evidencia. Con la fecha, además, dos corridas del
     # mismo minuto de días distintos no se pisan.
-    cp "$log" "$dest/$pre-$(date -u +%Y%m%dT%H%M%SZ).log" 2>/dev/null
+    cp "$log" "$dest/$pre-$ts.log" 2>/dev/null
     break
   done
+  # EL PEDIDO: la ENTRADA del par. Medido el 2026-11-29: el método guardaba 119 parches (la
+  # salida), 44 veredictos (la etiqueta) y 2327 archivos de material crudo, y CERO pedidos. Sin
+  # la entrada no hay par, y sin par no se puede destilar el contexto a los pesos: el alumno
+  # tiene que aprender a producir esa salida SIN el texto que hoy le decimos.
+  #
+  # Lo deja el lanzador en `$wt/.pedido.txt`, igual que el log: el conservador no lo construye
+  # ni lo adivina, lo encuentra. Y viaja con el MISMO timestamp y el MISMO prefijo que el
+  # transcript, así que positivo y negativo se distinguen y el par se une por nombre.
+  if [ -f "$wt/.pedido.txt" ]; then
+    mkdir -p "$dest"
+    cp "$wt/.pedido.txt" "$dest/$pre-$ts.pedido.txt" 2>/dev/null
+    # La premisa que el pedido NO trae adentro: desde el 2026-11-29 el pedido referencia
+    # `FORMA.md` en vez de inlinear sus reglas, y para destilar hay que saber QUÉ versión leyó
+    # el modelo. Sin esto el par queda sin su premisa y el registro miente por omisión.
+    if [ -f "$BASE/FORMA.md" ] && command -v shasum >/dev/null 2>&1; then
+      shasum -a 256 "$BASE/FORMA.md" 2>/dev/null | cut -c1-12         > "$dest/$pre-$ts.forma.sha" 2>/dev/null
+    fi
+  fi
   # El parche: lo que el agente escribió, aplicable con `git apply`. Sin los archivos de
   # infraestructura que prepara el método, que no son trabajo del agente.
   #
@@ -1032,7 +1078,7 @@ conservar_intento() {
   #
   # Si no hay `.base-ref` o no se puede resolver, se degrada a HEAD —lo de hoy— y no se cae:
   # un ⊘ no es un «no».
-  local infra='\.opencode-data|\.tarea\.log|\.tests\.log|\.log|\.corte|\.base-ref|\.tests-base|\.venv|_env/|\.entorno|node_modules|package-lock\.json|__pycache__|\.oc/'
+  local infra='\.opencode-data|\.tarea\.log|\.pedido\.txt|\.tests\.log|\.log|\.corte|\.base-ref|\.tests-base|\.venv|_env/|\.entorno|node_modules|package-lock\.json|__pycache__|\.oc/'
   local sucios base
   base="$(cat "$wt/.base-ref" 2>/dev/null)"
   git -C "$wt" rev-parse --verify "${base:-HEAD}" >/dev/null 2>&1 || base=""
@@ -1049,7 +1095,12 @@ conservar_intento() {
         [ -f "$wt/$f" ] || continue
         git -C "$wt" diff --no-index -- /dev/null "$f" 2>/dev/null
       done
-    } > "$dest/parche-$(date -u +%Y%m%dT%H%M%SZ).diff"
+    # EL MISMO `$ts` QUE EL TRANSCRIPT, no un `date` propio. Medido el 2026-11-29 sobre los
+    # 119 parches en disco: 18 tenían un timestamp que no coincidía con NINGÚN log, porque
+    # esta línea calculaba el suyo y el bucle de arriba el suyo, a setenta líneas de
+    # distancia. Esos 18 intentos tienen su salida en un archivo que no se puede unir con su
+    # entrada ni con su transcript: para el dataset están perdidos aunque estén en el disco.
+    } > "$dest/parche-$ts.diff"
     echo "     (intento conservado en $dest: transcript y parche de $(echo "$sucios" | grep -c .) archivo/s)"
   fi
 }

@@ -199,7 +199,14 @@ lanzar() {
       # con memoria correcta 75% contra 25% sin ella, y memoria AJENA compra cero —así que
       # se entregan sólo los registros de tareas que comparten archivos, no todos—.
       MEM="$(memoria_para "$id" 2>/dev/null | head -c 4000)"
-      con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "${AGENTE:-ejecutor}" "${MEM:+Fallas YA verificadas en estos archivos, de corridas anteriores. No las repitas: $MEM }${MOTIVO:+Un intento anterior falló así: $MOTIVO. No repitas ese camino. }Implementá la tarea descrita en $archivo. Leela completa antes de empezar. Respetá los archivos permitidos y prohibidos. Al terminar corré 'bash scripts/gate.sh' y mostrá su salida real." 2>&1
+      # EL PEDIDO, A UNA VARIABLE Y AL DISCO. Es la ENTRADA del par de entrenamiento, y el
+      # método guardaba la salida (el parche), la etiqueta (el veredicto) y no la entrada.
+      # `conservar_intento` lo encuentra en `$wt/.pedido.txt` y lo copia con el mismo
+      # timestamp y el mismo prefijo que el transcript, así el par se une por nombre.
+      PEDIDO_DEL_AGENTE="${MEM:+Fallas YA verificadas en estos archivos, de corridas anteriores. No las repitas: $MEM }${MOTIVO:+Un intento anterior falló así: $MOTIVO. No repitas ese camino. }Implementá la tarea descrita en $archivo. Leela completa antes de empezar. Respetá los archivos permitidos y prohibidos. Al terminar corré 'bash scripts/gate.sh' y mostrá su salida real."
+      printf '%s' "$PEDIDO_DEL_AGENTE" > "$wt/.pedido.txt" 2>/dev/null || true
+      con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "${AGENTE:-ejecutor}" \
+        "$PEDIDO_DEL_AGENTE" 2>&1
       # 142 = SIGALRM: cortado por tiempo. Se deja escrito en el log con la forma que
       # `error_del_agente` reconoce, así el intento queda como ERROR del agente y no como
       # "la tarea no se hizo", que es el diagnóstico equivocado.

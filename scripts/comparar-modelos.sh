@@ -97,7 +97,14 @@ for modelo in "$@"; do
     export LOG_VIGILADO="$wt/.tarea.log"
     {
       echo "=== $TAREA · $modelo"
-      con_limite "${LIMITE_AGENTE:-1200}" opencode run "${COMO[@]}" "Implementá la tarea descrita en $archivo. Leela completa antes de empezar. Respetá los archivos permitidos y prohibidos. Al terminar corré 'bash scripts/gate.sh' y mostrá su salida real." 2>&1
+      # EL PEDIDO, A UNA VARIABLE Y AL DISCO: es la ENTRADA del par de entrenamiento, y el
+      # método guardaba la salida y la etiqueta y no la entrada. `conservar_intento` lo
+      # encuentra en `$wt/.pedido.txt` y lo copia con el mismo timestamp y prefijo que el
+      # transcript, así el par se une por nombre y el positivo se distingue del negativo.
+      PEDIDO_DEL_AGENTE="Implementá la tarea descrita en $archivo. Leela completa antes de empezar. Respetá los archivos permitidos y prohibidos. Al terminar corré 'bash scripts/gate.sh' y mostrá su salida real."
+      printf '%s' "$PEDIDO_DEL_AGENTE" > "$wt/.pedido.txt" 2>/dev/null || true
+      con_limite "${LIMITE_AGENTE:-1200}" opencode run "${COMO[@]}" \
+        "$PEDIDO_DEL_AGENTE" 2>&1
       rc=$?
       # Por qué se cortó, si se cortó: «✗ error» sin motivo no distingue un modelo lento
       # de uno roto, que es exactamente lo que se está midiendo.
@@ -140,7 +147,7 @@ for modelo in "$@"; do
   # miraba HEAD~1..HEAD, que incluye el commit de preparación del entorno: informaba 11
   # archivos para los tres modelos cuando ninguno había escrito uno solo. Una columna que
   # da el mismo número para quien trabajó y para quien no, no mide nada.
-  INFRA_CMP='\.opencode-data|\.tarea\.log|\.segundos|\.base-ref|\.tests-base|\.venv|\.entorno|node_modules|package-lock\.json|\.mysql'
+  INFRA_CMP='\.opencode-data|\.tarea\.log|\.pedido\.txt|\.segundos|\.base-ref|\.tests-base|\.venv|\.entorno|node_modules|package-lock\.json|\.mysql'
   archivos="$( { git -C "$wt" diff --name-only HEAD -- "$PROYECTO" 2>/dev/null; \
                  git -C "$wt" ls-files --others --exclude-standard -- "$PROYECTO" 2>/dev/null; } \
                | grep -vE "$INFRA_CMP" | sort -u | grep -c . | xargs)"

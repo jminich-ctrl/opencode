@@ -120,6 +120,10 @@ while IFS= read -r rojo; do
     cd "$BASE" || exit 1
     export XDG_DATA_HOME="$BASE/.opencode-data"; mkdir -p "$XDG_DATA_HOME"
     if [ -n "${MODELO:-}" ]; then COMO=(--model "colabhive/$MODELO"); else COMO=(--agent arquitecto); fi
+    # EL PEDIDO, AL DISCO: es la ENTRADA del par de entrenamiento. `conservar_pedido_suelto`
+    # lo deja junto al transcript del intento, con su prefijo y su timestamp, y guarda además
+    # el hash de FORMA.md —la premisa que el pedido referencia y no trae adentro—.
+    conservar_pedido_suelto "Editá UN SOLO archivo: $arch. El preflight del plan encontró esto: $rojo. $ESQUEMA Abrí $arch con read y corregilo con write. NO leas código ni tests: la decisión está entre ese enunciado y ese esquema, y nada más. $SALIDAS No cambies nada más del archivo: ni los criterios de terminado, ni el archivo de test, ni el nombre de su clase. Si no se puede resolver sin inventar una decisión de producto, no edites y decilo con la palabra HUECO." "coherencia-$(basename "$BASE")" || true
     con_limite "${LIMITE_AGENTE:-1800}" opencode run "${COMO[@]}" \
       "Editá UN SOLO archivo: $arch. El preflight del plan encontró esto: $rojo. $ESQUEMA Abrí $arch con read y corregilo con write. NO leas código ni tests: la decisión está entre ese enunciado y ese esquema, y nada más. $SALIDAS No cambies nada más del archivo: ni los criterios de terminado, ni el archivo de test, ni el nombre de su clase. Si no se puede resolver sin inventar una decisión de producto, no edites y decilo con la palabra HUECO." 2>&1
   ) >> "$LOG_VIGILADO" 2>&1

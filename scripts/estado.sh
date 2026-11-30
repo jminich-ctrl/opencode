@@ -198,3 +198,26 @@ if [ "$_sin_cosechar" -gt 0 ]; then
   echo "    Es material de la fábrica de dataset y vive afuera, donde ya perdimos cosas:"
   echo "      bash \$AGENTES/scripts/cosechar.sh"
 fi
+
+# ── Pares del dataset sin su ENTRADA ─────────────────────────────────────────────────────
+# El método guardaba la salida (el parche), la etiqueta (el veredicto) y el contexto, y no el
+# PEDIDO: medido el 2026-11-29, 119 parches y 219 veredictos contra CERO entradas. Sin la
+# entrada no hay par, y sin par no se puede destilar el contexto a los pesos.
+#
+# Desde ese día cada lanzador deja su pedido junto al transcript. Esto cuenta los que no lo
+# tienen —que son los de antes— para que el hueco se vea y no haya que acordarse de medirlo.
+# Un hueco que no se ve vuelve: es la razón por la que el bloque de arriba existe.
+if [ -f "$AQUI/dataset.py" ]; then
+  _sin_entrada="$(python3 "$AQUI/dataset.py" --resumen 2>/dev/null \
+                  | sed -n 's/^  con pedido (entrada): *\([0-9]*\)$/\1/p')"
+  _total_int="$(python3 "$AQUI/dataset.py" --resumen 2>/dev/null \
+                | sed -n 's/^intentos en disco: *\([0-9]*\)$/\1/p')"
+  if [ -n "${_total_int:-}" ] && [ -n "${_sin_entrada:-}" ] \
+     && [ "$_sin_entrada" -lt "$_total_int" ]; then
+    echo
+    echo "  ⊘ $_sin_entrada de $_total_int intento(s) tienen guardado el pedido que el modelo vio."
+    echo "    Los otros son de antes del 2026-11-29 y NO son pares de entrenamiento: les falta"
+    echo "    la entrada. El índice los marca con «completo: false» en vez de contarlos:"
+    echo "      python3 \$AGENTES/scripts/dataset.py --resumen"
+  fi
+fi
