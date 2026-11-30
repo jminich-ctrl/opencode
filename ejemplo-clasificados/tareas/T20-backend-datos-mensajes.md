@@ -3,7 +3,7 @@
 **Estado:** pendiente
 **Depende de:** T05a
 **Archivos que podés tocar:** backend/app/datos/messages.py
-**Prohibido tocar:** 
+**Prohibido tocar:** Ninguno
 **Modelo:** el del agente `build` (el ejecutor, un modelo no pensante): `opencode run`
 
 ## Objetivo

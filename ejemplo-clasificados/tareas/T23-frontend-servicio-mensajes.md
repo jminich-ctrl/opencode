@@ -3,7 +3,7 @@
 **Estado:** pendiente   ← al mergearla: `✅ hecha` (`estado.sh` lee esta línea)
 **Depende de:** T22
 **Archivos que podés tocar:** frontend/src/services/messages.ts
-**Prohibido tocar:** 
+**Prohibido tocar:** Ninguno
 **Modelo:** el del agente `build` (el ejecutor, un modelo no pensante): `opencode run`
 
 ## Objetivo

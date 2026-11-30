@@ -3,7 +3,7 @@
 **Estado:** ✅ hecha
 **Depende de:** T08
 **Archivos que podés tocar:** frontend/src/pages/AdsList.jsx, frontend/src/design/_filters.scss
-**Prohibido tocar:** 
+**Prohibido tocar:** Ninguno
 **Modelo:** el del agente `build` (el ejecutor, un modelo no pensante): `opencode run`, que usa el runner, no puede elegir un subagente
 
 ## Objetivo

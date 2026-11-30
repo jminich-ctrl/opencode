@@ -3,7 +3,7 @@
 **Estado:** pendiente   ← al mergearla: `✅ hecha` (`estado.sh` lee esta línea)
 **Depende de:** T17
 **Archivos que podés tocar:** frontend/src/pages/AdsList.jsx
-**Prohibido tocar:** 
+**Prohibido tocar:** Ninguno
 **Modelo:** el del agente `build` (el ejecutor, un modelo no pensante): `opencode run`
 
 ## Objetivo

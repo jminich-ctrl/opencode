@@ -3,7 +3,7 @@
 **Estado:** pendiente   ← al mergearla: `✅ hecha` (`estado.sh` lee esta línea)
 **Depende de:** T15, T06c
 **Archivos que podés tocar:** backend/app/rutas/favorites.py
-**Prohibido tocar:** 
+**Prohibido tocar:** Ninguno
 **Modelo:** el del agente `build` (el ejecutor, un modelo no pensante): `opencode run`, que usa el runner, no puede elegir un subagente
 
 ## Objetivo
@@ -23,6 +23,11 @@ No entra:
 
 ```python
 from fastapi import APIRouter
+
+# La lógica NO vive acá: esta capa delega. La arquitectura del proyecto
+# (scripts/_arquitectura.py) EXIGE que `rutas` consuma `servicios`.
+from backend.app.servicios import favorites   # favorites.toggle_favorite_service(...)
+
 router = APIRouter()
 
 @router.post("/favorites/toggle")
@@ -39,6 +44,11 @@ async def list_favorites_endpoint(user_id: int):
     claves: id, ad_id, favorited (bool) y status (str).
     """
 ```
+
+**El servicio se llama como ATRIBUTO del módulo, y eso lo impone el test, no el estilo:** con
+`from backend.app.servicios.favorites import toggle_favorite_service` la ruta se queda con su propia referencia, el `@patch`
+del test no aplica, la llamada va al servicio de verdad —que va a la base— y el rojo no se
+parece a su causa. Misma trampa que documentan T04c, T05b y T26c.
 
 ## Tests
 

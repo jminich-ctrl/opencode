@@ -3,7 +3,7 @@
 **Estado:** pendiente   ← al mergearla: `✅ hecha` (`estado.sh` lee esta línea)
 **Depende de:** T23
 **Archivos que podés tocar:** frontend/src/pages/MessageDetail.jsx, frontend/src/App.jsx
-**Prohibido tocar:** 
+**Prohibido tocar:** Ninguno
 **Modelo:** el del agente `build` (el ejecutor, un modelo no pensante): `opencode run`
 
 ## Objetivo

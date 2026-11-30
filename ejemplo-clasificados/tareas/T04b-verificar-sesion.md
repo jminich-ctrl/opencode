@@ -3,7 +3,7 @@
 **Estado:** pendiente
 **Depende de:** T04c
 **Archivos que podés tocar:** backend/app/servicios/auth.py
-**Prohibido tocar:** 
+**Prohibido tocar:** Ninguno
 **Modelo:** el del agente `build` (el ejecutor, un modelo no pensante): `opencode run`, que usa el runner, no puede elegir un subagente
 
 ## Objetivo

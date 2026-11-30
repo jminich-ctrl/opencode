@@ -77,11 +77,11 @@ vez de la aplicación.
 | T06c | Normalizar los errores al contrato del plan | T06b | backend/app/main.py | ✅ hecha |
 | T04a | Auth datos (login, sesión) | T02, T03, T06c | backend/app/datos/users.py | pendiente |
 | T04c | Auth servicio (login, sesión) | T04a | backend/app/servicios/auth.py | pendiente |
-| T04d | Auth rutas (login, sesión) | T04c | backend/app/rutas/auth.py | pendiente |
+| T04d | Auth rutas (login, sesión) | T04c, T04b | backend/app/rutas/auth.py | pendiente |
 | T04b | Verificar la sesión a partir del token | T04c | backend/app/servicios/auth.py | pendiente |
 | T05a | Avisos datos (CRUD en MySQL) | T03 | backend/app/datos/ads.py | ✅ hecha |
 | T05b | Avisos servicio (validación y dueño) | T05a | backend/app/servicios/ads.py | ✅ hecha |
-| T05c | Avisos rutas (endpoints CRUD) | T05b, T04b, T06c, T28 | backend/app/rutas/ads.py | pendiente |
+| T05c | Avisos rutas (endpoints CRUD) | T05b, T04b, T06c, T28d | backend/app/rutas/ads.py | pendiente |
 | T30 | Scaffolding Vite | T01 | frontend/package.json, frontend/vite.config.ts | ✅ hecha |
 | T31 | Punto de entrada frontend | T30 | frontend/src/main.tsx, frontend/src/App.jsx | ✅ hecha |
 | T07 | Login page y servicio auth frontend | T31 | frontend/src/pages/Login.jsx, frontend/src/services/auth.ts | ✅ hecha |
@@ -101,9 +101,13 @@ vez de la aplicación.
 | T11 | Editar propios avisos | T05c, T08 | frontend/src/pages/EditAd.jsx, frontend/src/services/ads.ts, frontend/src/App.jsx | pendiente |
 | T12 | Filtro por categoría en listado | T08 | frontend/src/pages/AdsList.jsx, frontend/src/design/_filters.scss | ✅ hecha |
 | T13 | Sistema de diseño propio en SCSS | T30 | frontend/src/design/_variables.scss, frontend/src/design/_mixins.scss, frontend/src/design/main.scss | ✅ hecha |
-| T26 | Registro backend (creación de cuenta) | T03, T06c | backend/app/rutas/register.py, backend/app/servicios/register.py, backend/app/datos/users_register.py | pendiente |
+| T26a | Registro datos (insertar el usuario) | T03, T06c | backend/app/datos/users_register.py | pendiente |
+| T26c | Registro servicio (validar y hashear) | T26a | backend/app/servicios/register.py | pendiente |
+| T26d | Registro rutas (POST /register) | T26c | backend/app/rutas/register.py | pendiente |
 | T27 | Registro frontend (página y servicio) | T31 | frontend/src/pages/Register.jsx, frontend/src/services/register.ts | ✅ hecha |
-| T28 | Búsqueda backend (texto y categoría) | T05a, T06c | backend/app/rutas/search.py, backend/app/servicios/search.py, backend/app/datos/search_ads.py | pendiente |
+| T28a | Búsqueda datos (consulta por texto y categoría) | T05a, T06c | backend/app/datos/search_ads.py | pendiente |
+| T28c | Búsqueda servicio | T28a | backend/app/servicios/search.py | pendiente |
+| T28d | Búsqueda rutas (GET /search) | T28c | backend/app/rutas/search.py | pendiente |
 | T29 | Búsqueda frontend (UI y servicio) | T08 | frontend/src/components/SearchBar.jsx, frontend/src/services/search.ts | ✅ hecha |
 | T32 | Punto de entrada HTML del frontend | T30, T31 | frontend/index.html | pendiente |
 | T33 | Montaje de páginas en App.jsx | T07, T08, T27, T29, T31 | frontend/src/App.jsx | pendiente |
@@ -122,7 +126,9 @@ vez de la aplicación.
 | T06a | backend/tests/test_app.py | TestApp |
 | T06b | backend/tests/test_montaje.py | TestMontaje |
 | T06c | backend/tests/test_errores.py | TestErrores |
-| T04 | backend/tests/test_auth_backend.py | TestAuthBackend |
+| T04a | backend/tests/test_auth_datos.py | TestAuthDatos |
+| T04c | backend/tests/test_auth_servicio.py | TestAuthServicio |
+| T04d | backend/tests/test_auth_rutas.py | TestAuthRutas |
 | T04b | backend/tests/test_sesion.py | TestSesion |
 | T05a | backend/tests/test_ads_datos.py | TestAdsDatos |
 | T05b | backend/tests/test_ads_servicio.py | TestAdsServicio |
@@ -146,9 +152,13 @@ vez de la aplicación.
 | T11 | frontend/tests/test_edit_ad_frontend.test.ts | TestEditAdFrontend |
 | T12 | frontend/tests/test_filters_frontend.test.ts | TestFiltersFrontend |
 | T13 | frontend/tests/test_design_system_frontend.test.ts | TestDesignSystemFrontend |
-| T26 | backend/tests/test_register_backend.py | TestRegisterBackend |
+| T26a | backend/tests/test_register_datos.py | TestRegisterDatos |
+| T26c | backend/tests/test_register_servicio.py | TestRegisterServicio |
+| T26d | backend/tests/test_register_rutas.py | TestRegisterRutas |
 | T27 | frontend/tests/test_register_frontend.test.ts | TestRegisterFrontend |
-| T28 | backend/tests/test_search_backend.py | TestSearchBackend |
+| T28a | backend/tests/test_search_datos.py | TestSearchDatos |
+| T28c | backend/tests/test_search_servicio.py | TestSearchServicio |
+| T28d | backend/tests/test_search_rutas.py | TestSearchRutas |
 | T29 | frontend/tests/test_search_frontend.test.ts | TestSearchFrontend |
 | T32 | frontend/tests/test_index_html_frontend.test.ts | TestIndexHtmlFrontend |
 | T33 | frontend/tests/test_montaje_app_frontend.test.tsx | TestMontajeAppFrontend |

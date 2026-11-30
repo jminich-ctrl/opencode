@@ -3,7 +3,7 @@
 **Estado:** ✅ hecha
 **Depende de:** T03
 **Archivos que podés tocar:** backend/app/datos/ads.py
-**Prohibido tocar:** 
+**Prohibido tocar:** Ninguno
 **Modelo:** el del agente `build` (el ejecutor, un modelo no pensante): `opencode run`, que usa el runner, no puede elegir un subagente
 
 ## Objetivo

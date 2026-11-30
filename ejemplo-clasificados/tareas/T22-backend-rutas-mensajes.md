@@ -3,7 +3,7 @@
 **Estado:** pendiente   ← al mergearla: `✅ hecha` (`estado.sh` lee esta línea)
 **Depende de:** T21, T06c
 **Archivos que podés tocar:** backend/app/rutas/messages.py
-**Prohibido tocar:** 
+**Prohibido tocar:** Ninguno
 **Modelo:** el del agente `build` (el ejecutor, un modelo no pensante): `opencode run`
 
 ## Objetivo
@@ -24,12 +24,22 @@ No entra:
 
 ```python
 from fastapi import APIRouter
+
+# La lógica NO vive acá: esta capa delega. La arquitectura del proyecto
+# (scripts/_arquitectura.py) EXIGE que `rutas` consuma `servicios`.
+from backend.app.servicios import messages   # messages.send_message_service(...)
+
 router = APIRouter()
 
 @router.post("/messages")
 async def send_message_endpoint(...):
     """Endpoint que delega al servicio para crear un mensaje."""
 ```
+
+**El servicio se llama como ATRIBUTO del módulo, y eso lo impone el test, no el estilo:** con
+`from backend.app.servicios.messages import send_message_service` la ruta se queda con su propia referencia, el `@patch`
+del test no aplica, la llamada va al servicio de verdad —que va a la base— y el rojo no se
+parece a su causa. Misma trampa que documentan T04c, T05b y T26c.
 
 ## Tests
 

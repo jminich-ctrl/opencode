@@ -8843,6 +8843,135 @@ class TestElArquitectoTieneSusReglasDeFormaDentroDelProyecto(unittest.TestCase):
 
 
 
+class TestNingunTestExigeQueUnEjemploSigaRoto(unittest.TestCase):
+    """El 2026-11-30 se arregló el plan de `ejemplo-clasificados` —T04, T26 y T28 partidas por
+    capa, que es literalmente lo que sus rojos pedían— y **tres tests de esta suite se
+    pusieron rojos sin que el instrumento hubiera cambiado**. Los tres usaban el proyecto vivo
+    como fixture: uno exigía que `validar-plan.py` siguiera dando su rojo «capas a la vez» ahí,
+    y dos nombraban `T04` a mano esperando encontrar `tareas/T04-*.md`.
+
+    Es el peor incentivo que una suite puede tener: arreglar el proyecto de referencia rompía
+    la suite, y el veredicto acusaba a quien lo arregló. Una suite así empuja a no arreglar
+    nada, y lo hace en silencio, porque cada test por separado se lee razonable.
+
+    La distinción que sí vale la hace el repo tres clases más arriba, en
+    `test_los_dos_ejemplos_no_cambian`: **afirmar que los ejemplos NO SE ROMPEN es legítimo**
+    —es un canario sobre el instrumento— **y exigir que CONSERVEN un defecto no lo es**.
+
+    **Lo que este chequeo ve, y lo que no — medido, no supuesto.** Su primera versión marcaba
+    la co-ocurrencia de «un `ejemplo-*`» y «afirmo un rojo» en el mismo cuerpo, y de las tres
+    cosas que encontró **dos eran falsos positivos míos**: `test_en_todos_los_gates_...` y
+    `test_en_modo_integracion_...` nombran el ejemplo sólo para LEER su `gate.sh` y corren
+    contra un proyecto de juguete, y `test_el_comparador_no_arranca_sin_brazo_de_control` da
+    rojo por una variable de entorno que falta, no por un defecto del proyecto. Un chequeo tan
+    ancho que marca a todos es la familia que este repo viene arreglando: el rojo deja de
+    nombrar a su sujeto.
+
+    Así que ve exactamente una forma, la que es decidible leyendo el texto: **un test que corre
+    un JUEZ DEL PLAN —`validar-plan.py` o `coherencia.py`— con un `ejemplo-*` real como
+    directorio, y afirma que ese veredicto es rojo.** Esa es la forma del caso de hoy y la que
+    invita a repetirlo.
+
+    Queda **⊘** la otra mitad de lo que pasó hoy: dos tests nombraban `T04` a mano esperando
+    encontrar `tareas/T04-*.md` en el proyecto vivo. Depender de que una tarea concreta siga
+    existiendo no se distingue por texto de usar un id cualquiera, y un chequeo que lo
+    intentara marcaría medio archivo. Se dice y no se finge que está cubierto."""
+
+    JUEZ = re.compile(r"(validar-plan\.py|coherencia\.py)")
+    # `assertRojo`, o un returncode 1 afirmado, es la firma de «exijo que esto falle».
+    ROJO = re.compile(r"assertRojo\(|assertEqual\(\s*\w+\.returncode,\s*1|"
+                      r"assertNotEqual\(\s*\w+\.returncode,\s*0|"
+                      r"assertTrue\(\s*linea")
+    EJEMPLO = re.compile(r'RAIZ\s*/\s*"ejemplo-|RAIZ\.glob\("ejemplo-')
+
+    def metodos(self):
+        """(clase, método, cuerpo) de cada test de la suite."""
+        arbol = ast.parse((RAIZ / "pruebas" / "test_metodo.py").read_text())
+        fuente = (RAIZ / "pruebas" / "test_metodo.py").read_text().split("\n")
+        for nodo in ast.walk(arbol):
+            if not isinstance(nodo, ast.ClassDef):
+                continue
+            for m in nodo.body:
+                if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                        and m.name.startswith("test"):
+                    cuerpo = "\n".join(fuente[m.lineno - 1:m.end_lineno])
+                    yield nodo.name, m.name, cuerpo
+
+    @staticmethod
+    def lineas_de_llamada(cuerpo):
+        """Cada `correr(...)` del cuerpo como UNA línea, uniendo las que el formateo partió.
+        Sin esto, `correr(f"... validar-plan.py",\n RAIZ / "ejemplo-x")` queda en dos líneas y
+        el cruce no se ve: el chequeo daría verde por cómo está indentado el test."""
+        junto, salida = "", []
+        for l in cuerpo.split("\n"):
+            junto = (junto + " " + l.strip()).strip() if junto else l.strip()
+            if junto.count("(") <= junto.count(")"):
+                salida.append(junto)
+                junto = ""
+        if junto:
+            salida.append(junto)
+        return salida
+
+    def test_ningun_test_afirma_un_rojo_contra_un_ejemplo_real(self):
+        malos = []
+        for clase, nombre, cuerpo in self.metodos():
+            if clase == type(self).__name__:
+                continue
+            if not (self.EJEMPLO.search(cuerpo) and self.ROJO.search(cuerpo)):
+                continue
+            # El juez y el ejemplo tienen que estar en la MISMA llamada: si el ejemplo
+            # aparece sólo para leer un archivo, no es este defecto.
+            corre_el_juez_ahi = any(
+                self.JUEZ.search(l) and self.EJEMPLO.search(l)
+                for l in self.lineas_de_llamada(cuerpo))
+            if corre_el_juez_ahi:
+                malos.append(f"{clase}.{nombre}")
+        self.assertEqual(
+            malos, [],
+            "hay tests que corren un chequeo del método contra un `ejemplo-*` REAL y afirman "
+            "que da ROJO. Eso convierte un defecto abierto del proyecto en fixture: el día "
+            "que alguien lo arregle, la suite se pone roja y el veredicto acusa a quien "
+            "arregló. Armá el fixture de juguete, como hacen las dos mitades de "
+            "`TestElRojoNombraElPrecedenteQueElPlanYaTiene`.\n  " + "\n  ".join(malos))
+
+    def test_el_canario_ve_la_forma_que_dice_ver(self):
+        """Control: sin esto, el verde de arriba no distingue «no hay ninguno» de «mi regex no
+        encuentra nada». Se arma el cuerpo de un test prohibido y se verifica que las dos
+        regex lo marcan."""
+        prohibido = ('    def test_x(self):\n'
+                     '        r = correr("x", RAIZ / "ejemplo-pacman")\n'
+                     '        self.assertRojo(r, "tiene que fallar")\n')
+        prohibido_juez = (
+            '    def test_x(self):\n'
+            '        r = correr(f"PLAN=PLAN.md python3 {SCRIPTS}/validar-plan.py",\n'
+            '                   RAIZ / "ejemplo-clasificados")\n'
+            '        linea = [l for l in r.stdout.splitlines() if "capas" in l]\n'
+            '        self.assertTrue(linea, "tiene que dar su rojo")\n')
+        self.assertTrue(self.EJEMPLO.search(prohibido), "la regex del ejemplo no lo ve")
+        self.assertTrue(self.ROJO.search(prohibido), "la regex del rojo no lo ve")
+        self.assertTrue(
+            any(self.JUEZ.search(l) and self.EJEMPLO.search(l)
+                for l in self.lineas_de_llamada(prohibido_juez)),
+            "no ve al juez y al ejemplo en la misma llamada, que es la forma que declara ver")
+        permitido = ('    def test_y(self):\n'
+                     '        for p in RAIZ.glob("ejemplo-*/"):\n'
+                     '            self.assertNotIn("se rompió", correr("x", p).stdout)\n')
+        self.assertFalse(self.ROJO.search(permitido),
+                         "marca como prohibido un test que sólo afirma que NO se rompe, que "
+                         "es legítimo y es el caso que hay que dejar pasar")
+        # Y los tres falsos positivos de la primera versión tienen que quedar afuera: leen el
+        # `gate.sh` del ejemplo pero corren contra un juguete, o fallan por el entorno.
+        leer_no_correr = ('    def test_z(self):\n'
+                          '        for g in RAIZ.glob("ejemplo-*/scripts/gate.sh"):\n'
+                          '            r = correr("bash scripts/gate.sh", p.dir)\n'
+                          '            self.assertRojo(r, "x")\n')
+        self.assertFalse(
+            any(self.JUEZ.search(l) and self.EJEMPLO.search(l)
+                for l in self.lineas_de_llamada(leer_no_correr)),
+            "marca un test que usa el ejemplo sólo para LEER un archivo y corre contra un "
+            "proyecto de juguete: eso es legítimo y era mi falso positivo")
+
+
 class TestElCensoDeHallazgosSePuedeContar(unittest.TestCase):
     """«54 abiertos» sobrevivió en `AUDITORIA-20261126.md` desde el 2026-11-26 siendo el TOTAL
     de hallazgos con letra reportado como la cantidad de abiertos. Lo que lo hizo sobrevivir no
@@ -9586,11 +9715,41 @@ class TestElPedidoPasaTodasLasRutasQueElRojoNombra(unittest.TestCase):
     la pasa, le está cobrando al modelo una búsqueda que nosotros teníamos hecha». Sabía tres y
     pasaba una."""
 
+    # Las tareas que este caso nombra viven en un proyecto DE JUGUETE, no en
+    # `ejemplo-clasificados`. Hasta el 2026-11-30 la base era el proyecto real y los ids
+    # estaban escritos a mano (`T04`, `T04b`, `T05a`): el día que T04 se partió en T04a/T04c/
+    # T04d —que es trabajo legítimo y esperado sobre ese plan— el test se puso rojo sin que el
+    # instrumento hubiera cambiado. Un test que exige que un proyecto vivo CONSERVE una tarea
+    # mide el proyecto, no el arnés, y su rojo acusa a quien arregló el proyecto.
+    #
+    # La distinción que sí vale, y que el repo ya usa tres clases más arriba en
+    # `test_los_dos_ejemplos_no_cambian`: afirmar que los ejemplos NO SE ROMPEN es legítimo;
+    # exigir que sigan teniendo un defecto, o una tarea concreta, no lo es.
+    TAREAS_DE_JUGUETE = ("T04-auth.md", "T04b-sesion.md", "T05a-datos.md")
+
+    def base_de_juguete(self):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-rutas-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        (d / "tareas").mkdir()
+        for nombre in self.TAREAS_DE_JUGUETE:
+            (d / "tareas" / nombre).write_text(f"# {nombre}\n\n**Estado:** pendiente\n")
+        (d / "OBJETIVO.md").write_text("# Objetivo\n\nUn proyecto de juguete.\n")
+        # Con PLAN.md presente la función toma la rama de CORREGIR; sin él toma la de la
+        # primera vuelta y el pedido no lleva ninguna ruta, así que el test mediría otra cosa.
+        (d / "PLAN.md").write_text(
+            "# Plan\n\n**Estado del gate G0:** aprobado por nadie el 2026-01-01\n\n"
+            "## Tareas\n\n| ID | Qué | Depende de | Archivos | Estado |\n|---|---|---|---|---|\n"
+            "| T04 | Auth | — | src/auth.py | pendiente |\n"
+            "| T04b | Sesión | T04 | src/auth.py | pendiente |\n"
+            "| T05a | Datos | — | src/datos.py | pendiente |\n")
+        (d / "FORMA.md").write_text("# Forma\n\nLas reglas de forma del juguete.\n")
+        return d
+
     def pedido(self, rojo):
         fuente = (SCRIPTS / "planificar.sh").read_text()
         i = fuente.index("pedido_de_la_vuelta() {")
         funcion = fuente[i:fuente.index("\n}", i) + 2]
-        base = RAIZ / "ejemplo-clasificados"
+        base = self.base_de_juguete()
         with tempfile.TemporaryDirectory() as d:
             guion = pathlib.Path(d) / "p.sh"
             guion.write_text(
@@ -25703,9 +25862,47 @@ class TestElRojoNombraElPrecedenteQueElPlanYaTiene(unittest.TestCase):
     una capa cada una. Insinuar que existe un precedente y no nombrarlo es cobrarle al modelo
     una búsqueda que el chequeo ya tiene hecha."""
 
-    def test_nombra_el_grupo_concreto_en_el_proyecto_real(self):
-        r = correr(f"PLAN=PLAN.md python3 {SCRIPTS}/validar-plan.py",
-                   RAIZ / "ejemplo-clasificados")
+    def test_nombra_el_grupo_concreto_cuando_el_plan_lo_tiene(self):
+        """Antes esto corría contra `ejemplo-clasificados` y EXIGÍA que su rojo «capas a la
+        vez» siguiera ahí. El 2026-11-30 ese plan se arregló —T26 y T28 partidas por capa, que
+        es justamente lo que el rojo pedía— y el test se puso rojo sin que el instrumento
+        hubiera cambiado: estaba midiendo el proyecto, y su veredicto acusaba a quien lo
+        arregló. Un test no puede tener como fixture el defecto abierto de un proyecto vivo,
+        porque entonces arreglar el proyecto rompe la suite y la suite empuja a no arreglarlo.
+
+        La distinción que sí vale, y que el repo ya usa en
+        `TestUnPlanSinTablaDeTestsNoPasaSiQuedaTrabajo.test_los_dos_ejemplos_no_cambian`:
+        afirmar que los ejemplos NO SE ROMPEN es legítimo; exigir que conserven un defecto, o
+        una tarea concreta, no lo es.
+
+        El fixture de juguete trae las dos cosas que el caso necesita: una tarea que cruza
+        capas y un precedente ya partido, que es lo que el rojo tiene que nombrar."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-prec2-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        (d / "tareas").mkdir()
+        (d / "scripts").mkdir()
+        (d / "scripts" / "_arquitectura.py").write_text(
+            'CAPAS = ["datos", "servicios", "rutas"]\nREQUERIDAS = []\n')
+        (d / "PLAN.md").write_text(
+            "# Plan\n\n**Estado del gate G0:** aprobado por nadie el 2026-01-01\n\n"
+            "## Tareas\n\n| ID | Qué | Depende de | Archivos | Estado |\n"
+            "|---|---|---|---|---|\n"
+            "| T05a | Avisos datos | — | src/datos/ads.py | pendiente |\n"
+            "| T05b | Avisos servicio | T05a | src/servicios/ads.py | pendiente |\n"
+            "| T05c | Avisos rutas | T05b | src/rutas/ads.py | pendiente |\n"
+            "| T09 | Todo junto | — | src/datos/x.py src/servicios/x.py src/rutas/x.py "
+            "| pendiente |\n")
+        for tid, arch in (("T05a", "src/datos/ads.py"), ("T05b", "src/servicios/ads.py"),
+                          ("T05c", "src/rutas/ads.py")):
+            (d / "tareas" / f"{tid}-x.md").write_text(
+                f"# {tid} — x\n\n**Estado:** pendiente\n**Depende de:** —\n"
+                f"**Archivos que podés tocar:** {arch}\n**Prohibido tocar:** Ninguno\n\n"
+                f"## Objetivo\n\nUna capa.\n")
+        (d / "tareas" / "T09-x.md").write_text(
+            "# T09 — Todo junto\n\n**Estado:** pendiente\n**Depende de:** —\n"
+            "**Archivos que podés tocar:** src/datos/x.py, src/servicios/x.py, "
+            "src/rutas/x.py\n**Prohibido tocar:** Ninguno\n\n## Objetivo\n\nTodo.\n")
+        r = correr(f"PLAN=PLAN.md python3 {SCRIPTS}/validar-plan.py", d)
         linea = [l for l in r.stdout.splitlines() if "capas a la vez" in l]
         self.assertTrue(linea, f"el chequeo no dio su rojo:\n{r.stdout}")
         self.assertRegex(linea[0], r"como ya se hace en T\d+[a-z]/T\d+[a-z]",
