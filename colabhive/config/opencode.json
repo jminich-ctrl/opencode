@@ -145,6 +145,14 @@
           "enable_thinking": false
         },
         "include_reasoning": true
+      },
+      "permission": {
+        "edit": {
+          "tests/**": "deny",
+          "*/tests/**": "deny",
+          "scripts/**": "deny",
+          "*": "allow"
+        }
       }
     },
     "build": {
@@ -238,6 +246,14 @@
           "enable_thinking": false
         },
         "include_reasoning": true
+      },
+      "permission": {
+        "edit": {
+          "tests/**": "deny",
+          "*/tests/**": "deny",
+          "scripts/**": "deny",
+          "*": "allow"
+        }
       }
     },
     "seguridad": {
@@ -361,6 +377,14 @@
           "enable_thinking": false
         },
         "include_reasoning": true
+      },
+      "permission": {
+        "edit": {
+          "tests/**": "deny",
+          "*/tests/**": "deny",
+          "scripts/**": "deny",
+          "*": "allow"
+        }
       }
     }
   },

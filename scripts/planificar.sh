@@ -427,6 +427,9 @@ asegurar_forma "$BASE" || exit 1
 while [ "$YA_VALIDA" -eq 0 ] && [ "$vuelta" -lt "$INTENTOS" ]; do
   vuelta=$((vuelta+1))
   pedido="$(pedido_de_la_vuelta "$vuelta")"
+  # La ENTRADA del par, al disco antes de gastar la corrida. El arquitecto es el papel que
+  # más importa para destilar —es el que falla— y el único cuyo pedido no se guardaba.
+  conservar_pedido_suelto "$pedido" "plan-$(basename "$BASE")" || true
 
   echo "── vuelta $vuelta/$INTENTOS · $AGENTE"
   # Byte donde empieza ESTA vuelta: el log se acumula entre vueltas y entre corridas, así
@@ -445,7 +448,7 @@ while [ "$YA_VALIDA" -eq 0 ] && [ "$vuelta" -lt "$INTENTOS" ]; do
   export LOG_VIGILADO="$log"
   ( cd "$BASE" || exit 1
     con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" \
-      "$pedido Tu única salida son archivos, escritos con la herramienta write: lo que no quedó en un archivo no existe. Antes de terminar verificá con read que cada archivo que dijiste escribir esté ahí. Tu respuesta final es la lista de archivos que escribiste." 2>&1
+      "$pedido Tu única salida son archivos. UNA HERRAMIENTA POR COSA, y no hay nada que elegir: el archivo que NO existe se crea con write, y el archivo que YA existe se cambia con edit, que reemplaza el trozo que le indiques. PLAN.md ya existe: tocalo con edit, nunca con write. Reescribirlo entero cuesta 13 KB de salida y el presupuesto de esta corrida no da para eso. Lo que no quedó en un archivo no existe. Antes de terminar verificá con read que cada archivo que dijiste escribir esté ahí. Tu respuesta final es la lista de archivos que escribiste." 2>&1
     # 142 = SIGALRM. Se deja escrito con la forma que `error_del_agente` reconoce, para que
     # el bucle corte con el motivo real en vez de dar otra vuelta contra el mismo muro.
     [ "$?" = "142" ] && echo "Error: el agente no respondió: $(motivo_del_corte "$log")"

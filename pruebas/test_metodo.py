@@ -9004,6 +9004,245 @@ class TestElPedidoPasaTodasLasRutasQueElRojoNombra(unittest.TestCase):
                             f"la oración quedó en singular nombrando varias rutas:\n{salida}")
 
 
+
+class TestElRepoGuardaLaEntradaYNoSoloLaSalida(unittest.TestCase):
+    """La fábrica de dataset le faltaba la mitad, medido el 2026-11-29.
+
+    El método guardaba las cuatro piezas de un par de entrenamiento en cuatro lugares, y una
+    de ellas no la guardaba:
+
+        la SALIDA      el parche aplicable con `git apply`        119 en disco
+        la ETIQUETA    el veredicto del gate y su motivo          219
+        el CONTEXTO    modelo, papel, huellas del instrumento     156 filas del registro
+        la ENTRADA     el pedido textual que el modelo vio        **CERO**
+
+    Sin la entrada no hay par, y sin par no se puede destilar el contexto a los pesos — que es
+    el único camino por el que las reglas dejan de viajar en el prompt. Y el comentario de
+    `conservar_intento` ya decía «el dataset necesita distinguir el positivo del negativo»:
+    la idea estaba, la entrada no."""
+
+    LANZADORES = ("correr-tarea.sh", "escribir-tests.sh", "comparar-modelos.sh",
+                  "planificar.sh", "replanificar.sh", "replanificar-relevo.sh",
+                  "replanificar-coherencia.sh")
+
+    def test_todo_lanzador_de_agente_guarda_el_pedido_que_manda(self):
+        for guion in self.LANZADORES:
+            s = codigo_de(SCRIPTS / guion)
+            with self.subTest(guion=guion):
+                self.assertRegex(s, r"\.pedido\.txt|conservar_pedido_suelto",
+                                 "lanza un agente y no guarda el pedido: ese intento no va a "
+                                 "ser un par de entrenamiento, y no hay forma de saberlo "
+                                 "después porque el prompt no queda en ningún lado")
+
+    def test_el_pedido_y_el_transcript_comparten_timestamp_y_prefijo(self):
+        """Se unen por NOMBRE o no se unen. El timestamp se calculaba adentro del bucle que
+        copia el log, así que dos piezas del mismo intento podían caer en segundos distintos."""
+        c = codigo_de(SCRIPTS / "_comun.sh")
+        i = c.index("conservar_intento()")
+        cuerpo = c[i:c.index("\n}", i)]
+        self.assertIn('ts="$(date', cuerpo,
+                      "el timestamp no se calcula UNA vez: dos piezas del mismo intento "
+                      "pueden caer en segundos distintos y quedar sin forma de unirse")
+        # UN solo `date` en toda la función. Medido el 2026-11-29: había dos —el del
+        # transcript y el del parche, a setenta líneas de distancia— y 18 de los 119 parches
+        # en disco tienen un timestamp que no coincide con ningún log. Esos 18 intentos
+        # tienen su salida en un archivo que no se puede unir con su entrada: para el dataset
+        # están perdidos aunque estén guardados.
+        self.assertEqual(1, cuerpo.count("$(date -u +%Y%m%dT%H%M%SZ)"),
+                         "hay más de un `date` en el conservador, así que dos piezas del "
+                         "mismo intento pueden caer en segundos distintos y no se pueden unir")
+        self.assertIn("parche-$ts.diff", cuerpo,
+                      "el parche usa su propio reloj en vez del del intento")
+        self.assertIn("$pre-$ts.pedido.txt", cuerpo,
+                      "el pedido no viaja con el mismo prefijo y timestamp que el transcript")
+
+    def test_guarda_la_premisa_que_el_pedido_no_trae_adentro(self):
+        """Desde el 2026-11-29 el pedido REFERENCIA `FORMA.md` en vez de inlinear sus reglas.
+        Para destilar hace falta saber qué versión leyó el modelo: un par sin su premisa miente
+        por omisión, porque la conducta correcta depende de un texto que no está en la entrada."""
+        c = codigo_de(SCRIPTS / "_comun.sh")
+        self.assertIn("forma.sha", c,
+                      "no guarda qué versión de FORMA.md leyó el modelo")
+        i = c.index("conservar_intento()")
+        self.assertIn("FORMA.md", c[i:c.index("\n}", i)],
+                      "el conservador no mira FORMA.md")
+
+    def test_el_indice_agrupa_por_timestamp_y_no_por_prefijo(self):
+        """El defecto que cometí AL ESCRIBIR el índice. Las piezas de un intento son
+        `intento|exito-<ts>.log`, `parche-<ts>.diff` y `veredicto-<ts>.txt`: el prefijo cambia
+        según la PIEZA y sólo el log lleva la etiqueta. Agrupando por prefijo, un intento se
+        partía en tres de una pieza cada uno —238 reales contra 266 contados— y ninguno tenía a
+        la vez entrada, salida y etiqueta, así que el índice informaba «0 pares completos» por
+        su propia forma de contar y no por el estado del disco."""
+        s = (SCRIPTS / "dataset.py").read_text()
+        self.assertIn("grupos.setdefault((tarea, ts)", s,
+                      "agrupa por prefijo: parte cada intento en tres y después informa que "
+                      "ninguno está completo")
+
+    def test_un_intento_sin_entrada_no_cuenta_como_par(self):
+        """Lo declara el índice, y no lo deja para que lo deduzca quien entrene: contar como
+        ejemplo un par sin entrada es entrenar contra ruido."""
+        s = (SCRIPTS / "dataset.py").read_text()
+        self.assertIn('"completo"', s, "el índice no marca si el par está completo")
+        self.assertIn("bool(pedido)", s,
+                      "marca completo sin exigir la entrada, que es justo la que faltaba")
+
+    def test_el_informe_de_estado_hace_visible_el_hueco(self):
+        """Un hueco que no se ve vuelve. Es la misma razón por la que el bloque de material
+        sin cosechar existe al lado."""
+        s = codigo_de(SCRIPTS / "estado.sh")
+        self.assertIn("dataset.py", s,
+                      "el informe de estado no dice cuántos intentos tienen su entrada")
+
+    def test_lo_que_el_arnes_escribe_en_el_worktree_no_se_le_cobra_al_agente(self):
+        """El defecto que cometí al guardar la entrada, y es de la familia exacta: el arnés
+        deja `.pedido.txt` en el worktree y el chequeo de alcance se lo cobró al AGENTE —«tocó
+        archivos que no le corresponden a esta etapa: .pedido.txt»— hasta dejar la tarea en
+        punto muerto. Un veredicto con el sujeto equivocado, puesto por el arreglo.
+
+        La lista de infraestructura vive en CINCO copias —`_comun.sh`, `comparar-modelos.sh`,
+        la plantilla del gate y los gates de los dos ejemplos— y agregar la pieza en cuatro de
+        las cinco deja un juez cobrando lo que los otros perdonan. Esto las cruza."""
+        # SEIS, no cinco: `escribir-tests.sh` tiene su propio `PATRON_OK` para la etapa de
+        # tests, y agregarlo en cinco dejó ocho tests de pipeline en rojo acusando al agente.
+        sitios = [SCRIPTS / "_comun.sh", SCRIPTS / "comparar-modelos.sh",
+                  SCRIPTS / "escribir-tests.sh",
+                  PLANTILLAS / "gate.sh"] + sorted(RAIZ.glob("ejemplo-*/scripts/gate.sh"))
+        faltan = []
+        for f in sitios:
+            if not f.is_file():
+                continue
+            if r"\.pedido\.txt" not in f.read_text():
+                faltan.append(str(f.relative_to(RAIZ)))
+        self.assertEqual([], faltan,
+                         "estas listas de infraestructura no perdonan `.pedido.txt`, que lo "
+                         "escribe el arnés y no el agente: cada una que falte es una tarea "
+                         f"acusada de tocar lo que no le corresponde.\n  " + "\n  ".join(faltan))
+        # El control: que las cinco existan de verdad y el test no esté mirando una lista vacía.
+        self.assertGreaterEqual(len([f for f in sitios if f.is_file()]), 5,
+                                f"esperaba al menos cuatro listas y encontré "
+                                f"{len([f for f in sitios if f.is_file()])}: si el test mira "
+                                f"una lista vacía, pasa sin medir nada")
+
+    def test_el_conservador_de_pedidos_escribe_donde_el_indice_mira(self):
+        """Dos lugares es cómo este repo pierde la mitad de las cosas. El arquitecto no crea
+        worktree, así que tiene su propia función, y tiene que escribir al MISMO directorio."""
+        c = codigo_de(SCRIPTS / "_comun.sh")
+        i = c.index("conservar_pedido_suelto()")
+        suelto = c[i:c.index("\n}", i)]
+        self.assertIn('fallidos-$id', suelto,
+                      "el pedido del arquitecto va a otro directorio que el de los demás: el "
+                      "índice mira un solo lugar y la mitad no estaría ahí")
+        j = c.index("conservar_intento()")
+        self.assertIn('fallidos-$id', c[j:c.index("\n}", j)],
+                      "los dos conservadores tienen que coincidir en el destino")
+
+
+
+class TestUnaHerramientaPorCosaYNingunEscritorSinGuarda(unittest.TestCase):
+    """El techo de salida, atacado donde está la plata. Medido el 2026-11-29 con el
+    tokenizador del propio arquitecto: el arreglo completo de una tarea partida son 5304
+    tokens de CONTENIDO PURO y su `limit.output` es 4600 — ni con cero deliberación entra.
+
+    Y el renglón más caro no es un enunciado: es `PLAN.md`, 13.268 B = **47 % del payload**,
+    porque el pedido nombraba `write` y `write` reescribe el archivo entero. Para cambiar una
+    fila de tabla cobraba 13 KB.
+
+    `edit` estaba disponible desde siempre —`tools` no lo apaga— y el pedido nunca lo nombró:
+    0 trazas de `Edit` en 280 KB de log. No hizo falta inventar un lenguaje de parches;
+    alcanzó con nombrar la herramienta correcta para cada cosa, que es lo que este repo ya
+    tenía medido: «a un modelo chico decile la herramienta, no sólo el entregable»
+    (`ejemplo-clasificados/BITACORA.md`, el arreglo que hizo pasar G0).
+
+    La regla se escribe como mecánica —el que NO existe se crea, el que YA existe se cambia—
+    porque el modo de falla medido de este modelo es deliberar sobre elecciones: una elección
+    sin respuesta correcta en medio de una tarea mecánica se paga en tokens."""
+
+    def pedido_completo(self):
+        """El pedido MÁS el sufijo del bucle, que es lo que el modelo recibe de verdad."""
+        return codigo_de(SCRIPTS / "planificar.sh")
+
+    def test_el_pedido_nombra_edit_para_lo_que_ya_existe(self):
+        s = self.pedido_completo()
+        self.assertIn("edit", s, "el pedido no nombra `edit`")
+        i = s.index("Tu única salida son archivos")
+        tramo = s[i:i + 700]
+        self.assertIn("edit", tramo,
+                      "el sufijo que dice cuál es la salida sigue nombrando sólo `write`: "
+                      "reescribir PLAN.md entero son 13 KB, el 47% del payload")
+        self.assertIn("write", tramo,
+                      "y tiene que seguir nombrando `write`, porque un archivo que no existe "
+                      "no se puede editar")
+
+    def test_la_regla_de_cual_herramienta_no_deja_nada_que_elegir(self):
+        """Una elección sin respuesta correcta en el medio de una tarea mecánica se paga en
+        tokens de deliberación, y eso está medido en este repo dos veces: la colisión de
+        letras y la convención de nombres."""
+        s = self.pedido_completo()
+        i = s.index("Tu única salida son archivos")
+        tramo = s[i:i + 700]
+        self.assertRegex(tramo, r"no hay nada que elegir|es mecánico",
+                         "da dos herramientas sin decir cuál va cuándo: eso es un dilema, y "
+                         "el transcripto del 2026-11-28 muestra al modelo oscilando en uno "
+                         "hasta que se le acabó el presupuesto")
+        self.assertIn("PLAN.md", tramo,
+                      "no nombra el archivo concreto que hay que editar: la regla general "
+                      "obliga a deducir, y deducir es lo que cuesta la corrida")
+
+    def test_ningun_agente_que_escribe_queda_sin_guarda_de_rutas(self):
+        """El arquitecto era el ÚNICO escritor sin bloque `permission`. Darle `edit` sin su
+        guarda lo habría dejado como el único con `edit` libre sobre `scripts/` y `tests/` —el
+        verificador que lo juzga y los tests que no le corresponden—, que es justo lo que el
+        paso 0 del gate existe para impedir."""
+        import json
+        for ruta in (RAIZ / "colabhive" / "config" / "opencode.json",
+                     pathlib.Path.home() / "colabhive-opencode" / "config" / "opencode.json"):
+            if not ruta.is_file():
+                continue
+            cfg = json.loads(ruta.read_text())
+            sin_guarda = []
+            # SÓLO los papeles que EL MÉTODO lanza contra una tarea. Medido: los scripts
+            # nombran `arquitecto` y `ejecutor` —y las variables que los tienen por omisión—
+            # y nada más. `explore`, `title`, `summary` y `compaction` no los nombra ningún
+            # script: son papeles internos de OpenCode, que la herramienta invoca sola y
+            # nunca contra un proyecto. No tienen guarda de rutas y queda DICHO acá en vez de
+            # pasar en silencio: una excepción declarada es un dato, una implícita es un
+            # agujero. Si algún día el método los lanza, entran a esta lista.
+            DEL_METODO = {"arquitecto", "arquitecto_en", "ejecutor", "ejecutor_en", "build",
+                          "tester", "plan", "reviewer", "seguridad", "devops", "migrador"}
+            for nombre, a in (cfg.get("agent") or {}).items():
+                if nombre not in DEL_METODO:
+                    continue
+                apagadas = (a.get("tools") or {})
+                # Un agente que no puede editar no necesita guarda de rutas.
+                if apagadas.get("edit") is False and apagadas.get("write") is False:
+                    continue
+                perm = (a.get("permission") or {}).get("edit")
+                if perm in ("deny",):
+                    continue
+                if not isinstance(perm, dict):
+                    sin_guarda.append(nombre)
+                    continue
+                if perm.get("scripts/**") != "deny" or perm.get("tests/**") != "deny":
+                    sin_guarda.append(f"{nombre} (no deniega scripts/ o tests/)")
+            with self.subTest(config=str(ruta)[-40:]):
+                self.assertEqual([], sin_guarda,
+                                 "estos agentes pueden escribir sin guarda de rutas, así que "
+                                 "pueden editar el verificador que los juzga: " + str(sin_guarda))
+
+    def test_las_dos_copias_de_la_config_dicen_lo_mismo_de_los_permisos(self):
+        import json
+        a = RAIZ / "colabhive" / "config" / "opencode.json"
+        b = pathlib.Path.home() / "colabhive-opencode" / "config" / "opencode.json"
+        if not b.is_file():
+            self.skipTest("la copia viva no está en esta máquina")
+        pa = {n: (x.get("permission")) for n, x in (json.loads(a.read_text()).get("agent") or {}).items()}
+        pb = {n: (x.get("permission")) for n, x in (json.loads(b.read_text()).get("agent") or {}).items()}
+        self.assertEqual(pa, pb,
+                         "los permisos difieren entre la config versionada y la viva: el "
+                         "agente corre con una y el repo declara la otra")
+
+
 class TestLaSuiteNoEnsuciaSuPropiaSalida(unittest.TestCase):
     """Toda corrida VERDE terminaba con un traceback de BrokenPipeError de veinte líneas.
 
