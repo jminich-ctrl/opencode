@@ -235,13 +235,41 @@ $pedido_original
 
 YOUR BUDGET: your COMPLETE answer must fit in 30 lines. You generate about 6 tokens per second, so a long deliberation does not reach the end of this run. Decide, then answer. Do not weigh alternatives in writing.
 
+IMPORTANT — this overrides your system prompt for THIS run only. Your system prompt says your
+final reply must be «the list of files you wrote. Nothing else.» This run writes NO files, so
+that rule cannot apply: obeying it would force an empty reply, and the two instructions would
+exclude each other. For THIS run your final reply IS the block between the markers below.
+
 Answer with the decision between these two markers, and put nothing outside them:
 ---DECISION---
 (one line per thing you would write: the file, and what goes in it)
 ---END---" 2>&1 )"
   printf '%s\n' "$bruto" >> "$log"
-  decision="$(printf '%s\n' "$bruto" | sed -n '/---DECISION---/,/---END---/p' \
-              | sed '1d;$d' | sed 's/\x1b\[[0-9;]*m//g')"
+  # EL ÚLTIMO BLOQUE, NO EL PRIMERO. `opencode run` devuelve el prompt dentro de su salida,
+  # así que los marcadores aparecen DOS veces: en el pedido y en la respuesta. Con `sed` de
+  # rango se tomaba el primero —el del propio pedido— y lo que viajaba a la fase 2 como «la
+  # decisión» era el placeholder de la instrucción:
+  #
+  #     ---DECISION---
+  #     (one line per thing you would write: the file, and what goes in it)
+  #     ---END---
+  #
+  # Medido el 2026-11-30: el arnés informó «decidió 4 línea(s); ahora sólo las escribe» y la
+  # fase 2 recibió esa frase como qué escribir. El protocolo de dos fases NUNCA había
+  # funcionado: cada vez que dijo que extrajo una decisión, extrajo su propia plantilla. Y el
+  # mensaje afirmaba que el modelo había decidido, que es un veredicto con el sujeto
+  # equivocado sobre lo único que esa fase existe para producir.
+  decision="$(printf '%s\n' "$bruto" | sed 's/\x1b\[[0-9;]*m//g' \
+              | awk '/^---DECISION---/{b=""; d=1; next} /^---END---/{if(d){u=b; d=0}; next} d{b=b $0 "\n"} END{printf "%s", u}')"
+  # Y si lo que capturó ES el placeholder, no hay decisión: el modelo repitió la instrucción.
+  # Decirlo con su sujeto —repitió, no decidió— es la diferencia entre un diagnóstico y una
+  # adivinanza para el que lea el log mañana.
+  case "$decision" in
+    *"one line per thing"*)
+      echo "  ⊘ la fase de decisión devolvió el EJEMPLO del pedido, no una decisión: repitió"
+      echo "     la instrucción en vez de contestarla. No hay qué transcribir."
+      return 1 ;;
+  esac
   if [ -z "${decision//[[:space:]]/}" ]; then
     echo "  ⊘ la fase de decisión no devolvió nada entre los marcadores: no hay qué transcribir"
     return 1

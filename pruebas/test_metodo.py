@@ -2259,8 +2259,20 @@ class TestElArquitectoDecideYEscribeEnDosLlamadas(unittest.TestCase):
         s = codigo_de(SCRIPTS / "planificar.sh")
         self.assertIn("---DECISION---", s, "no hay marcador de apertura")
         self.assertIn("---END---", s, "no hay marcador de cierre")
-        self.assertIn("/---DECISION---/,/---END---/p", s,
-                      "no recorta entre marcadores: captura la salida entera")
+        # El invariante es que RECORTE entre marcadores, no CÓMO. La primera versión exigía
+        # el `sed -n '/---DECISION---/,/---END---/p'` literal, y el 2026-11-30 —cuando el
+        # recorte pasó a `awk` para tomar el ÚLTIMO bloque— dio rojo por la forma y no por el
+        # fondo. Es la misma lección que el canario de los curl de la sonda.
+        self.assertRegex(s, r"---DECISION---.*---END---",
+                         "no recorta entre marcadores: captura la salida entera")
+        # Y el invariante NUEVO, que es el que faltaba: el ÚLTIMO bloque, no el primero.
+        # `opencode run` devuelve el prompt dentro de su salida, así que los marcadores
+        # aparecen dos veces y el primero es el del propio pedido. Con el rango de `sed` lo
+        # que viajaba a la fase 2 como «la decisión» era el placeholder de la instrucción, y
+        # el arnés informaba «decidió 4 línea(s)» sobre su propia plantilla.
+        self.assertIn("END{printf", s,
+                      "sigue tomando el primer bloque: el primero es el del pedido que "
+                      "`opencode run` devuelve en su salida, no la respuesta del modelo")
 
     def test_la_huella_del_plan_tiene_UN_solo_lector(self):
         """La calculaban el veredicto final (dos veces, inline) y ahora el detector. Tres
@@ -9241,6 +9253,85 @@ class TestUnaHerramientaPorCosaYNingunEscritorSinGuarda(unittest.TestCase):
         self.assertEqual(pa, pb,
                          "los permisos difieren entre la config versionada y la viva: el "
                          "agente corre con una y el repo declara la otra")
+
+
+
+class TestLaFaseDeDecisionPuedeContestarSinDesobedecerAlSistema(unittest.TestCase):
+    """Por qué el protocolo de dos fases nunca funcionó, medido el 2026-11-30 en una corrida
+    real de 2875 s contra los cinco rojos de clasificados.
+
+    DOS defectos encadenados, los dos del instrumento:
+
+    1. El prompt de SISTEMA del arquitecto dice «Tu respuesta final es la lista de archivos
+       que escribiste. **Nada más.**», y la fase 1 dice «DECISION ONLY. Do not write or edit
+       any single file… Answer between these two markers, and put nothing outside them». Con
+       cero archivos escritos, «la lista de archivos que escribiste» es vacía y «nada más»
+       PROHÍBE los marcadores: las dos instrucciones se excluyen. El modelo lo dijo en el
+       transcripto —«But the system prompt says my final response should be "the list of files
+       you wrote. Nothing else." If I write nothing…»— y se quedó sin reloj ahí.
+
+    2. `opencode run` devuelve el prompt DENTRO de su salida, así que los marcadores aparecen
+       dos veces. El extractor usaba un rango de `sed`, que toma el PRIMER bloque: el del
+       propio pedido. Lo que viajaba a la fase 2 como «la decisión» era el placeholder de la
+       instrucción, y el arnés informaba «decidió 4 línea(s); ahora sólo las escribe».
+
+    La fase 2 hizo lo correcto con esa basura: notó que la decisión estaba vacía, se negó a
+    inventar un plan —«I will not invent a plan»— y gastó sus 1200 s deliberando sobre eso.
+    De los 2875 s de la corrida, unos 1200 fueron una fase razonando sobre lo que le dimos
+    nosotros, y el veredicto final se lo cobró al modelo."""
+
+    def fase1(self):
+        s = (SCRIPTS / "planificar.sh").read_text()
+        i = s.index("DECISION ONLY")
+        return s[i:s.index("---END---", i)]
+
+    def test_la_fase_1_suspende_la_regla_de_la_respuesta_final(self):
+        f = self.fase1()
+        self.assertIn("overrides your system prompt", f,
+                      "la fase 1 pide marcadores mientras el prompt de sistema exige que la "
+                      "respuesta final sea la lista de archivos escritos y NADA MÁS: con cero "
+                      "archivos las dos instrucciones se excluyen y el modelo no puede obedecer")
+
+    def test_la_regla_que_suspende_es_la_que_el_sistema_declara(self):
+        """El cruce: si mañana el prompt de sistema cambia esa frase, la suspensión queda
+        hablando de una regla que ya no existe y el modelo vuelve a tener dos órdenes."""
+        p = RAIZ / "colabhive" / "config" / "prompts" / "arquitecto.md"
+        if not p.is_file():
+            self.skipTest("no está el prompt de sistema")
+        self.assertIn("lista de archivos que escribiste", p.read_text(),
+                      "el prompt de sistema ya no dice eso: la suspensión de la fase 1 "
+                      "menciona una regla inexistente y hay que revisarla")
+
+    def test_la_fase_2_NO_suspende_nada_porque_ella_si_escribe(self):
+        """El control. Una suspensión copiada a la fase que SÍ produce archivos le quitaría la
+        regla que la hace escribir, que es la única cosa que esa fase tiene que hacer."""
+        s = (SCRIPTS / "planificar.sh").read_text()
+        i = s.index("TRANSCRIPTION JOB")
+        fase2 = s[i:i + 900]
+        self.assertNotIn("overrides your system prompt", fase2,
+                         "la fase 2 escribe archivos: suspenderle la regla de la respuesta "
+                         "final le quita justamente lo que tiene que hacer")
+
+    def test_el_extractor_toma_el_ultimo_bloque_y_no_el_del_pedido(self):
+        s = codigo_de(SCRIPTS / "planificar.sh")
+        self.assertNotIn("sed -n '/---DECISION---/,/---END---/p'", s,
+                         "sigue tomando el PRIMER bloque con un rango de sed, y el primero es "
+                         "el del pedido que `opencode run` devuelve en su salida")
+        self.assertIn("one line per thing", s,
+                      "no detecta el caso en que lo capturado ES el placeholder: entonces "
+                      "informa «decidió N líneas» sobre su propia plantilla")
+
+    def test_el_placeholder_capturado_se_informa_como_repeticion(self):
+        """Con su sujeto: repitió la instrucción, no decidió. La diferencia es un diagnóstico
+        contra una adivinanza para el que lea el log mañana."""
+        s = (SCRIPTS / "planificar.sh").read_text()
+        i = s.index("one line per thing*")  if "one line per thing*" in s else s.index('*"one line per thing"*')
+        tramo = s[i:i + 420]
+        self.assertIn("repitió", tramo,
+                      "informa el placeholder sin decir que el modelo repitió la instrucción")
+        self.assertIn("return 1", tramo,
+                      "no corta: con la decisión vacía, la fase 2 gasta 1200 s deliberando "
+                      "sobre lo que le dimos nosotros, y eso ya pasó una vez")
 
 
 class TestLaSuiteNoEnsuciaSuPropiaSalida(unittest.TestCase):
