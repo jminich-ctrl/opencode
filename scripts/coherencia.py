@@ -35,6 +35,7 @@ import ast
 import difflib
 import os
 import pathlib
+import json
 import re
 import sys
 
@@ -85,7 +86,71 @@ RE_MOD_FUNC = re.compile(r"\b([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]{2,})\b")
 MODULOS_QUE_TIENEN_QUE_COINCIDIR = {"hashlib", "hmac", "bcrypt", "scrypt", "jwt", "base64"}
 RE_RUIDO = re.compile(r"^(self|cls|np|pd|request|response|app|router)$")
 # Terceros que el proyecto declara en sus manifiestos: tampoco los provee una tarea.
-TERCEROS = {"fastapi", "pydantic", "starlette", "pytest", "pymysql", "vitest", "react"}
+#
+# Hasta el 2026-12-01 esta línea era un `set` escrito a mano, y era **exactamente la unión de
+# las dependencias de los dos proyectos de ejemplo** —fastapi, pydantic, starlette, pytest,
+# pymysql, vitest, react— mientras el comentario de arriba decía «que el proyecto declara en
+# sus manifiestos». No leía ningún manifiesto: `grep -c 'requirements\|package.json'` sobre
+# este archivo daba 0. En un proyecto nuevo, sus propias dependencias se leían como símbolos
+# que ninguna tarea provee, o sea rojos que el agente no puede arreglar. Lo encontró una
+# auditoría externa de overfit el 2026-12-01.
+#
+# La lista fija se conserva como PISO y no se borra: `pytest` y `vitest` son corredores que a
+# veces no están en ningún manifiesto, y un proyecto puede declarar sus dependencias en un
+# formato que esta función no lea todavía. Lo que se agrega es lo que el proyecto DICE.
+TERCEROS_PISO = frozenset({"fastapi", "pydantic", "starlette", "pytest", "pymysql",
+                           "vitest", "react"})
+
+
+def terceros_declarados(base: pathlib.Path) -> set:
+    """Los nombres de dependencia que los manifiestos del proyecto declaran, más el piso.
+
+    Lee lo que hay, no lo que debería haber: `requirements*.txt` y `pyproject.toml` en
+    cualquier profundidad razonable, y los `package.json` (dependencies y devDependencies).
+    Un manifiesto ilegible se saltea en silencio A PROPÓSITO: este juez no es el que avisa de
+    un manifiesto roto —eso es del gate— y fallar acá convertiría un problema de empaquetado
+    en un rojo de coherencia, que es acusar al sujeto equivocado.
+    """
+    nombres = set(TERCEROS_PISO)
+    for patron in ("requirements*.txt", "*/requirements*.txt", "*/*/requirements*.txt"):
+        for f in base.glob(patron):
+            try:
+                for linea in f.read_text().splitlines():
+                    linea = linea.split("#", 1)[0].strip()
+                    if not linea or linea.startswith("-"):
+                        continue
+                    # `paquete[extra]>=1.2` → `paquete`; y el módulo que se importa suele ser
+                    # el nombre con `-` cambiado por `_`.
+                    base_n = re.split(r"[<>=!\[;~ ]", linea, 1)[0].strip().lower()
+                    if base_n:
+                        nombres.add(base_n)
+                        nombres.add(base_n.replace("-", "_"))
+            except OSError:
+                continue
+    for patron in ("package.json", "*/package.json", "*/*/package.json"):
+        for f in base.glob(patron):
+            if "node_modules" in f.parts:
+                continue
+            try:
+                d = json.loads(f.read_text())
+            except (OSError, ValueError):
+                continue
+            for clave in ("dependencies", "devDependencies", "peerDependencies"):
+                for nombre in (d.get(clave) or {}):
+                    # `@scope/paquete` se importa como `@scope/paquete`, y su raíz útil para
+                    # cruzar símbolos es el último segmento.
+                    nombres.add(nombre.lower())
+                    nombres.add(nombre.split("/")[-1].lower())
+    for patron in ("pyproject.toml", "*/pyproject.toml"):
+        for f in base.glob(patron):
+            try:
+                texto = f.read_text()
+            except OSError:
+                continue
+            for m in re.finditer(r'^\s*"?([A-Za-z][A-Za-z0-9_.-]+)"?\s*[<>=~!]', texto, re.M):
+                nombres.add(m.group(1).lower())
+                nombres.add(m.group(1).lower().replace("-", "_"))
+    return nombres
 # `main.scss` y `main.tsx` matchean `módulo.función` y no lo son: la regex leía el nombre y
 # no la cosa. Lo que separa un módulo de un archivo es la extensión.
 EXTENSIONES = {"py", "ts", "tsx", "js", "jsx", "scss", "css", "md", "json", "sql", "html",
@@ -678,6 +743,11 @@ def duenios_del_archivo(textos: dict, ruta: str):
 
 def main():
     base = pathlib.Path(os.environ.get("PROYECTO", "."))
+    # Los terceros se leen de los manifiestos DEL PROYECTO, una vez. Ver
+    # `terceros_declarados`: la lista fija de antes era la unión de las dependencias de los
+    # dos ejemplos, así que en un proyecto nuevo sus propias dependencias salían como
+    # símbolos huérfanos — rojos que el agente no puede arreglar.
+    TERCEROS = terceros_declarados(base)
     # `--tablas` imprime lo que las migraciones CREAN, una por línea, y sale.
     #
     # Es para el prompt de replanificar-coherencia.sh, y la razón es medida: sin ese dato el

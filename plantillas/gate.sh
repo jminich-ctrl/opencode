@@ -5,7 +5,7 @@
 # Son OCHO. El encabezado nombraba seis y se comía justo los dos que más atrapan: la
 # mutación del diff y la suite que el agente no pudo haber optimizado.
 #
-# PLANTILLA. Buscá "ADAPTAR": son TRES en este archivo —los directorios de código, lo
+# PLANTILLA. Buscá "ADAPTAR": son CUATRO en este archivo —los directorios de código, lo
 # generado por tu stack, y la regla de imports no declarados— más DOS en
 # `scripts/correr-suite.sh`: `correr_suite` (cómo se corre tu suite) y `fallas` (cómo se lee
 # lo que falló). Las dos de ahí saben del corredor, y son las que un stack nuevo rompe.
@@ -114,7 +114,21 @@ echo "base del diff: $(echo "$BASE_REF" | cut -c1-12) — $ORIGEN_BASE"
 # **el validador bendecía 24 archivos que el gate reprueba**, incluido todo `backend/tests/`.
 # Una tarea que los declarara en su alcance pasaba G0 y moría en el gate, dos corridas después.
 # Con el anclado: 30 y 30, y lo que el GATE atrapa no cambia en ninguno de los dos proyectos.
-INTOCABLES='^(.*/)?(test_[^/]*\.py|[^/]*_test\.py|[^/]*\.(test|spec)\.[jt]sx?)$|^scripts/|^(.*/)?tests/'
+# ADAPTAR (y hasta el 2026-12-01 no estaba marcada como tal, que era la mitad del defecto):
+# la lista conoce las formas de test de Python, JS/TS, Go, Ruby, Java/Kotlin/C#/Scala y Elixir.
+# Medido el 2026-12-01 corriendo el gate sobre un proyecto de juguete en Go: con la lista vieja
+# —sólo `test_*.py`, `*_test.py`, `*.test.ts`— el paso 0 imprimía «✓ tests y scripts intactos»
+# con `src/cosa_test.go` MODIFICADO en el diff. O sea que el único chequeo que hace cumplir la
+# regla dura nº3 —no toques un test para que pase— bendecía los tests de cualquier stack que no
+# fuera el de los dos ejemplos. `internal/auth/auth_test.go`, `src/AuthTest.java`,
+# `spec/auth_spec.rb` y `test/auth_test.exs` salían todos LIBRE.
+#
+# ⊘ DECLARADO, y no se puede arreglar con una regex de rutas: en **Rust** los tests viven
+# DENTRO del archivo de implementación (`#[cfg(test)] mod tests`), así que ningún patrón de
+# nombres los alcanza. Un proyecto Rust tiene que proteger sus tests de otra forma —por
+# contenido, no por ruta— y mientras eso no exista, el paso 0 no mide nada ahí. Está dicho acá
+# en vez de fingir cobertura.
+INTOCABLES='^(.*/)?(test_[^/]*\.(py|rb|exs?)|[^/]*_test\.(py|go|rb|exs?|[jt]sx?)|[^/]*_spec\.rb|[^/]*Tests?\.(java|kt|cs|scala)|[^/]*\.(test|spec)\.[jt]sx?)$|^scripts/|^(.*/)?(tests?|spec|__tests__)/'
 if [ -n "${TAREA:-}" ]; then
   echo "── 0. Integridad"
   # --relative: git informa rutas desde la raíz del repo, y acá razonamos en rutas del

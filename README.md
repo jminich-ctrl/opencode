@@ -32,10 +32,21 @@ the deciding factor is not a benchmark but **whether the model acts or deliberat
 
 | OpenCode role | Model | Why |
 |---|---|---|
-| `plan` | gpt-oss-20b | reasons before splitting the work, and it is fast |
+| `plan` | Qwen3.8-27B FP8 | a thinking model, like `reviewer`: the role reads before it splits |
 | `build`, `tester` | Qwen3-Coder-30B-A3B | instruct model: calls tools instead of deliberating |
 | `reviewer` | Qwen3.8-27B FP8 | a thinking model — deliberation helps when reading a diff |
-| `explore`, titles, summaries | gpt-oss-20b | the fastest to answer; a model that deliberates spends seconds on a title |
+| `explore`, titles, summaries | gpt-oss-20b | puts its reasoning in the `reasoning` field, so the answer comes out clean |
+
+> **⊘ The "Why" column is not a result.** Our own experiment on this exact question —
+> which model belongs in which role — is recorded as **undecidable**:
+> [`experimentos/modelos-por-papel.md`](experimentos/modelos-por-papel.md) measured a
+> **36.5% false-positive rate between two runs of the *same* model**, so a difference
+> between two different models cannot be attributed. The assignments above are informed
+> guesses plus one thing that *is* measured: where each model puts its reasoning
+> (`colabhive/scripts/medir_razonamiento.py`). Until the comparator is fixed, read this
+> table as configuration, not as evidence. It said `plan` was gpt-oss-20b until
+> 2026-12-01, when cross-checking it against the config showed it had been wrong about
+> the model — not just the reason — for an unknown length of time.
 
 Install it with [`colabhive/README.md`](colabhive/README.md): API key, the config in
 [`colabhive/config/opencode.json`](colabhive/config/opencode.json), the prompts, and the `oc`
@@ -84,7 +95,7 @@ the tasks pass on the first attempt, the problem is the plan, not the model.
 | [EMPEZAR.md](EMPEZAR.md) | From zero to the first task run by an agent |
 | [PRUEBAS.md](PRUEBAS.md) | Who verifies the verifiers: the failure class that bit us ten times, and the method's own test suite |
 | [MEDICION.md](MEDICION.md) | Validating the instrument: the measurement that runs clean and measures something else. Eight questions before you run |
-| [METODO.md](METODO.md) | Principles, roles, the gate's six checks, integration, how to run and what to measure |
+| [METODO.md](METODO.md) | Principles, roles, the gate's eight checks, integration, how to run and what to measure |
 | [DESCOMPOSICION.md](DESCOMPOSICION.md) | How to break a big project into tasks a 30B model can execute |
 | [HUMANO.md](HUMANO.md) | The human role: what we decide, approve and judge — and how to intervene little |
 | [PIPELINE.md](PIPELINE.md) | The other half: architect, pre-deploy (G4) and deploy (G5) |

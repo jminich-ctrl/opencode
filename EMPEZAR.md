@@ -47,7 +47,7 @@ touch src/__init__.py tests/__init__.py       # el gate descubre los tests como 
 printf '__pycache__/\n*.pyc\nnode_modules/\n.venv\n.entorno\n.mysql/\n.tarea.log\n.pedido.txt\n.plan.log\n.segundos\n.opencode-data/\n.metricas/\n.artefactos/\n.base-ref\n.tests-base\nPLAN.md.previo\n' > .gitignore
 cp $AGENTES/plantillas/PLAN.md .
 cp $AGENTES/plantillas/FORMA.md .                  # las reglas de FORMA que el arquitecto lee: va COMMITEADO
-cp $AGENTES/plantillas/gate.sh scripts/            # el juez; buscá "ADAPTAR": son TRES líneas
+cp $AGENTES/plantillas/gate.sh scripts/            # el juez; buscá "ADAPTAR": son CUATRO líneas
 cp $AGENTES/plantillas/correr-suite.sh scripts/    # CÓMO se corre tu suite (DOS «ADAPTAR»); el gate da rojo si falta
 cp $AGENTES/plantillas/_arquitectura.py scripts/   # el gate de coherencia; declará TUS capas o da rojo
 cp $AGENTES/plantillas/pre-deploy.sh scripts/      # G4, para cuando llegues
@@ -75,8 +75,8 @@ El gate además los filtra por su cuenta, así que un olvido acá no te rompe un
 `.metricas/` sí te frena en `integrar.sh`.
 
 `gate.sh` viene de `plantillas/` y corre tal cual en un proyecto Python con `unittest`,
-tests en `tests/` y código en `src/`. Para otro stack son **cinco líneas marcadas `ADAPTAR`,
-repartidas en DOS archivos**: en `scripts/gate.sh` van tres —dónde vive el código, lo que
+tests en `tests/` y código en `src/`. Para otro stack son **seis líneas marcadas `ADAPTAR`,
+repartidas en DOS archivos**: en `scripts/gate.sh` van cuatro —qué archivos son intocables, dónde vive el código, lo que
 genera tu stack, y el import no declarado— y en `scripts/correr-suite.sh` van dos —el comando
 de tests y cómo se ve una suite que no corrió nada—. Decían «cuatro líneas» y las atribuían
 todas a `gate.sh`: dos de las cuatro viven en el otro archivo, así que el que adaptaba iba a

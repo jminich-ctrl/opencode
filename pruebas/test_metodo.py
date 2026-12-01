@@ -8513,12 +8513,25 @@ class TestElInstrumentoNoLeCobraAlModeloLoQueNoEsDelModelo(unittest.TestCase):
         legítimo se registraba como error de plataforma, salía de la tasa de verde Y entraba en
         las pérdidas. Resolverlo de verdad pide mirar el log, no el motivo; mientras no se
         mire, la categoría tiene que decir que no sabe."""
-        afirmacion = (RAIZ / "ejemplo-clasificados" / "frontend" / "tests"
-                      / "test_search_frontend.test.ts")
-        if afirmacion.exists():
-            self.assertIn("500 Internal Server Error", afirmacion.read_text(),
-                          "si ese test cambió, la justificación de esta categoría necesita "
-                          "otra fuente: buscá otro test que imprima un código HTTP")
+        # La procedencia se verifica POR LA FORMA y no por un archivo con su literal. La
+        # primera versión exigía que `ejemplo-clasificados/frontend/tests/
+        # test_search_frontend.test.ts` conservara la cadena «500 Internal Server Error»: un
+        # fixture que es el contenido de un archivo de un proyecto vivo, así que renombrar ese
+        # test —trabajo legítimo— ponía rojo un test cuyo sujeto es `de_quien_es`. Es la
+        # especie que `TestNingunTestExigeQueUnEjemploSigaRoto` persigue, y su ⊘ declarado
+        # decía que la forma indirecta quedaba sin cubrir: ésta era una.
+        #
+        # Lo que de verdad justifica la categoría es que EXISTA al menos un test del proyecto
+        # que imprima un código HTTP en su mensaje, no cuál. Si mañana no existe ninguno, el
+        # rojo manda a revisar la categoría, que es la acción correcta.
+        con_codigo = [f for f in sorted(RAIZ.glob("ejemplo-*/**/tests/*"))
+                      if f.is_file() and re.search(r"\b(4\d\d|5\d\d)\b", f.read_text(
+                          errors="replace"))]
+        self.assertTrue(
+            con_codigo,
+            "ningún test de los proyectos de ejemplo imprime un código HTTP en su mensaje, "
+            "así que la justificación de la categoría `codigo_http_ambiguo` se quedó sin "
+            "fuente: revisá si la categoría sigue teniendo sentido")
         de_quien_es = self.atribucion().de_quien_es
         self.assertEqual("codigo_http_ambiguo", de_quien_es("agente: 500  "))
         self.assertNotEqual("plataforma", de_quien_es("agente: 503 Service Unavailable"),
@@ -9524,7 +9537,11 @@ class TestLasCuentasPublicadasSeCuentan(unittest.TestCase):
         self.assertGreater(real, 0, "no pude contar los pasos de plantillas/gate.sh")
         # (archivo, regex con UN grupo que capture la cantidad). Cada par es un lugar donde
         # alguien escribió a mano una cantidad que el gate decide.
+        # `README.md` publica la cuenta DOS veces y mi lista tenía sólo una: el 2026-11-30
+        # corregí la línea 54 y dejé la 87 diciendo «six». Un chequeo que no busca a todos sus
+        # sujetos da verde habiendo mirado a la mitad, que es la forma de siempre.
         pares = [("README.md", r"It checks (\w+) things"),
+                 ("README.md", r"the gate's (\w+) checks"),
                  ("PIPELINE.md", r"los (\w+) chequeos del gate"),
                  ("PIPELINE.md", r"sus (\w+) pasos"),
                  ("LEEME.md", r"el juez: (\w+) pasos")]
@@ -9622,9 +9639,9 @@ class TestLaTablaDePapelesNoMienteSobreLaConfig(unittest.TestCase):
                 d[mid] = (m.get("name", ""), (m.get("limit") or {}).get("context"))
         return d
 
-    def filas(self):
-        """Las filas de la tabla de §2, como (roles, nombre, contexto)."""
-        doc = (RAIZ / "INFRAESTRUCTURA.md").read_text()
+    def filas(self, nombre="INFRAESTRUCTURA.md"):
+        """Las filas de la tabla de papeles, como (roles, nombre, contexto)."""
+        doc = (RAIZ / nombre).read_text()
         filas = []
         for linea in doc.split("\n"):
             m = re.match(r"^\|([^|]*`[^|]*)\|([^|]+)\|\s*(\d+)k?\s*\|", linea)
@@ -9633,6 +9650,20 @@ class TestLaTablaDePapelesNoMienteSobreLaConfig(unittest.TestCase):
             roles = re.findall(r"`([a-z_]+)`", m.group(1))
             if roles:
                 filas.append((roles, m.group(2).strip(), int(m.group(3))))
+        return filas
+
+    def filas_sin_contexto(self, nombre):
+        """Igual, para una tabla que no publica el contexto —como la de `README.md`, que
+        tiene `| rol | modelo | Why |`—. Devuelve (roles, nombre)."""
+        doc = (RAIZ / nombre).read_text()
+        filas = []
+        for linea in doc.split("\n"):
+            m = re.match(r"^\|([^|]*`[^|]*)\|([^|]+)\|([^|]*)\|", linea)
+            if not m:
+                continue
+            roles = re.findall(r"`([a-z_]+)`", m.group(1))
+            if roles and not re.fullmatch(r"\s*\d+k?\s*", m.group(3)):
+                filas.append((roles, m.group(2).strip()))
         return filas
 
     def test_la_tabla_de_papeles_dice_lo_que_la_config_hace(self):
@@ -9666,6 +9697,55 @@ class TestLaTablaDePapelesNoMienteSobreLaConfig(unittest.TestCase):
                            f"sólo pude cruzar {cruzados} papel(es) contra la config: el "
                            f"chequeo quedó mirando al aire y habría dado verde sin comparar "
                            f"casi nada")
+
+    def test_la_portada_EN_INGLES_tampoco_miente_sobre_la_config(self):
+        """El hermano que dejé sin cubrir. El 2026-11-30 corregí la tabla de papeles de
+        `INFRAESTRUCTURA.md` —estaba mal en 5 de sus 6 filas— y le escribí este canario mirando
+        sólo ese archivo. La MISMA tabla existe en `README.md`, en inglés, y es **lo primero
+        que lee un extraño**: seguía publicando `plan` como gpt-oss-20b cuando la config asigna
+        Qwen3.8-27B FP8. Arreglé un lado y canarié un lado. Lo encontró una auditoría externa
+        el 2026-12-01, no yo.
+
+        Acá sólo se cruza el MODELO: esa tabla no publica contexto. El nombre se compara por
+        prefijo hasta el `·` por la misma razón que la otra mitad."""
+        c = self.config()
+        mods = self.modelos(c)
+        filas = self.filas_sin_contexto("README.md")
+        self.assertTrue(filas, "no pude leer la tabla de papeles de README.md: si cambió de "
+                               "formato, este test tiene que cambiar con él")
+        cruzados = 0
+        for roles, nombre in filas:
+            for rol in roles:
+                ref = (c.get("small_model") if rol == "small_model"
+                       else (c.get("agent", {}).get(rol) or {}).get("model"))
+                if not ref:
+                    continue
+                cruzados += 1
+                real, _ = mods.get(ref.split("/", 1)[-1], ("", None))
+                corto = real.split("·")[0].strip()
+                with self.subTest(rol=rol):
+                    self.assertEqual(
+                        nombre, corto,
+                        f"README.md dice que `{rol}` es «{nombre}» y la config le asigna "
+                        f"«{corto}». Es la portada: lo primero que lee alguien de afuera")
+        self.assertGreater(cruzados, 2,
+                           f"sólo cruce {cruzados} papel(es) de README.md contra la config: el "
+                           f"chequeo quedó mirando al aire")
+
+    def test_la_portada_declara_que_esa_tabla_no_es_un_resultado(self):
+        """`experimentos/modelos-por-papel.md` declara INDECIDIBLE la pregunta «qué modelo va en
+        qué papel», con 36,5% de falsos positivos entre dos corridas del MISMO modelo. Dos
+        planes internos lo dicen; la portada publicaba una columna «Why» por fila sin un solo
+        ⊘, y es la única página que lee alguien que no abre los planes."""
+        doc = (RAIZ / "README.md").read_text()
+        i = doc.index("| OpenCode role |")
+        tramo = doc[i:i + 2500]
+        self.assertIn("⊘", tramo,
+                      "la tabla de papeles de la portada no lleva ⊘, así que se lee como "
+                      "resultado medido")
+        self.assertIn("modelos-por-papel", tramo,
+                      "y tiene que nombrar el experimento que la declara indecidible, o el ⊘ "
+                      "no se puede verificar")
 
     def test_la_bandera_reasoning_dice_donde_razona_cada_modelo(self):
         """Reemplaza a `test_el_papel_de_titulos_no_usa_un_modelo_que_delibera`, que escribí el
@@ -9861,6 +9941,196 @@ class TestElEnsayoDistingueLasDosFasesPorUnaFraseQueNadieVigilaba(unittest.TestC
                     f"{nombre} emite el prompt de la fase que IMPLEMENTA y contiene «{f}», la "
                     f"frase con la que `_ensayo_agente.sh` reconoce la fase que CREA los "
                     f"tests. Las dos fases se clasificarían igual")
+
+
+class TestLosTercerosSeLeenDelProyectoYNoDeLosEjemplos(unittest.TestCase):
+    """`coherencia.py` marca ROJO un import del contrato que ninguna tarea provee, y para eso
+    tiene que saber qué nombres son de terceros. Hasta el 2026-12-01 esa lista era un `set`
+    escrito a mano que era **exactamente la unión de las dependencias de los dos proyectos de
+    ejemplo** —fastapi, pydantic, starlette, pytest, pymysql, vitest, react— mientras el
+    comentario de arriba decía «que el proyecto declara en sus manifiestos». No leía ninguno:
+    `grep -c 'requirements\\|package.json'` sobre el archivo daba 0.
+
+    Consecuencia en un proyecto nuevo: sus propias dependencias se leían como símbolos que
+    ninguna tarea provee, o sea **rojos que el agente no puede arreglar**. Lo encontró una
+    auditoría externa de overfit, no la suite.
+
+    La lista fija se conservó como PISO y no se borró: `pytest` y `vitest` son corredores que a
+    veces no están en ningún manifiesto."""
+
+    def proyecto(self, manifiesto, contenido, import_del_contrato):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-terceros-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        (d / "tareas").mkdir()
+        (d / "scripts").mkdir()
+        (d / "scripts" / "_arquitectura.py").write_text(
+            'CAPAS = ["datos", "servicios"]\nREQUERIDAS = []\n')
+        (d / manifiesto).parent.mkdir(parents=True, exist_ok=True)
+        (d / manifiesto).write_text(contenido)
+        (d / "PLAN.md").write_text(
+            "# Plan\n\n**Estado del gate G0:** aprobado por nadie el 2026-01-01\n\n"
+            "## Tareas\n\n| ID | Qué | Depende de | Archivos | Estado |\n|---|---|---|---|---|\n"
+            "| T01 | Cosa | — | src/servicios/cosa.py | pendiente |\n")
+        (d / "tareas" / "T01-cosa.md").write_text(
+            "# T01 — Cosa\n\n**Estado:** pendiente\n**Depende de:** —\n"
+            "**Archivos que podés tocar:** src/servicios/cosa.py\n"
+            "**Prohibido tocar:** Ninguno\n\n## Objetivo\n\nUna cosa.\n\n## Contrato\n\n"
+            "```python\n" + import_del_contrato + "\n\ndef hacer() -> int: ...\n```\n")
+        return d
+
+    def correr_juez(self, d):
+        return correr(f"python3 -I {SCRIPTS}/coherencia.py", d)
+
+    def test_una_dependencia_del_requirements_no_es_un_huerfano(self):
+        d = self.proyecto("requirements.txt", "boto3>=1.34.0\nhttpx==0.27.0\n",
+                          "from boto3 import client")
+        r = self.correr_juez(d)
+        self.assertNotIn("boto3", r.stdout,
+                         f"`boto3` está declarado en requirements.txt del proyecto y el juez "
+                         f"lo marcó como símbolo que nadie provee: es un rojo que el agente no "
+                         f"puede arreglar\n{r.stdout}")
+
+    def test_una_dependencia_del_package_json_tampoco(self):
+        d = self.proyecto("frontend/package.json",
+                          '{"dependencies": {"svelte": "^4.0.0"}}',
+                          "from svelte import algo")
+        r = self.correr_juez(d)
+        self.assertNotIn("svelte", r.stdout,
+                         f"`svelte` está en el package.json del proyecto:\n{r.stdout}")
+
+    def test_el_guion_del_paquete_se_lee_como_guion_bajo(self):
+        """`python-dateutil` en el manifiesto se importa como `dateutil`... pero el caso que de
+        verdad pasa es `python-jose` → `python_jose` o `backports.zoneinfo`. Se agregan las dos
+        formas porque adivinar el nombre del módulo desde el del paquete no tiene solución
+        general, y errar del lado de no marcar es lo correcto acá: un falso rojo manda al
+        agente a arreglar algo que no está roto."""
+        d = self.proyecto("requirements.txt", "my-lib==1.0\n", "from my_lib import algo")
+        r = self.correr_juez(d)
+        self.assertNotIn("my_lib", r.stdout, f"no tradujo el guion:\n{r.stdout}")
+
+    def test_control_un_simbolo_que_NADIE_provee_sigue_dando_rojo(self):
+        """El brazo que impide que el arreglo apague el chequeo: sin esto, leer «todo es de
+        terceros» pasaría los tres tests de arriba. El juez tiene que seguir pudiendo
+        disparar."""
+        d = self.proyecto("requirements.txt", "httpx==0.27.0\n",
+                          "from src.datos.inexistente import traer")
+        r = self.correr_juez(d)
+        self.assertNotEqual(r.returncode, 0,
+                            f"un import que ninguna tarea provee tiene que dar ROJO:\n"
+                            f"{r.stdout}{r.stderr}")
+        self.assertIn("inexistente", r.stdout,
+                      f"y el rojo tiene que nombrar el símbolo:\n{r.stdout}")
+
+    def test_la_lista_piso_sigue_estando(self):
+        """`pytest` y `vitest` son corredores que a veces no están en ningún manifiesto. Si
+        alguien borra el piso creyendo que ahora todo se lee del proyecto, vuelven los falsos
+        rojos — y no se borra nada de lo que ya estaba, que es regla del repo."""
+        s = (SCRIPTS / "coherencia.py").read_text()
+        self.assertIn("TERCEROS_PISO", s, "desapareció el piso de terceros")
+        for n in ("pytest", "vitest", "fastapi", "react"):
+            self.assertIn(f'"{n}"', s, f"el piso perdió «{n}»")
+
+
+class TestElPaso0ProtegeLosTestsDeCualquierStack(unittest.TestCase):
+    """Medido el 2026-12-01 CORRIENDO el gate, no leyéndolo: un proyecto de juguete en Go con
+    `src/cosa_test.go` modificado en el diff recibía `✓ tests y scripts intactos`. La lista
+    `INTOCABLES` conocía `test_*.py`, `*_test.py` y `*.test.ts` —las formas de los dos
+    proyectos de ejemplo— y nada más, así que el único chequeo que hace cumplir la regla dura
+    nº3 **—no toques un test para que pase—** bendecía los tests de cualquier otro stack.
+    `internal/auth/auth_test.go`, `src/AuthTest.java`, `spec/auth_spec.rb` y
+    `test/auth_test.exs` salían todos LIBRE.
+
+    Agravante que encontró la misma medición: `INTOCABLES` **no estaba marcada como
+    `ADAPTAR`**, así que un proyecto nuevo no recibía ningún aviso de que tenía que tocarla.
+    El encabezado del gate decía TRES y son CUATRO.
+
+    Y el ⊘ que este chequeo no puede cerrar, dicho acá en vez de fingido: en **Rust** los tests
+    viven DENTRO del archivo de implementación (`#[cfg(test)] mod tests`), así que ninguna
+    regex de RUTAS los alcanza. Un proyecto Rust necesita proteger sus tests por contenido, y
+    mientras eso no exista el paso 0 no mide nada ahí."""
+
+    # Cada entrada es (ruta, tiene_que_quedar_atrapada). Las de produccion incluyen las
+    # trampas que una regex ancha se come: `contest/` contiene «test», `latest.py` termina en
+    # «test», `Testimonios.java` empieza con «Test» y `spectrum.rb` contiene «spec».
+    CASOS = [
+        ("internal/auth/auth_test.go", True),
+        ("src/cosa_test.go", True),
+        ("src/AuthTest.java", True),
+        ("app/UsuarioTests.kt", True),
+        ("spec/auth_spec.rb", True),
+        ("lib/auth_spec.rb", True),
+        ("test/auth_test.exs", True),
+        ("backend/tests/test_x.py", True),
+        ("frontend/src/a.test.ts", True),
+        ("frontend/src/a.spec.tsx", True),
+        ("__tests__/x.js", True),
+        ("scripts/gate.sh", True),
+        ("backend/app/rutas/auth.py", False),
+        ("frontend/src/App.tsx", False),
+        ("src/auth.rs", False),          # el ⊘ de Rust: libre, y está declarado
+        ("contest/premios.py", False),
+        ("src/latest.py", False),
+        ("app/Testimonios.java", False),
+        ("lib/spectrum.rb", False),
+    ]
+
+    def patron(self):
+        s = (PLANTILLAS / "gate.sh").read_text()
+        m = re.search(r"^INTOCABLES='([^']+)'", s, re.M)
+        self.assertIsNotNone(m, "no encontré INTOCABLES en la plantilla del gate")
+        return m.group(1)
+
+    def test_atrapa_los_tests_y_deja_libre_la_produccion(self):
+        pat = self.patron()
+        rutas = [r for r, _ in self.CASOS]
+        # El lado del gate: `grep -E` de verdad, que es lo que el paso 0 corre.
+        r = subprocess.run(["grep", "-E", pat], input="\n".join(rutas) + "\n",
+                           capture_output=True, text=True, errors="replace")
+        atrapadas = {x for x in r.stdout.split("\n") if x}
+        for ruta, debe in self.CASOS:
+            with self.subTest(ruta=ruta):
+                if debe:
+                    self.assertIn(
+                        ruta, atrapadas,
+                        f"«{ruta}» es un test o un script del método y el paso 0 lo deja "
+                        f"LIBRE: el agente puede editarlo para que su tarea pase, que es la "
+                        f"regla dura nº3 de AGENTS.md y el único chequeo que la hace cumplir")
+                else:
+                    self.assertNotIn(
+                        ruta, atrapadas,
+                        f"«{ruta}» es código de producción y el paso 0 lo declara intocable: "
+                        f"la tarea que lo toque es INSATISFACIBLE y el rojo no es del agente. "
+                        f"Un chequeo tan ancho que marca a todos deja de nombrar a su sujeto")
+
+    def test_los_dos_motores_siguen_coincidiendo(self):
+        """La regex la leen `grep -E` (busca en cualquier parte) y `validar-plan.py` con
+        `re.match` (ancla en 0). Al agregar alternantes es fácil olvidar un `^` y volver a
+        abrir el defecto que ya costó 24 archivos bendecidos de más."""
+        pat = self.patron()
+        rutas = [r for r, _ in self.CASOS]
+        r = subprocess.run(["grep", "-E", pat], input="\n".join(rutas) + "\n",
+                           capture_output=True, text=True, errors="replace")
+        gate = {x for x in r.stdout.split("\n") if x}
+        validador = {x for x in rutas if re.match(pat, x)}
+        self.assertEqual(gate, validador,
+                         f"los dos motores leen distinto: falta un `^` en algún alternante.\n"
+                         f"  sólo el gate: {sorted(gate - validador)}\n"
+                         f"  sólo el validador: {sorted(validador - gate)}")
+
+    def test_la_lista_esta_marcada_como_ADAPTAR_y_el_hueco_de_rust_declarado(self):
+        """Dos cosas que el agravante pide: que un proyecto nuevo reciba el aviso, y que el
+        hueco que la regex NO puede cerrar esté escrito. Un ⊘ sin escribir se lee como
+        cobertura."""
+        s = (PLANTILLAS / "gate.sh").read_text()
+        i = s.index("INTOCABLES='")
+        arriba = s[max(0, i - 1600):i]
+        self.assertIn("ADAPTAR", arriba,
+                      "INTOCABLES no está marcada ADAPTAR: un proyecto nuevo no sabe que "
+                      "tiene que tocarla, y la bendición de sus tests es silenciosa")
+        self.assertIn("Rust", arriba,
+                      "no declara el hueco de Rust —tests dentro del archivo de "
+                      "implementación, inalcanzables por una regex de rutas—. Un ⊘ que no "
+                      "está escrito se lee como cobertura")
 
 
 class TestUnProyectoNuevoNoHeredaTrampas(unittest.TestCase):
