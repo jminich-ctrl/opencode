@@ -32,8 +32,8 @@ OpenCode (tu máquina)  ──►  api.colabhive.com/v1  ──►  modelos serv
 | `small_model` | Qwen3-8B | 37000 | El worker rápido. Razona inline con `<think>`: **requiere `reasoning: true`** en la config o su pensamiento sale como respuesta |
 
 **Y la columna que faltaba del todo: dónde razona cada modelo.** Medido el 2026-12-01 con
-`colabhive/scripts/medir_razonamiento.py`, y es el hallazgo que reinterpreta semanas de
-resultados. `reasoning` en `opencode.json` decide si OpenCode separa el pensamiento de la
+`colabhive/scripts/medir_razonamiento.py`. Es un defecto real y medido —y NO la causa del
+fallo del arquitecto, como afirmé primero: ver la retractación al final de esta sección. `reasoning` en `opencode.json` decide si OpenCode separa el pensamiento de la
 respuesta, y **dos modelos razonan INLINE —`<think>` dentro de `content`— y estaban declarados
 `false`**:
 
@@ -44,6 +44,22 @@ respuesta, y **dos modelos razonan INLINE —`<think>` dentro de `content`— y 
   que nadie separaba, el bloque entre marcadores que la fase de decisión tenía que emitir **no
   podía entrar nunca**. No era el modelo: era una línea de la config.
 - `a9aa41f2`, el **worker rápido**: 2523 caracteres para un título de 35.
+
+**REFUTADO EL 2026-12-01, por el test directo.** Escribí arriba que esto explicaba por qué el
+arquitecto no escribe. **No lo explica.** Con la bandera corregida y la plataforma libre relancé
+`replanificar.sh T16 T33`: T16 se fue 1200 s con el socket abierto **sin emitir un carácter**
+—lo cortó el vigilante por inactividad— y T33 murió con `upstream stream ended without a
+complete EOS handshake`. Mismo resultado en especie que antes del arreglo.
+
+Dónde me equivoqué, que es lo que vale guardar: `reasoning: true` cambia **cómo OpenCode PARSEA
+la salida, no cómo se comporta el modelo**. El modelo sigue gastando el 95% de sus tokens
+pensando; la bandera sólo los rutea al campo `reasoning` en vez de dejarlos en `content`. Si el
+presupuesto se consume pensando, parsear mejor no agrega presupuesto.
+
+Lo que el arreglo SÍ hace, y por eso se queda: el consumidor deja de recibir el pensamiento como
+si fuera la respuesta — los títulos salen limpios, verificado. Y lo que queda abierto es lo que
+el repo ya decía: el arquitecto necesita más tokens de los que tiene permitido emitir, y
+**ningún valor del tope cierra eso**. Esto no era la causa raíz; era un defecto más.
 
 Los dos que estaban bien, y son el control de que el chequeo no marca a todos: `5d21e32a` pone
 621 caracteres en el campo `reasoning` y lo declara `true`; `f5d76140` no emite `<think>` y lo

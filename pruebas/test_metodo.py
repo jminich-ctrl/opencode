@@ -9762,11 +9762,21 @@ class TestLaTablaDePapelesNoMienteSobreLaConfig(unittest.TestCase):
         `limit.output`:
 
           · `1af07b1f` (arquitecto): 401 car de salida, **20 son la respuesta**. El 95% es
-            pensamiento. Y es el papel que el repo venía llamando «un perfil de modelo, no una
-            configuración» después de que gastara 2875 s y escribiera cero: con el 95% de
-            `content` ocupado, el presupuesto real para ESCRIBIR era una fracción de 4600 y el
-            bloque entre marcadores no podía entrar nunca.
+            pensamiento.
           · `a9aa41f2` (worker rápido, el de los títulos): 2523 car para un título de 35.
+
+        ⚠ **Y escribí que esto explicaba por qué el arquitecto no escribe. Lo refutó el test
+        directo el mismo día**: con la bandera corregida y la plataforma libre,
+        `replanificar.sh T16 T33` dio T16 con 1200 s de socket abierto **sin emitir un
+        carácter** y T33 con `upstream stream ended without a complete EOS handshake`. Mismo
+        resultado en especie que antes del arreglo.
+
+        El error de mecanismo, que es lo que vale guardar: esta bandera cambia cómo OpenCode
+        **PARSEA** la salida, no cómo se comporta el modelo. El modelo sigue gastando sus
+        tokens pensando; la bandera sólo los rutea al campo `reasoning` en vez de dejarlos en
+        `content`. Parsear mejor no agrega presupuesto. El arreglo vale porque el consumidor
+        deja de recibir el pensamiento como si fuera la respuesta —un título vuelve limpio en
+        vez de traer 2500 caracteres de `<think>` adelante— y no porque destrabe al arquitecto.
 
         Y los dos que estaban bien, que son el control de que el chequeo no marca a todos:
         `5d21e32a` pone 621 car en el campo `reasoning` y está declarado `true`; `f5d76140`
@@ -9801,8 +9811,10 @@ class TestLaTablaDePapelesNoMienteSobreLaConfig(unittest.TestCase):
 
     def test_el_que_mide_el_razonamiento_esta_en_el_repo(self):
         """El ⊘ más caro del repo es «una cifra publicada cuyo artefacto no está». Esta
-        medición decide una bandera de config que explica semanas de resultados: su script va
-        versionado, y este test lo exige."""
+        medición decide una bandera de config, y su primera interpretación —que explicaba el
+        fallo del arquitecto— quedó refutada el mismo día por el test directo. Las dos cosas
+        piden que el script esté versionado: para rehacer la medición, y para poder refutar la
+        lectura que alguien hizo de ella."""
         g = RAIZ / "colabhive" / "scripts" / "medir_razonamiento.py"
         self.assertTrue(g.is_file(), "falta colabhive/scripts/medir_razonamiento.py: la "
                                      "medición que decide `reasoning` tiene que ser rehacible")

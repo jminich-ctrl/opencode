@@ -20,11 +20,19 @@ Medido el 2026-12-01, pidiendo una respuesta de tres palabras:
                                              `reasoning`, donde van. Declarado `true`.
     f5d76140  Qwen3-Coder-30B · ejecutor      20 car, sin `<think>`. Declarado `false`, bien.
 
-Lo que esa tabla explica, y es el motivo de escribir esto: el arquitecto tiene
-`limit.output: 4600` y el método venía midiendo que «el techo que ata es limit.output». Con el
-95% de `content` ocupado por pensamiento, el presupuesto real para ESCRIBIR es una fracción de
-4600 — y el bloque entre marcadores que la fase de decisión tenía que emitir nunca entraba.
-Durante semanas eso se leyó como un perfil de modelo. Es una línea mal declarada en la config.
+Lo que esto NO explica, y lo escribí mal la primera vez. Afirmé que era la causa de que el
+arquitecto no escriba, razonando que con el 95% de `content` ocupado por pensamiento el
+presupuesto real para ESCRIBIR era una fracción de 4600. **Refutado el mismo día por el test
+directo**: con la bandera corregida y la plataforma libre, `replanificar.sh T16 T33` dio T16 con
+1200 s de socket abierto sin emitir un carácter, y T33 con `upstream stream ended without a
+complete EOS handshake`. Mismo resultado en especie.
+
+El error de mecanismo: esta bandera cambia cómo OpenCode PARSEA la salida, no cómo se comporta
+el modelo. El modelo sigue gastando sus tokens pensando; la bandera los rutea al campo
+`reasoning` en vez de dejarlos en `content`. Parsear mejor no agrega presupuesto.
+
+Lo que sí arregla, y por eso vale: el consumidor deja de recibir el pensamiento como si fuera la
+respuesta. Un título vuelve limpio en vez de traer 2500 caracteres de `<think>` adelante.
 
 ⊘ n=1 por modelo y un solo pedido. Alcanza para decidir el valor de una bandera booleana —o
 emite `<think>` o no lo emite— y NO alcanza para nada cuantitativo: el 95% es de este pedido.
