@@ -8030,6 +8030,100 @@ class TestUnManifiestoSinDependenciasNoEsUnaFalla(unittest.TestCase):
                          f"ni se intenta sellar dentro de un node_modules que no existe:\n{r.stderr}")
 
 
+class TestLaSondaDistingueNoAtiendeDeContestoBasura(unittest.TestCase):
+    """Visto en vivo el 2026-12-01, relanzando el arquitecto: la sonda imprimió
+
+        ✗ la plataforma atiende pedidos chicos (HTTP 200) y NO uno de tamaño
+          real: 20 KB de prompt con 6 herramientas → HTTP 200
+
+    o sea el veredicto «no atiende pedidos de tamaño» con su propia evidencia diciendo
+    «HTTP 200». Un `if` con dos causas —`codigo != 200` **o** cuerpo irreconocible— y un solo
+    mensaje, que nombraba sólo la primera. Es la familia dominante del repo dentro de la sonda
+    cuyo único trabajo es atribuir bien.
+
+    Y la distinción no es cosmética, que es por qué vale un test: **la acción del operador es
+    distinta.** Un no-200 es la plataforma caída o saturada, y se espera. Un 200 con un cuerpo
+    que no es una respuesta suele ser el modelo que no arrancó o un error del gateway envuelto
+    en 200, y ahí esperar no alcanza."""
+
+    def servidor(self, grande_codigo=200, grande_cuerpo=b'{"choices":[{"message":{"content":"OK"}}]}',
+                 tope=4000):
+        """Contesta bien lo chico y, para un pedido de más de `tope` bytes, lo que se le pida.
+        Así se separan las dos causas sin tocar la plataforma de verdad."""
+        import threading
+        chico = b'{"choices":[{"message":{"content":"OK"}}]}'
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                crudo = self.rfile.read(n)
+                if len(crudo) > tope:
+                    cod, cuerpo = grande_codigo, grande_cuerpo
+                else:
+                    cod, cuerpo = 200, chico
+                self.send_response(cod)
+                self.send_header("Content-Length", str(len(cuerpo)))
+                self.end_headers()
+                self.wfile.write(cuerpo)
+
+            def log_message(self, *a):
+                pass
+
+        srv = ServidorFalso(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return f"http://127.0.0.1:{srv.server_address[1]}/v1"
+
+    def sondear(self, base):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-sonda-dos-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        cfg = d / "opencode.json"
+        cfg.write_text('{"provider":{"colabhive":{"models":{"m-sonda":{}}}}}')
+        return correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; '
+                      f'ARRANQUE_FRIO=20 COLABHIVE_BASE_URL="{base}" COLABHIVE_API_KEY=x '
+                      f'MODELO_SONDA=m-sonda CONFIG_OC="{cfg}" plataforma_responde', RAIZ)
+
+    def test_un_no_200_en_el_grande_dice_que_no_atiende(self):
+        r = self.sondear(self.servidor(grande_codigo=502, grande_cuerpo=b'{}'))
+        junto = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0, f"un 502 en el grande no es sano:\n{junto}")
+        self.assertIn("NO uno de tamaño", junto,
+                      f"esta causa SÍ es «no atiende pedidos de tamaño»:\n{junto}")
+        self.assertIn("502", junto, f"y tiene que decir el código real:\n{junto}")
+
+    def test_un_200_con_basura_en_el_grande_NO_dice_que_no_atiende(self):
+        """El caso que vi en vivo. El edge aceptó y contestó 200; lo que contestó no sirve.
+        Decir «no atiende pedidos de tamaño» con un 200 al lado manda al operador a esperar
+        que vuelva algo que nunca se cayó."""
+        r = self.sondear(self.servidor(grande_codigo=200,
+                                       grande_cuerpo=b'{"error":"model not loaded"}'))
+        junto = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0,
+                            f"200 con un cuerpo que no es respuesta no es sano:\n{junto}")
+        self.assertNotIn("NO uno de tamaño", junto,
+                         f"dijo «no atiende pedidos de tamaño» cuando el grande devolvió 200: "
+                         f"el veredicto se contradice con su propia evidencia y manda a "
+                         f"esperar algo que no se cayó:\n{junto}")
+        # Sin distinguir mayúsculas: mi primera versión pinchó «no es una respuesta» y el
+        # mensaje dice «NO es una respuesta». Pinchar la ortografía de la implementación es el
+        # defecto que este repo se hizo nueve veces en un día, y lo cometí acá otra vez.
+        self.assertIn("no es una respuesta", junto.lower(),
+                      f"tiene que nombrar la causa real —cuerpo irreconocible— y no el "
+                      f"código:\n{junto}")
+        self.assertIn("model not loaded", junto,
+                      f"y traer lo que dijo el gateway como evidencia, o el que lee el log no "
+                      f"puede confirmar el diagnóstico:\n{junto}")
+
+    def test_control_cuando_todo_anda_sigue_dando_verde(self):
+        """El brazo que impide que el arreglo apague la sonda: sin esto, una sonda que siempre
+        falla pasaría los dos tests de arriba."""
+        r = self.sondear(self.servidor())
+        self.assertEqual(r.returncode, 0,
+                         f"con el chico y el grande sanos tiene que dar verde:\n"
+                         f"{r.stdout}{r.stderr}")
+
+
 class TestLaSondaNoDaVerdePorContestarCualquierCosa(unittest.TestCase):
     """Defecto 19, abierto desde el 2026-10-20: la sonda declara la plataforma sana con un
     POST de 4 tokens y 2 caracteres de prompt, mirando SÓLO el código HTTP.
@@ -8843,6 +8937,224 @@ class TestElArquitectoTieneSusReglasDeFormaDentroDelProyecto(unittest.TestCase):
 
 
 
+class TestElPaso6NoLlamaVerdeAHaberCorridoCero(CasoBase):
+    """Medido el 2026-12-01 corriendo el gate, no leyéndolo: una suite reservada **en estilo
+    pytest** —asserts pelados, sin `unittest.TestCase`— cuyo cuerpo es `assert 1 == 2`, o sea
+    que DEBÍA fallar, produjo `✓ Ran 0 tests in 0.000s de composición` **con su testigo**.
+    `unittest discover` no colecta esos archivos, y salir habiendo corrido cero es salir con
+    cero. El único paso anti-Goodhart del método daba verde sobre nada.
+
+    Y la otra mitad del mismo defecto: en Python 3.12 ese caso devuelve 5 por NO TESTS RAN, y
+    el paso daba `✗` acusando al código juzgado cuando la causa era el corredor.
+
+    `plantillas/correr-suite.sh` ya tenía exactamente esta guarda —«Ran 0 tests» es código 2—
+    y el paso 6 no la usaba porque invoca al corredor directo. El arreglo vivía en un hermano
+    y no en el otro.
+
+    Por qué el fixture del repo no podía verlo: `TestLaSuiteReservadaTieneQueEstarAfuera`
+    escribe siempre un `unittest.TestCase`, así que no existía un solo caso en estilo pytest
+    en toda la suite — y `ejemplo-clasificados` es pytest. El instrumento no podía ver su
+    propio agujero porque su fixture sólo producía el caso que funcionaba."""
+
+    def afuera(self):
+        d = self.p.repo.parent / "reservados-afuera-p6"
+        d.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(tirar_dir, d)
+        return d
+
+    def paso6(self, cuerpo):
+        """Corre el gate en modo integración con una suite reservada de `cuerpo`, y devuelve
+        sólo el tramo del paso 6 —salida y error juntos, porque la atribución va a stderr."""
+        self.p.implementar()
+        self.p.git("add -A"); self.p.git("commit -qm impl")
+        d = self.afuera()
+        (d / "test_composicion.py").write_text(cuerpo)
+        r = correr("bash scripts/gate.sh", self.p.dir, TAREA="", RESERVADOS=str(d))
+        junto = r.stdout + "\n" + r.stderr
+        self.assertIn("── 6.", r.stdout, f"el paso 6 no corrió:\n{junto[-700:]}")
+        tramo = r.stdout.split("── 6.")[1]
+        return tramo, junto
+
+    PYTEST_QUE_FALLA = ("# estilo pytest: asserts pelados, SIN unittest.TestCase\n"
+                        "def test_composicion():\n    assert 1 == 2\n")
+
+    def test_un_estilo_que_el_corredor_no_colecta_no_es_verde(self):
+        tramo, junto = self.paso6(self.PYTEST_QUE_FALLA)
+        self.assertNotIn("✓", tramo,
+                         f"llamó VERDE a haber corrido cero tests, sobre una suite reservada "
+                         f"que debía fallar:\n{tramo}")
+        self.assertIn("⊘", tramo,
+                      f"tiene que ser ⊘: la suite existe y no se pudo correr. Ni ✓ ni ✗.\n"
+                      f"{tramo}")
+
+    def test_y_el_motivo_acusa_al_corredor_y_no_al_proyecto(self):
+        """Un ⊘ que no dice de qué se abstuvo manda a buscar el defecto en el lugar
+        equivocado. Acá el sujeto es NUESTRO corredor, y el mensaje lo tiene que decir."""
+        tramo, junto = self.paso6(self.PYTEST_QUE_FALLA)
+        self.assertIn("no es un veredicto sobre el proyecto", junto.lower(),
+                      f"el ⊘ no nombra a su sujeto: la causa es el corredor del método, no el "
+                      f"código juzgado:\n{junto[-900:]}")
+        self.assertIn("Ran 0 tests", junto,
+                      f"y tiene que traer la salida del corredor como evidencia, o el que lee "
+                      f"el log no puede confirmarlo:\n{junto[-900:]}")
+
+    def test_control_una_reservada_que_pasa_sigue_dando_verde(self):
+        """El brazo que impide que el arreglo apague el paso: sin esto, un ⊘ para todo también
+        pasaría los dos tests de arriba."""
+        tramo, junto = self.paso6(
+            "import unittest\n\n\nclass TestComposicion(unittest.TestCase):\n"
+            "    def test_invariante(self):\n        self.assertTrue(True)\n")
+        self.assertIn("✓", tramo, f"una suite reservada que pasa tiene que dar VERDE:\n{tramo}")
+        self.assertIn("inspeccionó", tramo,
+                      f"y con su testigo, o «no encontré nada» y «no miré nada» se ven "
+                      f"igual:\n{tramo}")
+
+    def test_control_una_reservada_que_falla_sigue_dando_rojo(self):
+        """El otro brazo: el paso tiene que seguir pudiendo DISPARAR. Un guardia incapaz de
+        disparar es una de las especies que este repo persigue."""
+        tramo, junto = self.paso6(
+            "import unittest\n\n\nclass TestComposicion(unittest.TestCase):\n"
+            "    def test_invariante(self):\n        self.assertEqual(1, 2)\n")
+        self.assertIn("✗", tramo, f"una suite reservada que falla tiene que dar ROJO:\n{tramo}")
+
+    def test_los_tres_gates_tienen_la_guarda(self):
+        """El reparto. La guarda sirve de nada en la plantilla si los gates de los ejemplos
+        —que son los que de verdad juzgan— no la tienen. Se verifica por los DOS nombres,
+        porque mi primer arreglo puso `corridos_de` y dejó un `elif` sin rama `else`: el paso
+        se quedaba callado, que es peor que el falso verde. Lo cazó la reproducción."""
+        for g in [PLANTILLAS / "gate.sh"] + sorted(RAIZ.glob("ejemplo-*/scripts/gate.sh")):
+            s = g.read_text()
+            with self.subTest(gate=str(g.relative_to(RAIZ))):
+                self.assertIn("corridos_de()", s,
+                              "no define la guarda de «cuántos tests corrieron»")
+                self.assertIn("nada_corrio()", s,
+                              "no define el ⊘ que atribuye al corredor")
+                # Toda rama del paso 6 tiene que terminar en algo que HABLE.
+                tramo = s[s.index("corridos_de()"):]
+                tramo = tramo[:tramo.index("\necho\n")] if "\necho\n" in tramo else tramo
+                self.assertGreaterEqual(
+                    tramo.count("nada_corrio\n"), 2,
+                    "el ⊘ tiene que estar en las DOS ramas que pueden no correr nada: la de "
+                    "salida 0 con cero tests y la de salida con error y cero tests. Con una "
+                    "sola, el otro caso queda sin rama y el paso se calla")
+
+
+class TestElEntornoNoSeLeCobraAlModelo(unittest.TestCase):
+    """Medido el 2026-12-01 sobre 138 logs de corridas reales: **1892 errores de entorno,
+    13,7 por corrida**, de los cuales 66 son `No module named 'fastapi'` y 55 de `pymysql`.
+    Ninguno es del modelo y todos los paga el modelo: el veredicto los cuenta como intentos
+    fallidos suyos.
+
+    La causa, verificada: `preparar-entorno.sh` enlaza el `.venv` del tronco al worktree y los
+    dos lanzadores exportaban `PY_PROYECTO`, que es lo que el GATE lee. El AGENTE no lee
+    `PY_PROYECTO`: corre `pytest` o `python` a mano en su shell y toma lo que haya en el PATH.
+    Nadie tocaba el PATH. El comentario de los dos lanzadores explicaba el problema completo
+    —«correría contra el intérprete del sistema y no vería las dependencias»— y lo arreglaba
+    sólo para la mitad que no lo necesitaba tanto.
+
+    Es la familia dominante del repo cometida contra el sujeto que el repo juzga, y es la razón
+    por la que el experimento de dos brazos no se puede correr antes de esto: con 13,7 errores
+    de entorno por corrida, cualquier comparación mide nuestro arnés y no el método."""
+
+    def proyecto_con_venv(self):
+        """Un proyecto de juguete con un `.venv/bin/python` ejecutable. No se crea un venv de
+        verdad: el chequeo es de resolución de rutas, y armar un venv por test costaría
+        segundos para medir lo mismo."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-interp-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        (d / ".venv" / "bin").mkdir(parents=True)
+        py = d / ".venv" / "bin" / "python"
+        py.write_text("#!/bin/sh\necho yo-soy-el-del-proyecto\n")
+        py.chmod(0o755)
+        return d
+
+    def correr_con_ayudante(self, base, extra=""):
+        guion = f'''set -uo pipefail
+. "{RAIZ}/scripts/_comun.sh"
+BASE="{base}"
+interprete_del_proyecto "$BASE"
+{extra}
+echo "PY_PROYECTO=${{PY_PROYECTO:-}}"
+echo "PATH1=$(printf '%s' "$PATH" | cut -d: -f1)"
+echo "VECES=$(printf '%s' "$PATH" | tr ':' '\\n' | grep -c "^{base}/.venv/bin$")"
+'''
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-interp-g-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        g = d / "g.sh"
+        g.write_text(guion)
+        return correr(f"bash {g}", d)
+
+    def test_el_venv_del_proyecto_queda_primero_en_el_PATH(self):
+        base = self.proyecto_con_venv()
+        r = self.correr_con_ayudante(base)
+        self.assertIn(f"PY_PROYECTO={base}/.venv/bin/python", r.stdout,
+                      f"no exportó el intérprete:\n{r.stdout}{r.stderr}")
+        self.assertIn(f"PATH1={base}/.venv/bin", r.stdout,
+                      f"el venv del proyecto no quedó PRIMERO en el PATH, así que un `pytest` "
+                      f"a mano del agente sigue tomando el del sistema — que es el defecto "
+                      f"entero:\n{r.stdout}{r.stderr}")
+
+    def test_llamarla_dos_veces_no_ensucia_el_PATH(self):
+        """Los lanzadores pueden llamarla más de una vez por corrida. Un PATH que acumula el
+        mismo directorio veinte veces es un PATH que nadie puede leer en un log, y los logs
+        son la mitad de cómo se diagnostica una corrida acá."""
+        base = self.proyecto_con_venv()
+        r = self.correr_con_ayudante(base, extra='interprete_del_proyecto "$BASE"\n'
+                                                 'interprete_del_proyecto "$BASE"')
+        self.assertIn("VECES=1", r.stdout,
+                      f"el directorio del venv entró más de una vez al PATH:\n{r.stdout}")
+
+    def test_un_proyecto_sin_venv_no_se_rompe_ni_inventa_uno(self):
+        """El brazo nulo. Un proyecto que no es Python no tiene `.venv`, y el ayudante tiene que
+        no hacer nada y devolver 0 — no fallar, no instalar, no adivinar. Sin este control, el
+        test de arriba no distingue «pone el venv» de «pone cualquier cosa»."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-interp-sin-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        r = self.correr_con_ayudante(d)
+        self.assertEqual(r.returncode, 0, f"falló sin venv:\n{r.stdout}{r.stderr}")
+        self.assertIn("PY_PROYECTO=", r.stdout)
+        self.assertNotIn(f"PY_PROYECTO={d}", r.stdout,
+                         f"inventó un intérprete que no existe:\n{r.stdout}")
+        self.assertNotIn(f"PATH1={d}/.venv/bin", r.stdout,
+                         f"puso en el PATH un directorio que no existe:\n{r.stdout}")
+
+    def test_ningun_lanzador_atiende_solo_al_gate(self):
+        """El canario del reparto, y el que importa a futuro: cualquier script que exporte
+        `PY_PROYECTO` a mano se está ocupando del gate y olvidándose del agente. Tiene que
+        pasar por el ayudante, que atiende a los dos. Si mañana hace falta un tercer lanzador,
+        este test se lo dice antes de que gaste 138 corridas."""
+        malos = []
+        for f in sorted((RAIZ / "scripts").glob("*.sh")):
+            s = f.read_text()
+            lineas = s.split("\n")
+            # El cuerpo del propio ayudante está exento: es la única casa autorizada a fijarlo.
+            # Mi primera versión no lo exentaba y marcaba al ayudante como defecto — un chequeo
+            # tan ancho que acusa al arreglo, que es la misma forma que viene a prevenir.
+            exento = set()
+            for n, linea in enumerate(lineas, 1):
+                if linea.startswith("interprete_del_proyecto() {"):
+                    for m in range(n, len(lineas) + 1):
+                        exento.add(m)
+                        if lineas[m - 1] == "}":
+                            break
+            for n, linea in enumerate(lineas, 1):
+                if n in exento or linea.lstrip().startswith("#"):
+                    continue
+                if re.search(r"\bexport +PY_PROYECTO=|\bPY_PROYECTO=.*\.venv", linea):
+                    malos.append(f"{f.name}:{n} — {linea.strip()[:70]}")
+            self.assertTrue(
+                f.name != "_comun.sh" or exento,
+                "no encontré el cuerpo de `interprete_del_proyecto` en _comun.sh para "
+                "exentarlo: si cambió de nombre o de formato, este test tiene que cambiar "
+                "con él, y por eso falla en vez de exentar de más")
+        self.assertEqual(
+            malos, [],
+            "hay scripts que fijan `PY_PROYECTO` a mano. Eso atiende al GATE y deja al AGENTE "
+            "con el intérprete del sistema, que son los 1892 errores de entorno medidos el "
+            "2026-12-01. Usá `interprete_del_proyecto`, que exporta las dos cosas.\n  "
+            + "\n  ".join(malos))
+
+
 class TestNingunTestExigeQueUnEjemploSigaRoto(unittest.TestCase):
     """El 2026-11-30 se arregló el plan de `ejemplo-clasificados` —T04, T26 y T28 partidas por
     capa, que es literalmente lo que sus rojos pedían— y **tres tests de esta suite se
@@ -9355,24 +9667,84 @@ class TestLaTablaDePapelesNoMienteSobreLaConfig(unittest.TestCase):
                            f"chequeo quedó mirando al aire y habría dado verde sin comparar "
                            f"casi nada")
 
-    def test_el_papel_de_titulos_no_usa_un_modelo_que_delibera(self):
-        """El hermano, y el que convierte la tabla en algo que se puede verificar sin leerla:
-        `small_model`, `title` y `summary` tienen que apuntar TODOS al mismo modelo. La config
-        tenía `title` y `summary` en gpt-oss-20b y `small_model` en Qwen3-8B: tres papeles que
-        hacen lo mismo con dos modelos distintos, y el impar era el que la doc declaró fuera.
-        Si alguna vez conviene separarlos, este test se cambia a propósito y queda dicho; lo
-        que no puede volver a pasar es que se separen sin que nadie lo note."""
-        c = self.config()
-        refs = {rol: (c.get("small_model") if rol == "small_model"
-                      else (c.get("agent", {}).get(rol) or {}).get("model"))
-                for rol in ("small_model", "title", "summary")}
-        self.assertNotIn(None, refs.values(), f"falta declarar alguno de los tres: {refs}")
-        self.assertEqual(
-            len(set(refs.values())), 1,
-            f"los tres papeles de títulos y resúmenes no comparten modelo: {refs}. La "
-            f"medición que decidió esto está en OPENCODE.md: un modelo que delibera tarda "
-            f"12,8s contra 1,1s en un título")
+    def test_la_bandera_reasoning_dice_donde_razona_cada_modelo(self):
+        """Reemplaza a `test_el_papel_de_titulos_no_usa_un_modelo_que_delibera`, que escribí el
+        2026-11-30 exigiendo que `small_model`, `title` y `summary` compartieran modelo. Esa
+        exigencia era MÍA y no estaba medida: la argumenté bien —tres papeles que hacen lo mismo
+        con dos modelos, y el impar era el que la doc declaraba fuera— y nadie había medido
+        nada. Cuando el dueño del repo pidió revertir el cambio, mi propio canario se puso rojo
+        defendiendo una suposición mía.
 
+        Lo que la medición del 2026-12-01 encontró es otra cosa, y más grave
+        (`colabhive/scripts/medir_razonamiento.py`): **dos modelos razonan INLINE —etiquetas
+        `<think>` dentro de `content`— y estaban declarados `reasoning: false`**. OpenCode no
+        los separaba, así que su pensamiento llegaba como respuesta y se cobraba entero contra
+        `limit.output`:
+
+          · `1af07b1f` (arquitecto): 401 car de salida, **20 son la respuesta**. El 95% es
+            pensamiento. Y es el papel que el repo venía llamando «un perfil de modelo, no una
+            configuración» después de que gastara 2875 s y escribiera cero: con el 95% de
+            `content` ocupado, el presupuesto real para ESCRIBIR era una fracción de 4600 y el
+            bloque entre marcadores no podía entrar nunca.
+          · `a9aa41f2` (worker rápido, el de los títulos): 2523 car para un título de 35.
+
+        Y los dos que estaban bien, que son el control de que el chequeo no marca a todos:
+        `5d21e32a` pone 621 car en el campo `reasoning` y está declarado `true`; `f5d76140`
+        no emite `<think>` y está declarado `false`.
+
+        Este test no llama a la plataforma: fija el resultado de esa medición contra la config,
+        que es lo que un test puede hacer. La medición en vivo la rehace el script, y su
+        ⊘ está declarado ahí: n=1 por modelo, alcanza para una bandera booleana y no para nada
+        cuantitativo."""
+        # Lo medido el 2026-12-01. Si un modelo cambia, se rehace el script y se cambia acá
+        # con el dato nuevo — no se afloja el test.
+        MEDIDO = {"1af07b1f": True, "a9aa41f2": True, "5d21e32a": True, "f5d76140": False}
+        cfg = self.config()
+        por_prefijo = {}
+        for p in cfg.get("provider", {}).values():
+            for mid, m in p.get("models", {}).items():
+                por_prefijo[mid[:8]] = (m.get("name", "?"), bool(m.get("reasoning")))
+        for pref, razona in MEDIDO.items():
+            with self.subTest(modelo=pref):
+                self.assertIn(pref, por_prefijo,
+                              f"el modelo {pref} ya no está declarado en la config: si salió, "
+                              f"sacalo de MEDIDO con el motivo, no aflojes el test")
+                nombre, declara = por_prefijo[pref]
+                self.assertEqual(
+                    declara, razona,
+                    f"la config declara reasoning={declara} para «{nombre}» y la medición del "
+                    f"2026-12-01 dice {razona}. Si está en false y el modelo razona inline, su "
+                    f"pensamiento le llega al consumidor como respuesta y se cobra contra "
+                    f"limit.output — que es exactamente por qué el arquitecto no escribía. "
+                    f"Volvé a medirlo con colabhive/scripts/medir_razonamiento.py antes de "
+                    f"cambiar este número")
+
+    def test_el_que_mide_el_razonamiento_esta_en_el_repo(self):
+        """El ⊘ más caro del repo es «una cifra publicada cuyo artefacto no está». Esta
+        medición decide una bandera de config que explica semanas de resultados: su script va
+        versionado, y este test lo exige."""
+        g = RAIZ / "colabhive" / "scripts" / "medir_razonamiento.py"
+        self.assertTrue(g.is_file(), "falta colabhive/scripts/medir_razonamiento.py: la "
+                                     "medición que decide `reasoning` tiene que ser rehacible")
+        s = g.read_text()
+        self.assertIn("<think>", s, "el script no busca el razonamiento inline, que es lo que "
+                                    "la medición distingue")
+        # La regla real es una sola: la clave entra por STDIN, nunca interpolada en un
+        # comando. Mi primera versión de esto buscaba la cadena `COLABHIVE_API_KEY"` y marcaba
+        # `os.environ.get("COLABHIVE_API_KEY")`, que es un uso legítimo —chequear que la
+        # variable esté—. Tercera vez en el día que escribo un guardia tan ancho que acusa al
+        # uso correcto; se arregla nombrando la forma peligrosa en vez de la palabra.
+        self.assertIn("-H @-", s,
+                      "la cabecera tiene que venir por stdin (`curl -H @-`): así el valor de "
+                      "la clave no aparece nunca en `ps`")
+        self.assertIn("printf", s,
+                      "y por `printf`, que es builtin de bash: un `echo` externo sí aparecería")
+        peligrosas = [l for l in s.split("\n")
+                      if "Bearer" in l and ("{" in l or "% " in l or '" +' in l)]
+        self.assertEqual(peligrosas, [],
+                         "hay una línea que interpola algo en la cabecera `Bearer`: si eso es "
+                         "el valor de la clave, queda en la línea de comandos y en `ps`.\n  "
+                         + "\n  ".join(peligrosas))
 
 class TestLaDocNoMienteSobreLosLimitesDelModelo(unittest.TestCase):
     """`OPENCODE.md` enseña a escribir la entrada de un modelo y, en el ejemplo, publicaba

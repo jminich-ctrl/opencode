@@ -375,7 +375,8 @@ for id in "$@"; do
   # El venv del tronco, igual que en correr-tarea.sh: el del worktree es un enlace, pero
   # si el enlace no está, el validador correría con el intérprete del sistema y no vería
   # las dependencias — y el diagnóstico que saldría es "el test está mal".
-  if [ -x "$BASE/.venv/bin/python" ]; then export PY_PROYECTO="$BASE/.venv/bin/python"; fi
+  # Igual que `correr-tarea.sh`: el gate Y el agente necesitan el intérprete del proyecto.
+  interprete_del_proyecto "$BASE"
 
 
   # LA FOTO DEL WORKTREE SUCIO, antes de que el agente toque nada.

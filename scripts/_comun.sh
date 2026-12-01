@@ -501,6 +501,41 @@ modelo_con_proveedor() {
   esac
 }
 
+interprete_del_proyecto() {
+  # UNA sola casa para «qué intérprete usa este proyecto», porque hay DOS consumidores con
+  # necesidades distintas y hasta el 2026-12-01 sólo uno estaba atendido:
+  #
+  #   · el GATE y los chequeos del método, que leen `PY_PROYECTO` y lo invocan explícito;
+  #   · el AGENTE, que corre `pytest` o `python` A MANO en su shell y toma lo que haya en el
+  #     PATH — o sea el intérprete del sistema, sin las dependencias del proyecto.
+  #
+  # Medido el 2026-12-01 sobre 138 logs de corridas reales: **1892 errores de entorno, 13,7
+  # por corrida**, de los cuales 66 son `No module named 'fastapi'` y 55 de `pymysql`.
+  # Ninguno es del modelo y todos los paga el modelo: el veredicto los cuenta como intentos
+  # fallidos suyos, que es la patología que este repo persigue —un veredicto que no nombra a
+  # su sujeto—, y acá la cometía el arnés contra el modelo que juzga.
+  #
+  # `preparar-entorno.sh` ya enlaza el `.venv` del tronco al worktree, y el comentario de los
+  # DOS lanzadores ya explicaba el problema completo: «el venv del proyecto no viaja al
+  # worktree, así que correría contra el intérprete del sistema y no vería las dependencias».
+  # Lo explicaba y lo arreglaba sólo para el gate. El arreglo vivía en un hermano y no en el
+  # otro, que es la familia dominante del repo.
+  #
+  # No instala nada ni adivina: si el proyecto no tiene `.venv`, no hace nada y devuelve 0.
+  # Un proyecto que no es Python no tiene por qué tener uno.
+  local base="${1:-${BASE:-}}"
+  [ -n "$base" ] || return 0
+  [ -x "$base/.venv/bin/python" ] || return 0
+  PY_PROYECTO="$base/.venv/bin/python"
+  export PY_PROYECTO
+  # Idempotente: los lanzadores pueden llamarla más de una vez por corrida y un PATH que
+  # acumula el mismo directorio veinte veces es un PATH que nadie puede leer en un log.
+  case ":$PATH:" in
+    *":$base/.venv/bin:"*) ;;
+    *) PATH="$base/.venv/bin:$PATH"; export PATH ;;
+  esac
+}
+
 cargar_entorno_colabhive() {
   # La clave de la API externa se carga ACÁ, dentro del único punto de entrada que ya existe,
   # y no con una llamada aparte en cada lanzador: hay ONCE scripts que cargan el entorno, así
@@ -879,10 +914,32 @@ plataforma_responde() {
                         -d @"$pl_tmp" 2>/dev/null)"
         codigo_grande="${codigo_grande:-000}"
         tipo_grande="$(cuerpo_es_respuesta "$cuerpo_tmp")"
-        if [ "$codigo_grande" != "200" ] || [ -z "$tipo_grande" ]; then
+        # DOS causas, DOS mensajes. Hasta el 2026-12-01 este `if` disparaba por un no-200 o
+        # por un cuerpo irreconocible y los dos imprimían «no atiende pedidos de tamaño» con
+        # «HTTP $codigo_grande» en la línea de al lado — así que cuando la causa era la
+        # segunda, el veredicto decía «no atiende» mostrando «HTTP 200»: se contradecía con su
+        # propia evidencia. Lo vi en vivo al relanzar el arquitecto: ✗ «NO uno de tamaño» y
+        # abajo «→ HTTP 200». Un veredicto que no nombra a su sujeto, dentro de la sonda cuyo
+        # único trabajo es atribuir bien.
+        # Y la distinción no es cosmética: la acción del operador es distinta. Un no-200 es la
+        # plataforma caída o saturada y se espera. Un 200 con cuerpo que no es una respuesta
+        # suele ser el modelo que no arrancó, o un error del gateway envuelto en 200 — y ahí
+        # esperar no alcanza.
+        if [ "$codigo_grande" != "200" ]; then
           echo "✗ la plataforma atiende pedidos chicos (HTTP $codigos) y NO uno de tamaño" >&2
           echo "  real: 20 KB de prompt con 6 herramientas → HTTP $codigo_grande. Eso es la" >&2
           echo "  forma que tiene cada pedido de una corrida, así que esto no autoriza una." >&2
+          rm -f "$cuerpo_tmp" "$pl_tmp"
+          return 1
+        fi
+        if [ -z "$tipo_grande" ]; then
+          echo "✗ el pedido de tamaño real devolvió HTTP 200 y un cuerpo que NO es una respuesta" >&2
+          echo "  El edge aceptó y contestó; lo que contestó no sirve. No es «no atiende" >&2
+          echo "  pedidos grandes»: suele ser el modelo que todavía no arrancó, o un error del" >&2
+          echo "  gateway envuelto en 200. Esperar no alcanza: mirá si la réplica está levantada." >&2
+          erg="$(mensaje_de_error_del_gateway "$cuerpo_tmp")"
+          [ -n "$erg" ] && echo "  el gateway explica: $erg" >&2
+          head -c 200 "$cuerpo_tmp" | sed 's/^/     /' >&2
           rm -f "$cuerpo_tmp" "$pl_tmp"
           return 1
         fi

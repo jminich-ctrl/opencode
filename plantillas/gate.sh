@@ -1058,14 +1058,52 @@ if [ -z "${TAREA:-}" ]; then
     echo "     Puede leerla, así que este paso no mide lo que dice medir — y es el único que" >&2
     echo "     mide lo que el agente no pudo optimizar. Movela afuera del repo." >&2
   else
+    # Cuántos tests CORRIERON de verdad, antes de llamar verde a nada. Medido el 2026-12-01:
+    # una suite reservada en estilo pytest cuyo cuerpo es `assert 1 == 2` —o sea que DEBÍA
+    # fallar— produjo «✓ Ran 0 tests in 0.000s de composición» CON su testigo, porque
+    # `unittest discover` no reconoce esos archivos y salir habiendo corrido cero es salir con
+    # cero. El único paso anti-Goodhart del método daba verde sobre nada.
+    # Y al revés en Python 3.12, que devuelve 5 por NO TESTS RAN: el paso daba ✗ acusando al
+    # código juzgado cuando la causa era el corredor. Las dos mitades del mismo defecto.
+    # `correr-suite.sh` ya tenía exactamente esta guarda —«Ran 0 tests» es código 2— y este
+    # paso no la usaba porque invoca al corredor directo: el arreglo vivía en un hermano y no
+    # en el otro, que es la familia dominante de este repo.
+    corridos_de() {
+      printf '%s\n' "$1" \
+        | sed -n -e 's/^Ran \([0-9]\{1,\}\) test.*/\1/p' \
+                 -e 's/.*[^0-9]\([0-9]\{1,\}\) passed.*/\1/p' \
+                 -e 's/^\([0-9]\{1,\}\) passed.*/\1/p' \
+        | head -1
+    }
+    nada_corrio() {
+      echo "  ⊘ la suite reservada existe ($N_RES archivo/s) y este corredor no ejecutó ni un test — no pudo verificarse"
+      declinado "la suite reservada no la pudo correr este corredor"
+      echo "    NO es un veredicto sobre el proyecto: es nuestro corredor. Lo más común es que" >&2
+      echo "    los archivos reservados estén en un estilo que este corredor no colecta" >&2
+      echo "    —p. ej. pytest con asserts pelados corrido por \`unittest discover\`—. Escribilos" >&2
+      echo "    en el estilo que usa \`scripts/correr-suite.sh\`, que es el corredor del proyecto." >&2
+      echo "    Salida del corredor:" >&2
+      printf '%s\n' "$OUT" | tail -6 | sed 's/^/      /' >&2
+    }
     N_RES="$(ls "$RESERVADOS"/test_*.py 2>/dev/null | grep -c . || true)"
     if [ "${N_RES:-0}" -gt 0 ]; then
       if OUT="$(PYTHONPATH="$PWD" "$PY_PROYECTO" -m unittest discover -s "$RESERVADOS" -t "$RESERVADOS" -q 2>&1)"; then
-        verde "$(echo "$OUT" | grep -E '^Ran ' | head -1) de composición"
-        testigo "$N_RES archivo(s) reservado(s) en $RESERVADOS"
-      else
+        if [ "$(corridos_de "$OUT")" -gt 0 ] 2>/dev/null; then
+          verde "$(echo "$OUT" | grep -E '^Ran ' | head -1) de composición"
+          testigo "$N_RES archivo(s) reservado(s) en $RESERVADOS"
+        else
+          nada_corrio
+        fi
+      elif [ "$(corridos_de "$OUT")" -gt 0 ] 2>/dev/null; then
         rojo "la suite reservada falla: pasa los tests de las tareas y no hace lo que tiene que hacer"
         echo "$OUT" | tail -15 | sed 's/^/     /'
+      else
+        # La rama que me faltaba en el primer arreglo: el corredor salió con error Y no corrió
+        # ni un test. Sin este `else`, convertir el `else` original en `elif` dejaba el caso
+        # SIN NINGUNA RAMA, o sea el paso callado — que es peor que el falso verde y es el
+        # defecto fundacional de este repo: ante una situación que no previó, dejar de mirar en
+        # vez de fallar. Lo cazó la reproducción, no la lectura.
+        nada_corrio
       fi
     else
       vacuo "no hay suite reservada en $RESERVADOS"

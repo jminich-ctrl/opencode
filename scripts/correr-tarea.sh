@@ -82,9 +82,10 @@ lanzar() {
   git -C "$wt" rev-parse HEAD > "$wt/.base-ref"
 
   local dir="$wt/$PROYECTO"
-  # El venv del proyecto no viaja al worktree (está gitignorado), así que el gate correría
-  # contra el intérprete del sistema y no vería las dependencias. Se lo pasamos.
-  if [ -x "$BASE/.venv/bin/python" ]; then export PY_PROYECTO="$BASE/.venv/bin/python"; fi
+  # El venv del proyecto no viaja al worktree (está gitignorado), así que el gate Y EL
+  # AGENTE correrían contra el intérprete del sistema y no verían las dependencias. Los dos:
+  # ver `interprete_del_proyecto` en _comun.sh, que es la única casa de esto.
+  interprete_del_proyecto "$BASE"
 
   # El entorno es responsabilidad del método, no de la tarea: el gate pone ROJO cuando
   # falta el corredor de tests —y hace bien— pero ese rojo no es del agente. Enlazamos

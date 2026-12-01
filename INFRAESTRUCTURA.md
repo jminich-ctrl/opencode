@@ -28,7 +28,27 @@ OpenCode (tu máquina)  ──►  api.colabhive.com/v1  ──►  modelos serv
 | `explore` (subagente) | gpt-oss-20b | 120000 | Buscar en el código: el que antes llama a la herramienta |
 | `reviewer` (subagente) | Qwen3.8-27B FP8 | 117000 | Revisar diffs, sin permiso de edición |
 | `tester` (subagente) | Qwen3-Coder-30B-A3B | 31000 | Escribir y correr tests |
-| `small_model`, `title`, `summary` | gpt-oss-20b | 120000 | Títulos y resúmenes: un modelo que delibera tarda segundos en un título |
+| `title`, `summary` | gpt-oss-20b | 120000 | Títulos y resúmenes: pone su razonamiento en el campo `reasoning`, así que la respuesta sale limpia |
+| `small_model` | Qwen3-8B | 37000 | El worker rápido. Razona inline con `<think>`: **requiere `reasoning: true`** en la config o su pensamiento sale como respuesta |
+
+**Y la columna que faltaba del todo: dónde razona cada modelo.** Medido el 2026-12-01 con
+`colabhive/scripts/medir_razonamiento.py`, y es el hallazgo que reinterpreta semanas de
+resultados. `reasoning` en `opencode.json` decide si OpenCode separa el pensamiento de la
+respuesta, y **dos modelos razonan INLINE —`<think>` dentro de `content`— y estaban declarados
+`false`**:
+
+- `1af07b1f`, el **arquitecto**: 401 caracteres de salida y **20 son la respuesta**. El 95% es
+  pensamiento que caía en `content` y se cobraba entero contra su `limit.output` de 4600. Ese
+  es el papel que gastó 2875 s y escribió cero archivos, y que este repo venía llamando «un
+  perfil de modelo, no una configuración». Con el 95% del presupuesto ocupado por pensamiento
+  que nadie separaba, el bloque entre marcadores que la fase de decisión tenía que emitir **no
+  podía entrar nunca**. No era el modelo: era una línea de la config.
+- `a9aa41f2`, el **worker rápido**: 2523 caracteres para un título de 35.
+
+Los dos que estaban bien, y son el control de que el chequeo no marca a todos: `5d21e32a` pone
+621 caracteres en el campo `reasoning` y lo declara `true`; `f5d76140` no emite `<think>` y lo
+declara `false`. ⊘ n=1 por modelo: alcanza para decidir una bandera booleana —o emite `<think>`
+o no— y no para nada cuantitativo.
 
 Esta tabla estaba mal en **5 de sus 6 filas** hasta el 2026-11-30, y el renglón de abajo decía
 «se corrige sola con `sync_limits.py`» — lo que se corrige solo es la CONFIG, nunca esta tabla.
