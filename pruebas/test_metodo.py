@@ -2932,17 +2932,50 @@ class TestElRojoDelPermisoMuestraLaRuta(unittest.TestCase):
                          "sigue afirmando que el agente lo NECESITA, que es justo lo que no "
                          "se sabe")
 
-    def test_la_extraccion_lee_el_log_real_de_T04(self):
-        """El brazo nulo que vale: el log de la corrida, no un fixture mío. Si el formato del
-        aviso de permiso cambia, este test lo dice antes de que el rojo vuelva a mentir."""
-        log = pathlib.Path("/Users/jose/tests-T04/.tests.log")
-        if not log.exists():
-            self.skipTest("no está el log de esa corrida en esta máquina")
-        guion = ('log=%s; grep -ao "permission requested: [a-z_]* ([^)]*)" "$log" '
-                 '| tail -1 | sed "s/.*(\\(.*\\))/\\1/"' % shlex.quote(str(log)))
-        r = correr("bash -c " + shlex.quote(guion), RAIZ)
-        self.assertIn("tests-T00", r.stdout,
-                      f"no extrajo la ruta negada del log real:\n{r.stdout}")
+    def extraer(self, ruta_pedida):
+        """Corre el extractor REAL de `escribir-tests.sh` —el tramo que arma `RUTA_NEGADA` y
+        decide si la ruta existe— sobre un log con el formato capturado de OpenCode."""
+        s = (SCRIPTS / "escribir-tests.sh").read_text()
+        i = s.index('    RUTA_NEGADA="$(grep')
+        j = s.index('    echo "     Reintentar vuelve a pedir lo mismo.', i)
+        tramo = s[i:j]
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-permiso-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        log = d / "intento.log"
+        # El formato de la denegación tal como la imprime OpenCode, con sus códigos de color:
+        # capturado en `~/fallidos-T28/intento-20261110T173357Z.log`.
+        log.write_text(
+            "\x1b[93m\x1b[1m! \x1b[0mpermission requested: external_directory "
+            f"({ruta_pedida}/*); auto-rejecting\n")
+        guion = f"log={shlex.quote(str(log))}\n{tramo}"
+        return correr("bash -c " + shlex.quote(guion), d), d
+
+    def test_la_extraccion_lee_el_formato_real_del_aviso(self):
+        """El brazo nulo que vale. Antes leía el log de la corrida de T04 desde una ruta de
+        esta máquina (`/Users/jose/tests-T04/.tests.log`): fuera del repo, en otra máquina se
+        salteaba, y el archivo se reescribió y ya no trae el aviso, así que quedó rojo con el
+        extractor correcto. Ahora la muestra va acá, con el formato capturado, y lo que se
+        corre es el código del script, no una copia de su `grep`.
+
+        El caso de T04: el agente pidió un worktree inventado (`tests-T00`) que no existe."""
+        base = pathlib.Path(tempfile.mkdtemp(prefix="prueba-inexistente-")).resolve()
+        tirar_dir(base)                         # se toma un nombre único y se deja sin crear
+        inventada = base / "tests-T00" / "ejemplo-clasificados" / "backend"
+        r, _ = self.extraer(inventada)
+        self.assertIn(f"Pidió: {inventada}/*", r.stdout,
+                      f"no extrajo la ruta negada del aviso:\n{r.stdout}{r.stderr}")
+        self.assertIn("NO EXISTE", r.stdout,
+                      f"una ruta inventada tiene que leerse como error del agente:\n{r.stdout}")
+
+    def test_una_ruta_real_no_se_lee_como_inventada(self):
+        """El control: si la ruta existe, el rojo no puede acusar al agente de inventarla."""
+        real = pathlib.Path(tempfile.mkdtemp(prefix="prueba-real-")).resolve()
+        self.addCleanup(tirar_dir, real)
+        r, _ = self.extraer(real)
+        self.assertIn(f"Pidió: {real}/*", r.stdout, f"{r.stdout}{r.stderr}")
+        self.assertNotIn("NO EXISTE", r.stdout,
+                         f"acusó de inventada una ruta que existe:\n{r.stdout}")
+        self.assertIn("La ruta existe", r.stdout, r.stdout)
 
 
 
@@ -21960,7 +21993,7 @@ class TestUnMutanteQueNoMutaNoDiceNadaDelTest(unittest.TestCase):
     La comparación del arreglo es por ÁRBOL y no por texto, porque `ast.unparse` normaliza
     comillas y paréntesis: comparando texto, todos los mutantes parecerían distintos."""
 
-    def proyecto(self):
+    def proyecto(self, retorno='{"valor": calcular1() + 1}', esperado='{"valor": 11}'):
         d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-metodo-"))
         self.addCleanup(tirar_dir, d)
         for sub in ("src/rutas", "src/servicios", "tests", "scripts"):
@@ -21976,12 +22009,12 @@ class TestUnMutanteQueNoMutaNoDiceNadaDelTest(unittest.TestCase):
         # La línea bajo prueba entra en el SEGUNDO commit: `mutar.py` muta el diff.
         (d / "src/rutas/r1.py").write_text(
             "from src.servicios.s1 import calcular1\n\n\n"
-            "def responder1():\n    return {\"valor\": calcular1() + 1}\n")
+            f"def responder1():\n    return {retorno}\n")
         (d / "tests/test_r1.py").write_text(
             "import unittest\nfrom src.rutas.r1 import responder1\n\n\n"
             "class TestR1(unittest.TestCase):\n"
             "    def test_suma(self):\n"
-            "        self.assertEqual(responder1(), {\"valor\": 11})\n")
+            f"        self.assertEqual(responder1(), {esperado})\n")
         correr("git add -A", d)
         correr('git -c user.email=a@b -c user.name=c commit -qm r1', d)
         return d
@@ -22015,13 +22048,60 @@ class TestUnMutanteQueNoMutaNoDiceNadaDelTest(unittest.TestCase):
         self.assertNotEqual(rojo.returncode, 0,
                             "el test no distingue el cambio: este caso no mide lo que dice")
 
+        # Desde que el mutador no propone cadenas (`candidatos`, operador CRP sólo para
+        # números y booleanos), en esta línea elige la constante `1` → `2`, que es una
+        # mutación CON efecto y el test la mata. Este test
+        # esperaba el 2 del mutante sin efecto y quedó rojo con el código correcto. Lo que
+        # protege no cambia: al test correcto no se lo acusa. El caso del 2 va aparte, abajo.
         r = self.mutar(d)
+        salida = r.stdout + r.stderr
+        self.assertNotIn("sobrevivieron", salida,
+                         f"acusó a un test que distingue el cambio:\n{salida}")
+        self.assertEqual(0, r.returncode,
+                         f"la mutación tiene efecto y el test la mata: es un pase:\n{salida}")
+        self.assertIn("murieron", salida, salida)
+
+    def test_una_linea_sin_mutante_con_efecto_no_es_un_pase(self):
+        """La línea del hallazgo sin la aritmética: lo único que hay para tocar es la CADENA
+        `"valor"`, que fue el mutante que no mutaba. No se puede acusar al test y tampoco se
+        puede dar verde: nadie verificó que distinga."""
+        d = self.proyecto(retorno='{"valor": calcular1()}', esperado='{"valor": 10}')
+        r = self.mutar(d)
+        salida = r.stdout + r.stderr
+        self.assertNotIn("sobrevivieron", salida,
+                         f"acusó al test por una línea sin mutante con efecto:\n{salida}")
+        self.assertEqual(2, r.returncode,
+                         f"sin mutantes con efecto el veredicto es «no pude verificar» (2), "
+                         f"no un pase ni una falla del test:\n{salida}")
+        self.assertIn("No es un pase", salida, salida)
+
+    def test_un_mutante_que_no_cambia_nada_no_se_cuenta(self):
+        """La guarda del hallazgo, en `main`: si un candidato llega a producir un árbol igual
+        al original, no se corre ni se cuenta. Hoy `candidatos` ya no propone cadenas, así
+        que por la línea de comandos esta rama no se alcanza; se ejercita entregándole a
+        `main` el candidato del hallazgo —la cadena `"valor"`— en lugar del de `candidatos`.
+        Se reemplaza el generador de candidatos, no el sujeto: lo que se mide es la guarda."""
+        d = self.proyecto()
+        guion = (
+            "import ast, importlib.util, pathlib, sys\n"
+            f"spec = importlib.util.spec_from_file_location('mutar', {str(SCRIPTS / 'mutar.py')!r})\n"
+            "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n"
+            "def candidatos(archivo, lineas):\n"
+            "    arbol = ast.parse(archivo.read_text())\n"
+            "    cadena = next(n for n in ast.walk(arbol)\n"
+            "                  if isinstance(n, ast.Constant) and n.value == 'valor')\n"
+            "    return [(archivo, cadena.lineno, cadena, 'cambiar el valor de la constante')]\n"
+            "m.candidatos = candidatos\n"
+            "sys.exit(m.main())\n")
+        r = correr(f'BASE=HEAD~1 CODIGO=src/rutas '
+                   f'SUITE="bash scripts/correr-suite.sh tests/test_r1.py::TestR1" '
+                   f'python3 -c {shlex.quote(guion)}', d)
         salida = r.stdout + r.stderr
         self.assertNotIn("sobrevivieron", salida,
                          f"acusó al test por una mutación sin efecto:\n{salida}")
         self.assertEqual(2, r.returncode,
-                         f"sin mutantes con efecto el veredicto es «no pude verificar» (2), "
-                         f"no un pase ni una falla del test:\n{salida}")
+                         f"sin mutantes con efecto el veredicto es «no pude verificar» (2):"
+                         f"\n{salida}")
         self.assertIn("no cambiaban nada", salida,
                       f"y tiene que decir POR QUÉ no pudo:\n{salida}")
 
@@ -27261,10 +27341,23 @@ class TestElGuardiaDeAgentesNoSeDesmienteASiMismo(unittest.TestCase):
         # `opencode agent list` entre backticks para explicar qué falló, y mi primera versión
         # de este test contó esa mención como una segunda lectura. Confundir nombrar con usar
         # es el mismo defecto que el método persigue, al revés.
-        self.assertEqual(1, tramo.count("$(opencode agent list"),
-                         f"hay más de una lectura de la lista entre el juicio y el mensaje, "
-                         f"así que pueden contestar distinto y el veredicto contradecirse:\n"
+        #
+        # Desde T09 la lectura pasa por `primarios_opencode` (el listado se captura en un
+        # archivo porque en una tubería salía truncado). Este test contaba sólo el texto
+        # `$(opencode agent list` y quedó rojo con el código correcto: se cuentan las
+        # lecturas por los DOS caminos, y que la función lea el comando una sola vez.
+        lecturas = tramo.count("$(opencode agent list") + tramo.count("$(primarios_opencode")
+        self.assertEqual(1, lecturas,
+                         f"hay {lecturas} lecturas de la lista entre el juicio y el mensaje: "
+                         f"si son más de una pueden contestar distinto y el veredicto "
+                         f"contradecirse; si es cero, no se juzga ninguna lista:\n"
                          f"{tramo[:400]}")
+        comun = codigo_de(SCRIPTS / "_comun.sh")
+        k = comun.index("primarios_opencode() {")
+        cuerpo = comun[k:comun.index("\n}\n", k)]
+        self.assertEqual(1, cuerpo.count("opencode agent list"),
+                         f"`primarios_opencode` tiene que consultar a OpenCode una sola vez "
+                         f"por llamada:\n{cuerpo}")
 
     def test_ningun_mensaje_vuelve_a_llamar_al_comando(self):
         """Lo que se informa sale de la captura, no de una lectura nueva. Se cuentan las
@@ -27274,7 +27367,10 @@ class TestElGuardiaDeAgentesNoSeDesmienteASiMismo(unittest.TestCase):
         s = self.fuente()
         i = s.index("if ! printf '%s\\n' $PRIMARIOS | grep -qxF")
         tramo = s[i:s.index("plataforma_responde", i)]
-        self.assertEqual(0, tramo.count("$(opencode agent list"),
+        # Por los dos caminos: desde T09 la lectura se hace con `primarios_opencode`, y un
+        # mensaje que la llamara de nuevo sería la misma segunda lectura con otro nombre.
+        relecturas = tramo.count("$(opencode agent list") + tramo.count("primarios_opencode")
+        self.assertEqual(0, relecturas,
                          f"un mensaje vuelve a leer la lista: ésa es la segunda lectura que "
                          f"produjo el veredicto contradictorio\n{tramo[:300]}")
         self.assertIn("$PRIMARIOS", tramo,
