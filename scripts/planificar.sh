@@ -124,7 +124,12 @@ if ! printf '%s\n' $PRIMARIOS | grep -qxF "$AGENTE"; then
   exit 1
 fi
 
-if ! MODELO_SONDA="$(modelo_del_agente "$AGENTE" completo)" plataforma_responde; then
+# La sonda pregunta por el modelo que VA a correr: con `MODELO=` es ése, no el de la config.
+# Antes consultaba siempre el de la config, así que un arquitecto por API quedaba frenado por
+# una caída de ColabHive que no lo tocaba (T21).
+if [ -n "${MODELO:-}" ]; then MODELO_SONDA_G0="$(modelo_con_proveedor "$MODELO")"
+else MODELO_SONDA_G0="$(modelo_del_agente "$AGENTE" completo)"; fi
+if ! MODELO_SONDA="$MODELO_SONDA_G0" plataforma_responde; then
   echo "✗ no se planifica: el modelo de $AGENTE no responde." >&2
   echo "  No es el encargo ni el plan. Esperá que la réplica vuelva y reintentá." >&2
   exit 1

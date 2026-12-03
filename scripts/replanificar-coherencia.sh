@@ -119,7 +119,11 @@ while IFS= read -r rojo; do
   (
     cd "$BASE" || exit 1
     export XDG_DATA_HOME="$BASE/.opencode-data"; mkdir -p "$XDG_DATA_HOME"
-    if [ -n "${MODELO:-}" ]; then COMO=(--model "colabhive/$MODELO"); else COMO=(--agent arquitecto); fi
+    # `--agent` SIEMPRE y `--model` encima, con el lector compartido: es el arreglo que
+    # `replanificar.sh` tiene desde el 2026-11-22 y este hermano no. Con `MODELO=opencode/x`
+    # armaba `colabhive/opencode/x` y además cambiaba el papel por el agente por omisión.
+    COMO=(--agent arquitecto)
+    [ -n "${MODELO:-}" ] && COMO+=(--model "$(modelo_con_proveedor "$MODELO")")
     # EL PEDIDO, AL DISCO: es la ENTRADA del par de entrenamiento. `conservar_pedido_suelto`
     # lo deja junto al transcript del intento, con su prefijo y su timestamp, y guarda además
     # el hash de FORMA.md —la premisa que el pedido referencia y no trae adentro—.

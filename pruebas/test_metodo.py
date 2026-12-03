@@ -11372,7 +11372,7 @@ class TestElPlanificadorPuedeSerDeOtroProveedor(unittest.TestCase):
         """Los dos lanzadores que aceptan `MODELO=` lo fijaban a mano, cada uno en su línea:
         un modelo de otro proveedor no era expresable, y el día que uno lo aprendiera el otro
         seguiría sin saberlo. Es la familia de defectos del repo."""
-        for n in ("planificar.sh", "replanificar.sh"):
+        for n in ("planificar.sh", "replanificar.sh", "replanificar-coherencia.sh"):
             s = codigo_de(SCRIPTS / n)
             if "MODELO" not in s:
                 continue
@@ -11382,6 +11382,29 @@ class TestElPlanificadorPuedeSerDeOtroProveedor(unittest.TestCase):
                              f"{n} arma el prefijo a mano en vez de usar modelo_con_proveedor")
             self.assertIn("modelo_con_proveedor", s,
                           f"{n} acepta MODELO= pero no usa el lector compartido")
+
+    def test_con_otro_modelo_el_papel_sigue_siendo_el_arquitecto(self):
+        """T21. `replanificar-coherencia.sh` tenía el `if/else` que `replanificar.sh` ya había
+        corregido: con `MODELO=` puesto se caía `--agent arquitecto`, y el candidato corría con
+        el prompt, las herramientas y los permisos de otro papel."""
+        for n in ("replanificar.sh", "replanificar-coherencia.sh"):
+            s = codigo_de(SCRIPTS / n)
+            i = s.index('[ -n "${MODELO:-}" ] && COMO+=')
+            previo = s[max(0, i - 200):i]
+            self.assertRegex(previo, r'COMO=\(--agent ',
+                             f"{n}: el modelo pedido no se suma al papel, lo reemplaza")
+            self.assertNotIn("else COMO=", s, f"{n}: volvió el if/else que pierde el papel")
+
+    def test_la_sonda_de_g0_pregunta_por_el_modelo_que_va_a_correr(self):
+        """T21. Con `MODELO=` puesto, la sonda de `planificar.sh` consultaba igual el modelo de
+        la config: un arquitecto por API quedaba frenado por una caída que no lo tocaba."""
+        s = codigo_de(SCRIPTS / "planificar.sh")
+        i = s.index("plataforma_responde; then")
+        tramo = s[max(0, i - 400):i]
+        self.assertIn('modelo_con_proveedor "$MODELO"', tramo,
+                      "la sonda de G0 no mira el modelo pedido con MODELO=")
+        self.assertIn('modelo_del_agente "$AGENTE" completo', tramo,
+                      "sin MODELO=, la sonda dejó de mirar el modelo de la config")
 
     def test_el_lector_distingue_con_proveedor_de_sin_proveedor(self):
         for pedido, espero in (("1af07b1f-5832-4451-a61c-76d1fe43115a",
