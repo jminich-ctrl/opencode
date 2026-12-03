@@ -66,6 +66,23 @@ fi
 # a VERDE, y se detuvo ahí porque quien mira la corrida había editado un archivo mientras
 # corría. Lo que se puede saber antes, se dice antes.
 SUCIO="$(git -C "$RAIZ" status --porcelain | grep -v '^?? ' || true)"
+# En el modo local autónomo nadie commitea el plan entre G0 y G1: `planificar.sh` lo deja
+# escrito y sin commitear, y esta puerta lo rechazaba. Medido el 2026-12-03 al preparar el
+# piloto limpio del catálogo: la corrida «sin intervención» necesitaba una persona para el
+# `git commit`. Si lo único cambiado son el plan y los enunciados, se aceptan acá y se
+# commitean DESPUÉS de que forma, coherencia y cobertura validen. Cualquier otro archivo
+# rastreado y cambiado sigue frenando, y sin AUTONOMO_LOCAL no cambia nada.
+PLAN_SIN_COMMIT=""
+if [ "$AUTONOMO_LOCAL" = "1" ] && [ "$SOLO_VER" != "1" ]; then
+  PREFIJO="$(cd "$BASE" && git rev-parse --show-prefix)"
+  PATRON_PLAN="^$(printf '%s' "$PREFIJO" | sed 's/[.[\*^$]/\\&/g')(PLAN\.md|tareas/[^/]+\.md)$"
+  AJENOS="$(git -C "$RAIZ" status --porcelain | grep -v '^?? ' | cut -c4- | grep -vE "$PATRON_PLAN" || true)"
+  if [ -z "$AJENOS" ]; then
+    PLAN_SIN_COMMIT="$(git -C "$RAIZ" status --porcelain --untracked-files=all | cut -c4- \
+                       | grep -E "$PATRON_PLAN" || true)"
+    SUCIO=""
+  fi
+fi
 if [ -n "$SUCIO" ] && [ "$SOLO_VER" != "1" ]; then
   echo "✗ El tronco tiene cambios sin commitear:" >&2
   echo "$SUCIO" | head -10 | sed 's/^/    /' >&2
@@ -121,6 +138,15 @@ RECORDAR_COB="si-falta"; [ "$SOLO_VER" = "1" ] && RECORDAR_COB=""
 (cd "$BASE" && ENCARGO="${ENCARGO:-OBJETIVO.md}" PLAN=PLAN.md RECORDAR="$RECORDAR_COB" \
    python3 "$AQUI/cobertura.py") || {
   echo "✗ El plan no cubre el encargo. Eso se decide arriba, no acá." >&2; exit 1; }
+if [ -n "$PLAN_SIN_COMMIT" ]; then
+  echo "── G0 automático: se commitea el plan tal como lo dejó el arquitecto"
+  printf '%s\n' "$PLAN_SIN_COMMIT" | sed 's/^/    /'
+  # shellcheck disable=SC2086
+  git -C "$RAIZ" add -- $PLAN_SIN_COMMIT \
+    && git -C "$RAIZ" commit -q -m "G0 automático: plan validado en forma, coherencia y cobertura" \
+         -- $PLAN_SIN_COMMIT \
+    || { echo "✗ no pude commitear el plan validado" >&2; exit 1; }
+fi
 [ "$SOLO_VER" = "1" ] || commitear_cobertura
 
 # El stderr NO va a /dev/null: ahí viajan los dos avisos de que el corte de etapas puede

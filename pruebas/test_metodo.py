@@ -3550,6 +3550,42 @@ class TestVeredictoAutonomoLocal(CasoBase):
         self.assertNotIn("1/3 tests", r.stdout)
         self.assertEqual(1, r.returncode)
 
+    def ensuciar_plan(self):
+        """Lo que deja `planificar.sh`: el plan cambiado y sin commitear."""
+        plan = self.p.dir / "PLAN.md"
+        plan.write_text(plan.read_text() + "\n<!-- vuelta del arquitecto -->\n")
+
+    def test_el_modo_autonomo_commitea_el_plan_validado(self):
+        """Medido al preparar el piloto limpio del 2026-12-03: `planificar.sh` deja el plan
+        sin commitear y esta puerta lo rechazaba, así que la corrida «sin intervención»
+        necesitaba una persona para el commit entre G0 y G1."""
+        self.preparar_encargo(terminada=True, prueba="exit 0\n")
+        self.ensuciar_plan()
+        r = self.correr_todo()
+        salida = r.stdout + r.stderr
+        self.assertEqual(0, r.returncode, salida)
+        self.assertIn("G0 automático", salida)
+        self.assertEqual("", self.p.git("status --porcelain -- PLAN.md").stdout, salida)
+        self.assertIn("G0 automático", self.p.git("log -3 --format=%s").stdout)
+
+    def test_el_modo_autonomo_no_commitea_codigo_junto_al_plan(self):
+        """El control: si además del plan cambió código, el tronco sigue sucio y se frena.
+        Commitear eso sería integrar trabajo que nadie juzgó."""
+        self.preparar_encargo(terminada=True, prueba="exit 0\n")
+        self.ensuciar_plan()
+        self.p.implementar("def f():\n    return 7\n")
+        r = self.correr_todo()
+        self.assertEqual(1, r.returncode, r.stdout + r.stderr)
+        self.assertIn("cambios sin commitear", r.stderr)
+        self.assertNotIn("G0 automático", self.p.git("log -3 --format=%s").stdout)
+
+    def test_sin_modo_autonomo_el_plan_sucio_sigue_frenando(self):
+        self.preparar_encargo(terminada=True, prueba="exit 0\n")
+        self.ensuciar_plan()
+        r = self.correr_todo(autonomo=0)
+        self.assertNotEqual(0, r.returncode)
+        self.assertNotIn("G0 automático", self.p.git("log -3 --format=%s").stdout)
+
     def test_el_ensayo_del_plan_no_ejecuta_la_prueba_de_uso(self):
         self.preparar_encargo(terminada=False, prueba="ln -s inexistente testigo\nexit 1\n")
         r = self.correr_todo(solo_ver=1)
