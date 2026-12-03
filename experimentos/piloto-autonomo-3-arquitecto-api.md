@@ -30,8 +30,9 @@ invalida una corrida»).
 Al terminar, una sonda con `--print-logs` dio, para big-pickle y deepseek:
 `AI_APICallError: Free usage limit reached. Free models work in OpenCode; subscribe to
 OpenCode Go to keep going`. **Se agotó la cuota gratuita de OpenCode** en algún punto de
-la vuelta 2 de nemotron. Los tres cortes idénticos de 378 s son los tres techos del arnés
-(3 intentos × 90 s de inactividad más el arranque), no tres modelos fallando.
+la vuelta 2 de nemotron. Los tres cortes de 378 s idénticos apuntan a una causa común, no a tres
+modelos fallando. Cada uno tiene **un solo** corte por inactividad registrado; de dónde
+salen los 378 s no lo verifiqué (⊘).
 
 ### Defecto del instrumento que esto expuso
 
