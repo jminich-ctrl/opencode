@@ -16,4 +16,31 @@ deliberá distinto. Que cierra autónomo completo: 15 %.
 
 ## Resultado
 
-Pendiente.
+**Anulado por la plataforma, sin dato sobre los modelos.** Es una causa de anulación
+declarada en el diseño del experimento (`preregistro-metodo-vs-arnes-minimo.md`, «Qué
+invalida una corrida»).
+
+| Candidato | Vueltas | Segundos | Qué pasó |
+|---|---:|---:|---|
+| `nemotron-3.5-super-vl-free` | 2 | 471 | vuelta 1: escribió un plan, con rojos del modelo (T06 y T07 cruzan capas; requisitos sin cubrir). Vuelta 2: cortada |
+| `hy4-flash-free` | 1 | 378 | cortado sin pasar del encabezado |
+| `deepseek-v4.1-flash-free` | 1 | 378 | ídem |
+| `big-pickle` | 1 | 378 | ídem |
+
+Al terminar, una sonda con `--print-logs` dio, para big-pickle y deepseek:
+`AI_APICallError: Free usage limit reached. Free models work in OpenCode; subscribe to
+OpenCode Go to keep going`. **Se agotó la cuota gratuita de OpenCode** en algún punto de
+la vuelta 2 de nemotron. Los tres cortes idénticos de 378 s son los tres techos del arnés
+(3 intentos × 90 s de inactividad más el arranque), no tres modelos fallando.
+
+### Defecto del instrumento que esto expuso
+
+Sin `--print-logs`, `opencode run` no imprime el error del proveedor. El arnés informó
+«el agente no respondió: inactividad 90s», que acusa al sujeto equivocado: el proveedor
+respondió con un rechazo claro, y el rechazo quedó en un log que nadie lee. Queda
+anotado. No se corrige acá: tocaría cómo el método lanza cada agente.
+
+### Qué falta para seguir
+
+Un arquitecto por API **con cuota**: una credencial de pago (`opencode auth login`), o
+la suscripción OpenCode Go. Es una decisión de gasto, y le corresponde al dueño del repo.
