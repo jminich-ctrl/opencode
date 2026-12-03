@@ -6641,6 +6641,75 @@ class TestMutar(CasoBase):
         return correr(f"BASE={base} CODIGO=src SUITE='python3 -m unittest discover -s tests -t . -q' "
                       f"python3 {SCRIPTS}/mutar.py", self.p.dir, **env)
 
+    def test_interrumpir_restaura_el_codigo_y_termina_la_suite(self):
+        """Corta una mutación y un centinela mientras la suite los tiene aplicados."""
+        import signal
+
+        self.p.implementar("def f():\n    return 42\n")
+        self.assertEqual(0, self.p.git("add -A && git commit -qm candidata").returncode)
+        ruta = self.p.dir / "src" / "cosa.py"
+        original = ruta.read_bytes().replace(b"\n", b"\r\n")
+        marca = self.p.dir / "suite-en-mutacion"
+        monitor = """
+import os, sys, time
+from pathlib import Path
+
+codigo = Path("src/cosa.py").read_text()
+fase = sys.argv[1]
+if (fase == "mutante" and "return 43" in codigo
+        or fase == "centinela" and "centinela-mutar" in codigo):
+    temporal = Path("suite-por-iniciar")
+    temporal.write_text(str(os.getpid()))
+    temporal.replace("suite-en-mutacion")
+    time.sleep(30)
+"""
+        for fase, senal in (("mutante", signal.SIGTERM), ("centinela", signal.SIGINT)):
+            with self.subTest(fase=fase, senal=senal):
+                ruta.write_bytes(original)
+                marca.unlink(missing_ok=True)
+                suite = "exec " + shlex.join([sys.executable, "-c", monitor, fase])
+                env = dict(os.environ, BASE="HEAD~1", CODIGO="src", SUITE=suite, LIMITE="5")
+                proc = subprocess.Popen(
+                    [sys.executable, str(SCRIPTS / "mutar.py")], cwd=self.p.dir, env=env,
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                )
+                pid_suite = None
+                try:
+                    limite = time.monotonic() + 5
+                    while not marca.exists() and proc.poll() is None and time.monotonic() < limite:
+                        time.sleep(0.02)
+                    self.assertTrue(marca.exists(), f"no arrancó la pasada de {fase}")
+                    pid_suite = int(marca.read_text())
+                    self.assertNotEqual(original, ruta.read_bytes())
+                    proc.send_signal(senal)
+                    salida, _ = proc.communicate(timeout=5)
+                    self.assertEqual(original, ruta.read_bytes(), salida)
+                    self.assertEqual(128 + senal, proc.returncode, salida)
+                    with self.assertRaises(ProcessLookupError):
+                        os.kill(pid_suite, 0)
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.communicate(timeout=5)
+                    if pid_suite is not None:
+                        try:
+                            os.kill(pid_suite, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+
+    def test_intercambia_los_argumentos_de_la_llamada_interna(self):
+        """La llamada externa no admite el intercambio seleccionado para la interna."""
+        self.p.implementar("def f(a, b):\n    return str(pow(a, b))\n")
+        (self.p.dir / "tests" / "test_cosa.py").write_text(
+            "import unittest\nfrom src.cosa import f\n\n"
+            "class TestCosa(unittest.TestCase):\n"
+            "    def test_potencia(self):\n"
+            '        self.assertEqual(f(2, 3), "8")\n')
+        self.assertEqual(0, self.p.git("add -A && git commit -qm candidata").returncode)
+        r = self.mutar()
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn("1 mutante(s) probados", r.stdout)
+
     # Una implementación con DOCE asignaciones que ningún test mira: doce sobrevivientes,
     # dos más que el tope de la lista.
     DOCE = ("def f():\n    return 42\n\n\ndef g(n):\n"

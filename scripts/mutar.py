@@ -41,6 +41,7 @@ import signal
 import re
 import subprocess
 import sys
+from contextlib import contextmanager
 
 BASE = os.environ.get("BASE", "HEAD~1")
 SUITE = os.environ.get("SUITE", "python3 -m unittest discover -s tests -t . -q")
@@ -428,6 +429,39 @@ def invalidar_bytecode(archivo):
 TOPE = [None]
 
 
+class InterrupcionMutacion(SystemExit):
+    """Termina la mutación con el código de la señal recibida."""
+
+
+def interrumpir_mutacion(numero, _marco):
+    """Interrumpe la espera de la suite y permite restaurar el archivo."""
+    for senal in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(senal, signal.SIG_IGN)
+    raise InterrupcionMutacion(128 + numero)
+
+
+@contextmanager
+def codigo_temporal(archivo, codigo):
+    """Aplica el código de una pasada y repone los bytes originales al salir."""
+    original = archivo.read_bytes()
+
+    def reponer():
+        archivo.write_bytes(original)
+        invalidar_bytecode(archivo)
+
+    try:
+        try:
+            archivo.write_text(codigo)
+            invalidar_bytecode(archivo)
+            yield
+        finally:
+            reponer()
+    except InterrupcionMutacion:
+        # La primera señal también puede llegar en medio de la restauración.
+        reponer()
+        raise
+
+
 def correr():
     """La suite, con tope de tiempo. Un mutante que CUELGA el programa cuenta como MUERTO.
 
@@ -450,12 +484,14 @@ def correr():
                             stderr=subprocess.DEVNULL, start_new_session=True)
     try:
         return proc.wait(timeout=TOPE[0]) == 0
-    except subprocess.TimeoutExpired:
+    except (subprocess.TimeoutExpired, InterrupcionMutacion) as error:
         try:
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            os.killpg(proc.pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
             proc.kill()
         proc.wait()
+        if isinstance(error, InterrupcionMutacion):
+            raise
         return False          # colgarse ES una diferencia observable: el mutante muere
 
 
@@ -497,6 +533,15 @@ def calibrar_tope():
     return ok, tardo
 
 
+def nodo_equivalente(arbol, nodo):
+    """Encuentra el mismo nodo tras volver a parsear el archivo."""
+    campos = ("lineno", "col_offset", "end_lineno", "end_col_offset")
+    posicion = tuple(getattr(nodo, campo, None) for campo in campos)
+    return next((otro for otro in ast.walk(arbol)
+                 if type(otro) is type(nodo)
+                 and tuple(getattr(otro, campo, None) for campo in campos) == posicion), None)
+
+
 def sentencia_de(arbol, linea, nodo):
     """La sentencia que hay que reemplazar para preguntar por `linea`.
 
@@ -505,8 +550,7 @@ def sentencia_de(arbol, linea, nodo):
     `raise` no es una expresión y el archivo no compilaría.
     """
     if isinstance(nodo, ast.stmt):
-        return next((x for x in ast.walk(arbol)
-                     if getattr(x, "lineno", None) == linea and type(x) is type(nodo)), None)
+        return nodo_equivalente(arbol, nodo)
     for padre in ast.walk(arbol):
         for hijo in ast.iter_child_nodes(padre):
             if getattr(hijo, "lineno", None) == linea and isinstance(hijo, ast.stmt):
@@ -541,14 +585,10 @@ def nunca_se_ejecuta(archivo, linea, nodo, original):
         if objetivo is None:
             return None                     # no se pudo preguntar: no se afirma nada
         tocado = ast.fix_missing_locations(Mutador(objetivo, centinela=True).visit(arbol))
-        archivo.write_text(ast.unparse(tocado))
-        invalidar_bytecode(archivo)
-        return correr()                     # la suite pasa con la excepción puesta
+        with codigo_temporal(archivo, ast.unparse(tocado)):
+            return correr()                 # la suite pasa con la excepción puesta
     except (SyntaxError, ValueError, RecursionError):
         return None
-    finally:
-        archivo.write_text(original)
-        invalidar_bytecode(archivo)
 
 
 def lineas_cambiadas(archivo):
@@ -620,10 +660,7 @@ def main():
         original = archivo.read_text()
         try:
             arbol = ast.parse(original)
-            # Hay que ubicar el nodo equivalente en el árbol nuevo, por línea y tipo.
-            objetivo = next((x for x in ast.walk(arbol)
-                             if getattr(x, "lineno", None) == linea
-                             and type(x) is type(nodo)), None)
+            objetivo = nodo_equivalente(arbol, nodo)
             if objetivo is None:
                 continue
             mutado = ast.fix_missing_locations(Mutador(objetivo).visit(arbol))
@@ -644,16 +681,12 @@ def main():
             if ast.dump(mutado) == ast.dump(ast.parse(original)):
                 sin_efecto += 1
                 continue
-            archivo.write_text(ast.unparse(mutado))
-            invalidar_bytecode(archivo)
-            if correr():          # la suite pasó CON el código mutado: nadie lo verifica
-                sobrevivientes.append([archivo, linea, que,
-                                       original.split("\n")[linea - 1], nodo, original])
+            with codigo_temporal(archivo, ast.unparse(mutado)):
+                if correr():      # la suite pasó CON el código mutado: nadie lo verifica
+                    sobrevivientes.append([archivo, linea, que,
+                                           original.split("\n")[linea - 1], nodo, original])
         except (SyntaxError, ValueError, RecursionError):
             continue
-        finally:
-            archivo.write_text(original)
-            invalidar_bytecode(archivo)
 
     probados = len(todos) - sin_efecto
     if sin_efecto:
@@ -720,4 +753,10 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    for senal in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(senal, interrumpir_mutacion)
+    try:
+        sys.exit(main())
+    except InterrupcionMutacion as error:
+        print("  ✗ mutación interrumpida", file=sys.stderr)
+        sys.exit(error.code)
