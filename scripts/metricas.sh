@@ -32,6 +32,19 @@ import collections, csv, os, statistics, sys
 sys.path.insert(0, os.environ["AQUI_SCRIPTS"])
 from _atribucion import reparto
 
+# Las etiquetas del reparto, en un solo lugar: las usan el bloque de cortes y el de cada fase.
+DE_QUIEN = {
+    "plataforma":          "la plataforma",
+    "nuestro_techo":       "NUESTRO techo de tiempo",
+    "nuestro_instrumento": "NUESTRO instrumento",
+    "entorno_del_proyecto": "el entorno del proyecto",
+    "herramienta":         "la herramienta (OpenCode)",
+    "del_modelo":          "el modelo",
+    "codigo_http_ambiguo": "un código HTTP a secas: NO atribuible desde el motivo",
+    "linea_de_herramienta": "⊘ una línea de herramienta de OpenCode: el motivo no dice la causa",
+    "sin_clasificar":      "⊘ sin clasificar",
+}
+
 proyecto = os.environ["PROY"]
 _lector = csv.DictReader(open(os.environ["REGISTRO"]))
 campos = _lector.fieldnames or []
@@ -167,6 +180,14 @@ if por_tarea:
         print(f"  · fase «{et}»: {len(fs)} intento(s) — "
               + ", ".join(f"{v.count(x)} {x}" for x in ("VERDE", "ROJO", "ERROR") if v.count(x))
               + ". NO entran en la tasa de arriba: es otra población.")
+        # Y de quién son los que no llegaron a verde. Hasta el 2026-12-03 esta línea publicaba
+        # la cuenta y nunca el reparto (`HANDOFF.md` §2.1): la primera vez que alguien agrupó
+        # estos fallos por causa fue a mano, y 33 de 70 eran una línea de herramienta.
+        no_verdes = [f.get("motivo", "") for f in fs if f["veredicto"] != "VERDE"]
+        if no_verdes:
+            print(f"    de quién son los {len(no_verdes)} que no llegaron a verde, por su motivo:")
+            for cat, n in sorted(reparto(no_verdes).items(), key=lambda kv: -kv[1]):
+                print(f"      {n:3}  {DE_QUIEN.get(cat, cat)}")
     if "sin etapa" in por_etapa:
         print(f"  ⊘ {len(por_etapa['sin etapa'])} fila(s) sin etapa: escritas antes de que la")
         print("     columna existiera. Son de implementación —el otro escritor no anotaba—,")
@@ -259,16 +280,6 @@ if errores:
     # El sesgo iba en una sola dirección —mejoraba lo nuestro y empeoraba lo de ellos—, que es
     # lo que `_comun.sh:416` nombra como la peor clase de contaminación. Un total con la
     # etiqueta equivocada es peor que no publicar nada.
-    DE_QUIEN = {
-        "plataforma":          "la plataforma",
-        "nuestro_techo":       "NUESTRO techo de tiempo",
-        "nuestro_instrumento": "NUESTRO instrumento",
-        "entorno_del_proyecto": "el entorno del proyecto",
-        "herramienta":         "la herramienta (OpenCode)",
-        "del_modelo":          "el modelo",
-        "codigo_http_ambiguo": "un código HTTP a secas: NO atribuible desde el motivo",
-        "sin_clasificar":      "⊘ sin clasificar",
-    }
     rep_err = reparto(f.get("motivo", "") for f in filas if f["veredicto"] == "ERROR")
     print(f"Intentos que no terminaron: {errores} ({errores * 100 // total_int}%), y de quién son:")
     for cat, n in sorted(rep_err.items(), key=lambda kv: -kv[1]):

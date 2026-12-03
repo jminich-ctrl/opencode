@@ -491,7 +491,9 @@ while [ "$YA_VALIDA" -eq 0 ] && [ "$vuelta" -lt "$INTENTOS" ]; do
   echo "── vuelta $vuelta/$INTENTOS · $AGENTE"
   # Byte donde empieza ESTA vuelta: el log se acumula entre vueltas y entre corridas, así
   # que sin la marca el diagnóstico de abajo leería deliberación de ayer.
-  DESDE_BYTE="$(wc -c < "$log" 2>/dev/null | xargs || echo 0)"
+  # El `2>/dev/null` va afuera de la redirección: en la primera vuelta el log no existe,
+  # y el error de `< "$log"` lo emite bash antes de que el `2>` de `wc` exista.
+  DESDE_BYTE="$( { wc -c < "$log" | xargs; } 2>/dev/null)"; DESDE_BYTE="${DESDE_BYTE:-0}"
   HUELLA_VUELTA="$(huella_del_plan)"
   # TECHO PROPIO. Hasta el 2026-11-26 esta era la ÚNICA invocación de agente del método sin
   # `con_limite`: `correr-tarea.sh` y `escribir-tests.sh` ya lo usaban. El arreglo vivía en

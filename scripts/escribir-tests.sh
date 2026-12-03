@@ -204,6 +204,9 @@ emitir_veredicto() {
   # `|| true` como el emisor de arriba: un registro perdido es un dato menos, una corrida
   # caída por el registro es una medición perdida. Lo agregué sin esto y el test
   # `test_el_veredicto_nunca_tira_la_corrida` lo atrapó — el invariante estaba escrito.
+  # El motivo de la fila es el veredicto de ESTE intento, el que llegó como `$2`. Sólo en un
+  # ROJO: un corte de plataforma (ERROR) no tiene veredicto del arnés y conserva su huella.
+  MOTIVO_DEL_ARNES="$([ "$_ver_reg" = ROJO ] && printf '%s' "${2:-}")" \
   anotar_intento "$id" "$_ver_reg" \
     "${SEGUNDOS_DEL_INTENTO:-0}" "$(modelo_del_agente "$AGENTE" 2>/dev/null | cut -c1-8)" \
     "${log:-}" escribir-tests 2>/dev/null || true

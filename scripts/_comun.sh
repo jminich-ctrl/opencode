@@ -1840,6 +1840,10 @@ anotar_intento() {
   # arreglar la huella es a propósito: el registro no puede depender de que quien lo
   # alimenta se porte bien.
   [ -n "$log" ] && motivo="$(huella_de_falla "$log" 2>/dev/null | tr ',;"\n\r' '     ' | cut -c1-80)"
+  # Si el arnés emitió su propio veredicto, ése es el motivo. `escribir-tests.sh` lo tiene en
+  # `MOTIVO_TESTS` y registraba en su lugar la huella del transcript del agente: el síntoma
+  # en vez de la causa (`HANDOFF.md` §2.2).
+  [ -n "${MOTIVO_DEL_ARNES:-}" ] && motivo="$(printf '%s' "$MOTIVO_DEL_ARNES" | tr ',;"\n\r' '     ' | cut -c1-80)"
   mkdir -p "$(dirname "$reg")"
   # `concurrencia`: corridas de agente vivas al arrancar ésta. Va como COLUMNA y no como nota
   # al pie porque es lo que decide si la fila sirve para medir tiempo: el mismo modelo pasa de
@@ -2085,8 +2089,16 @@ huella_de_falla() {
   # archivos distintos daba la misma huella y el método lo leía como la misma falla.
   #
   # `escribir-tests.sh` ya tenía esta lección escrita; este camino no la había aprendido.
-  awk '{ l[NR] = $0; if ($0 == "=== gate ===") g = NR }
-       END { for (i = g + 1; i <= NR; i++) print l[i] }' "$log" \
+  # Sin colores y sin las líneas de herramienta de OpenCode. Un transcript sin
+  # `=== gate ===` —el de `escribir-tests.sh`— se recorre entero, y ahí el primer `✗` era
+  # casi siempre `✗ Read <ruta> failed`: el agente leyó un archivo que todavía no existía y
+  # siguió trabajando. Medido el 2026-12-03 sobre 70 fallos de esa fase: 33 quedaron
+  # registrados con ese motivo, que no causó ninguno
+  # (`experimentos/reparto-por-causa-2026-12-03.md`).
+  sed "s/$(printf '\033')\[[0-9;]*m//g" "$log" \
+    | grep -vE '^✗ [A-Z][A-Za-z]* .* failed$' \
+    | awk '{ l[NR] = $0; if ($0 == "=== gate ===") g = NR }
+       END { for (i = g + 1; i <= NR; i++) print l[i] }' \
     | awk '/✗/ && !vi { vi = 1; print; next }
            vi && /^ +[^ ]/ && !/^ *[✗✓⊘·]/ && n < 3 { print; n++; next }
            vi { exit }' \
