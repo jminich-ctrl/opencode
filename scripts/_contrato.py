@@ -39,6 +39,47 @@ import pathlib
 import subprocess
 import re
 import sys
+import unicodedata
+
+
+def nodos_internos_del_test(arbol):
+    """Los nodos cuyas claves son datos del propio test y no un contrato de la tarea.
+
+    Medido el 2026-12-02 en T07 del piloto de catálogo: el chequeo acusó `href`, `name`,
+    `value` y `poll_interval`, y ninguna la obligaba el test a la implementación. Las tres
+    primeras eran atributos del DOM que lee el `HTMLParser` del propio test
+    (`attrs.get("href")`); la cuarta, un argumento de `serve_forever` pasado como
+    `threading.Thread(..., kwargs={"poll_interval": 0.01})`. El rojo mandó a reescribir un
+    parser correcto y costó una intervención.
+
+    Se excluyen por FORMA, no por nombre: todo lo que está dentro de una clase que hereda de
+    `HTMLParser`, y el diccionario literal que se entrega como argumentos con nombre —el
+    valor de `kwargs=` o un `**{...}`—, cuyas claves son nombres de parámetro. Una lista de
+    nombres de atributos HTML dejaría pasar un `name` o un `value` que sí sea de producto.
+    """
+    internos = set()
+    for n in ast.walk(arbol):
+        if isinstance(n, ast.ClassDef) and any(
+                (getattr(b, "id", None) or getattr(b, "attr", "")) == "HTMLParser"
+                for b in n.bases):
+            internos.update(id(h) for h in ast.walk(n))
+        if isinstance(n, ast.Call):
+            for k in n.keywords:
+                if (k.arg in (None, "kwargs")) and isinstance(k.value, ast.Dict):
+                    internos.add(id(k.value))
+    return internos
+
+
+def sin_tildes(texto):
+    """El texto sin marcas diacríticas: «título» se lee como `titulo`.
+
+    Un enunciado en castellano nombra el campo en prosa —«busca en título o descripción»—
+    y el test lo escribe como identificador. Medido en el mismo T07: `titulo` y
+    `descripcion` estaban declarados y se acusaron por la tilde.
+    """
+    return "".join(c for c in unicodedata.normalize("NFKD", texto)
+                   if not unicodedata.combining(c))
+
 
 # Claves de acceso a un dict en el test: `x["clave"]`, y las que se afirman presentes.
 def claves_que_obliga(texto):
@@ -47,7 +88,10 @@ def claves_que_obliga(texto):
     except SyntaxError:
         return set()
     claves = set()
+    internos = nodos_internos_del_test(arbol)
     for n in ast.walk(arbol):
+        if id(n) in internos:
+            continue
         # `algo["clave"]`
         if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) \
                 and isinstance(n.slice.value, str):
@@ -124,7 +168,7 @@ def main(ruta_test, ruta_tarea, proyecto="."):
     claves = claves_que_obliga(test.read_text())
     if not claves:
         return 0
-    enunciado = tarea.read_text()
+    enunciado = sin_tildes(tarea.read_text())
     # Nombradas en el enunciado, en cualquier parte: entre backticks, en una firma, en prosa.
     # No se exige una forma porque lo que se mide es si la PALABRA está, no cómo se escribió.
     columnas = columnas_del_esquema(proyecto)

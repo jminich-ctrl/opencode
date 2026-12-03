@@ -19865,6 +19865,75 @@ class TestUnTestNoPuedeObligarUnContratoQueElEnunciadoNoDeclara(unittest.TestCas
         self.assertEqual(self.correr_chequeo(d).returncode, 0,
                          "una columna del esquema no la inventó el test")
 
+    PARSER = (
+        "from html.parser import HTMLParser\n\n\n"
+        "class _HTML(HTMLParser):\n"
+        "    def __init__(self):\n"
+        "        super().__init__()\n"
+        "        self.etiquetas = []\n\n"
+        "    def handle_starttag(self, tag, attrs):\n"
+        "        self.etiquetas.append((tag, dict(attrs)))\n\n"
+        "    def hrefs(self):\n"
+        "        return [a.get('href') for t, a in self.etiquetas if t == 'a']\n\n"
+        "    def valores(self, nombre):\n"
+        "        return [a['value'] for t, a in self.etiquetas if a.get('name') == nombre]\n\n\n")
+
+    def test_los_atributos_que_lee_un_parser_html_no_son_contrato(self):
+        """Medido el 2026-12-02 en T07 del piloto de catálogo: `href`, `name` y `value` se
+        acusaron como contrato inventado, y eran los atributos del DOM que lee el
+        `HTMLParser` del propio test. El rojo mandó a reescribir un parser correcto."""
+        d = self.proyecto("def pagina() -> str:\n    \"\"\"Devuelve el HTML.\"\"\"",
+                          self.PARSER + "def test_pagina():\n    p = _HTML()\n"
+                          "    p.feed(pagina())\n    assert p.hrefs() == ['/']\n")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 0,
+                         f"acusó los atributos del parser del test:\n{r.stdout}{r.stderr}")
+
+    def test_la_misma_clave_fuera_del_parser_sigue_marcada(self):
+        """El control: la exclusión es por FORMA. Un `href` que el test exige en el dict que
+        devuelve la implementación es un contrato, y si el enunciado no lo nombra lo inventó
+        el test."""
+        d = self.proyecto("def enlace() -> dict:\n    \"\"\"Devuelve el enlace.\"\"\"",
+                          self.PARSER + "def test_enlace():\n"
+                          "    assert enlace().get('href') == '/'\n")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+        self.assertIn("href", r.stdout, r.stdout)
+
+    def test_los_argumentos_con_nombre_no_son_contrato(self):
+        """`threading.Thread(..., kwargs={"poll_interval": 0.01})` en T07 del piloto: las
+        claves de un dict que se entrega como argumentos con nombre son nombres de
+        parámetro, no datos que la implementación devuelve. Igual con `**{...}`."""
+        d = self.proyecto("def servir() -> None:\n    \"\"\"Atiende pedidos.\"\"\"",
+                          "import threading\n\n\ndef test_servir():\n"
+                          "    h = threading.Thread(target=servir, kwargs={'poll_interval': 0.01})\n"
+                          "    h.start()\n    h.join(**{'timeout': 1})\n")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 0,
+                         f"acusó argumentos con nombre como contrato:\n{r.stdout}{r.stderr}")
+
+    def test_la_misma_clave_como_dato_sigue_marcada(self):
+        """El control de la exclusión de argumentos: `poll_interval` como clave del dict que
+        se compara con lo que devuelve la implementación sí es un contrato."""
+        d = self.proyecto("def config() -> dict:\n    \"\"\"Devuelve la config.\"\"\"",
+                          "def test_config():\n"
+                          "    assert config() == {'poll_interval': 0.01}\n")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+        self.assertIn("poll_interval", r.stdout, r.stdout)
+
+    def test_un_campo_nombrado_con_tilde_esta_declarado(self):
+        """El enunciado en castellano nombra el campo en prosa —«título»— y el test lo
+        escribe como identificador. En T07 del piloto `titulo` y `descripcion` estaban
+        declarados así y se acusaron por la tilde."""
+        d = self.proyecto("def aviso() -> dict:\n"
+                          "    \"\"\"Devuelve el aviso con su título y su descripción.\"\"\"",
+                          "def test_aviso():\n"
+                          "    assert aviso() == {'titulo': 'a', 'descripcion': 'b'}\n")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 0,
+                         f"acusó campos que el enunciado nombra con tilde:\n{r.stdout}")
+
     def test_un_proyecto_SIN_base_de_datos_igual_se_audita(self):
         """CERO columnas no es «no pude leer»: es un proyecto sin base, y ahí ninguna clave
         puede ser columna, así que todas las no declaradas las inventó el test.
