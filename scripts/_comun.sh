@@ -1216,31 +1216,97 @@ conservar_intento() {
   #
   # Si no hay `.base-ref` o no se puede resolver, se degrada a HEAD —lo de hoy— y no se cae:
   # un ⊘ no es un «no».
-  local infra='\.opencode-data|\.tarea\.log|\.pedido\.txt|\.tests\.log|\.log|\.corte|\.base-ref|\.tests-base|\.venv|_env/|\.entorno|node_modules|package-lock\.json|__pycache__|\.oc/'
-  local sucios base
-  base="$(cat "$wt/.base-ref" 2>/dev/null)"
-  git -C "$wt" rev-parse --verify "${base:-HEAD}" >/dev/null 2>&1 || base=""
-  base="${base:-HEAD}"
-  sucios="$( { git -C "$wt" diff --name-only "$base" 2>/dev/null; \
-               git -C "$wt" ls-files --others --exclude-standard 2>/dev/null; } \
-             | grep -vE "$infra" | sort -u | grep . || true)"
+  local sucios
+  sucios="$(archivos_del_agente "$wt")"
   if [ -n "$sucios" ]; then
     mkdir -p "$dest"
-    { git -C "$wt" diff "$base" -- $sucios 2>/dev/null
-      # Los archivos nuevos no salen en `diff HEAD`: van con /dev/null como origen.
-      for f in $sucios; do
-        git -C "$wt" ls-files --error-unmatch "$f" >/dev/null 2>&1 && continue
-        [ -f "$wt/$f" ] || continue
-        git -C "$wt" diff --no-index -- /dev/null "$f" 2>/dev/null
-      done
     # EL MISMO `$ts` QUE EL TRANSCRIPT, no un `date` propio. Medido el 2026-11-29 sobre los
     # 119 parches en disco: 18 tenían un timestamp que no coincidía con NINGÚN log, porque
     # esta línea calculaba el suyo y el bucle de arriba el suyo, a setenta líneas de
     # distancia. Esos 18 intentos tienen su salida en un archivo que no se puede unir con su
     # entrada ni con su transcript: para el dataset están perdidos aunque estén en el disco.
-    } > "$dest/parche-$ts.diff"
+    parche_del_worktree "$wt" > "$dest/parche-$ts.diff"
     echo "     (intento conservado en $dest: transcript y parche de $(echo "$sucios" | grep -c .) archivo/s)"
   fi
+}
+
+# La base fijada del worktree, o HEAD si no hay `.base-ref` o no se resuelve: un ⊘ no es
+# un «no». Ver el comentario del parche en `conservar_intento`.
+base_del_worktree() {
+  local wt="$1" base
+  base="$(cat "$wt/.base-ref" 2>/dev/null)"
+  git -C "$wt" rev-parse --verify "${base:-HEAD}" >/dev/null 2>&1 || base=""
+  printf '%s' "${base:-HEAD}"
+}
+
+# Los archivos que escribió el agente contra la base fijada, sin la infraestructura que
+# prepara el método. Uno por línea.
+archivos_del_agente() {
+  local wt="$1" base
+  local infra='\.opencode-data|\.tarea\.log|\.pedido\.txt|\.tests\.log|\.log|\.corte|\.base-ref|\.tests-base|\.venv|_env/|\.entorno|node_modules|package-lock\.json|__pycache__|\.oc/'
+  base="$(base_del_worktree "$wt")"
+  { git -C "$wt" diff --name-only "$base" 2>/dev/null; \
+    git -C "$wt" ls-files --others --exclude-standard 2>/dev/null; } \
+    | grep -vE "$infra" | sort -u | grep . || true
+}
+
+# El parche de lo que escribió el agente, aplicable con `git apply` desde la raíz del repo.
+# Es el que `conservar_intento` guarda y el que `parche_reanudable` reaplica: uno solo.
+parche_del_worktree() {
+  local wt="$1" base sucios f
+  base="$(base_del_worktree "$wt")"
+  sucios="$(archivos_del_agente "$wt")"
+  [ -n "$sucios" ] || return 1
+  git -C "$wt" diff --binary "$base" -- $sucios 2>/dev/null
+  # Los archivos nuevos no salen en `diff HEAD`: van con /dev/null como origen.
+  for f in $sucios; do
+    git -C "$wt" ls-files --error-unmatch "$f" >/dev/null 2>&1 && continue
+    [ -f "$wt/$f" ] || continue
+    ( cd "$wt" && git diff --binary --no-index -- /dev/null "$f" 2>/dev/null )
+  done
+  return 0
+}
+
+# ¿El único rojo del gate en este log es la mutación (paso 4b)? 0 sí, 1 no.
+#
+# Se exige que el gate haya dado ROJO, que todos sus ✗ caigan en la sección 4b y que sean
+# tantos como los fallos que el gate contó: un ⊘ que el gate cuente como fallo sin ✗ deja
+# los números distintos y no se reanuda.
+solo_rojo_de_mutacion() {
+  local log="$1"
+  [ -f "$log" ] || return 1
+  awk '{ gsub(/\033\[[0-9;]*m/, "") }
+       $0 == "=== gate ===" { g = 1; next }
+       !g { next }
+       /^── / { sec = $2; sub(/\.$/, "", sec); next }
+       /^GATE ROJO \(/ { rojo = 1; n = $3; sub(/^\(/, "", n); next }
+       /✗/ { if (sec == "4b") m++; else otro = 1 }
+       END { exit !(rojo && m > 0 && !otro && m == n + 0) }' "$log"
+}
+
+# Si el intento anterior de esta tarea puede reanudarse, escribe su parche en un temporal e
+# imprime la ruta. Sale 1 sin imprimir nada si no corresponde.
+#
+# Medido el 2026-12-03 en T07 del piloto de catálogo: cuatro reintentos abrieron un worktree
+# nuevo desde la base, y el código que ya pasaba la suite y el alcance —sólo sobrevivía un
+# mutante— se perdía con el worktree. El cierre necesitó que una persona le pasara a mano el
+# diff del intento anterior al siguiente. Reanudar conserva ese trabajo, y sólo cuando es el
+# mismo problema: la base fijada del intento es el HEAD de hoy (mismos tests, mismo
+# enunciado) y el único rojo del gate fue la mutación. Si la base se movió, el parche se
+# escribió contra otro contrato y se arranca de cero.
+parche_reanudable() {
+  local wt="$1" raiz="$2" base actual tmp
+  [ -d "$wt" ] || return 1
+  solo_rojo_de_mutacion "$wt/.tarea.log" || return 1
+  base="$(cat "$wt/.base-ref" 2>/dev/null)"
+  actual="$(git -C "$raiz" rev-parse HEAD 2>/dev/null)"
+  [ -n "$base" ] && [ "$base" = "$actual" ] || return 1
+  tmp="$(mktemp)" || return 1
+  if ! parche_del_worktree "$wt" > "$tmp" || [ ! -s "$tmp" ]; then
+    rm -f "$tmp"
+    return 1
+  fi
+  printf '%s\n' "$tmp"
 }
 
 # El VEREDICTO del arnés, al lado del transcript y del parche.

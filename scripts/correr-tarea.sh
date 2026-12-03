@@ -48,6 +48,13 @@ lanzar() {
   # NO viajan. Commiteá antes de lanzar.
   local wt="$RAIZ/../trabajo-$id"
   archivo="$wt/$PROYECTO/tareas/$nombre_tarea"
+  # En un reintento cuyo único rojo fue la mutación, el código del intento anterior se
+  # reaplica en el worktree nuevo en vez de tirarse. Ver `parche_reanudable` en _comun.sh:
+  # exige la misma base fijada que el HEAD de hoy. Se lee ANTES de borrar el worktree.
+  local reanudar=""
+  if [ -n "${MOTIVO:-}" ] && [ "${REANUDAR:-1}" = "1" ]; then
+    reanudar="$(parche_reanudable "$wt" "$RAIZ")" || reanudar=""
+  fi
   # El transcript del intento anterior, ANTES de borrar el worktree. Es el único lugar
   # donde está escrito por qué falló. Lo agregué primero a escribir-tests.sh y no acá, y
   # volví a perder un log en este camino: arreglar un lado y no el otro es el patrón que
@@ -130,6 +137,19 @@ lanzar() {
     fi
   fi
 
+  # Después de la línea base, que es el estado ANTES del agente: el parche reanudado es
+  # trabajo del agente y no entra en ella.
+  local AVISO_REANUDADO=""
+  if [ -n "$reanudar" ]; then
+    if git -C "$wt" apply --binary "$reanudar" 2>/dev/null; then
+      AVISO_REANUDADO="Tu intento anterior ya está aplicado en este worktree: pasó la suite y el alcance, y el gate sólo encontró mutantes vivos. Partí de ese código y no lo reescribas desde cero. "
+      echo "  · $id: reanuda sobre el parche del intento anterior (misma base; sólo había sobrevivido la mutación)"
+    else
+      echo "  ⊘ $id: el parche del intento anterior no se pudo aplicar: arranca de cero"
+    fi
+    rm -f "$reanudar"
+  fi
+
   # Modo manual: el método no depende de que haya una IA disponible. Preparamos el
   # worktree, mostramos la tarea, y la hace una persona; el gate decide igual.
   if [ "${MANUAL:-0}" = "1" ] || ! command -v opencode >/dev/null 2>&1; then
@@ -204,7 +224,7 @@ lanzar() {
       # método guardaba la salida (el parche), la etiqueta (el veredicto) y no la entrada.
       # `conservar_intento` lo encuentra en `$wt/.pedido.txt` y lo copia con el mismo
       # timestamp y el mismo prefijo que el transcript, así el par se une por nombre.
-      PEDIDO_DEL_AGENTE="${MEM:+Fallas YA verificadas en estos archivos, de corridas anteriores. No las repitas: $MEM }${MOTIVO:+Un intento anterior falló así: $MOTIVO. No repitas ese camino. }Implementá la tarea descrita en $archivo. Leela completa antes de empezar. Respetá los archivos permitidos y prohibidos."
+      PEDIDO_DEL_AGENTE="${MEM:+Fallas YA verificadas en estos archivos, de corridas anteriores. No las repitas: $MEM }${MOTIVO:+Un intento anterior falló así: $MOTIVO. No repitas ese camino. }${AVISO_REANUDADO}Implementá la tarea descrita en $archivo. Leela completa antes de empezar. Respetá los archivos permitidos y prohibidos."
       if [ "${AUTONOMO_LOCAL:-0}" = "1" ]; then
         PEDIDO_DEL_AGENTE+=" Corré 'bash scripts/correr-suite.sh' y mostrá su salida real. Entregá el parche y el resultado de la suite: el runner ejecutará 'bash scripts/gate.sh' al salir el agente. Dejá el gate completo, incluida la mutación, al runner."
         PEDIDO_DEL_AGENTE="$(pedido_con_enunciado "$PEDIDO_DEL_AGENTE" "$archivo")" || exit 1

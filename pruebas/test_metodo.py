@@ -3558,6 +3558,109 @@ class TestVeredictoAutonomoLocal(CasoBase):
         self.assertFalse((self.p.dir / "testigo").is_symlink())
 
 
+class TestElReintentoReanudaCuandoSoloFallaLaMutacion(CasoBase):
+    """Medido el 2026-12-03 en T07 del piloto de catálogo: cuatro reintentos abrieron un
+    worktree nuevo desde la base y tiraron un código que ya pasaba la suite y el alcance
+    —sólo sobrevivía un mutante—. El cierre necesitó que una persona le pasara a mano el diff
+    del intento anterior al siguiente. El runner lo hace solo, y sólo cuando es el mismo
+    problema: misma base fijada que el HEAD de hoy y la mutación como único rojo."""
+
+    GATE_SOLO_MUTACION = (
+        "=== gate ===\n── 1. Tests\n  ✓ Ran 3 tests\n── 2. Alcance (tarea T01)\n"
+        "  ✓ todo dentro del alcance declarado\n── 4b. ¿Los tests distinguen ESTA "
+        "implementación?\n  ✗ sobreviven mutantes: TestCosa cubre esas líneas y no "
+        "verifica su comportamiento\n\nGATE ROJO (1 fallo/s)\n=== rc=1\n")
+
+    def preparar(self):
+        padre = pathlib.Path(tempfile.mkdtemp(prefix="prueba-reanudar-")).resolve()
+        self.addCleanup(tirar_dir, padre)
+        repo = padre / "repo"
+        subprocess.run(["git", "clone", "-q", "--no-hardlinks", str(self.p.repo), str(repo)],
+                       check=True)
+        binarios = padre / "bin"
+        binarios.mkdir()
+        opencode = binarios / "opencode"
+        # El agente falso anota qué encontró al arrancar y escribe su propia versión.
+        opencode.write_text(
+            "#!/usr/bin/env bash\n"
+            'printf "%s" "${@: -1}" > "$CAPTURA"\n'
+            'cat src/cosa.py > "$INICIAL" 2>/dev/null || : > "$INICIAL"\n'
+            'printf "def f():\\n    return 42  # %s\\n" "$MARCA" > src/cosa.py\n')
+        opencode.chmod(0o755)
+        return padre, repo
+
+    def correr_tarea(self, padre, repo, marca, motivo=None):
+        env = dict(PATH=f'{padre / "bin"}:{os.environ["PATH"]}',
+                   CAPTURA=padre / f"pedido-{marca}", INICIAL=padre / f"inicial-{marca}",
+                   MARCA=marca, PROYECTO="proyecto", AUTONOMO_LOCAL=1,
+                   COLABHIVE_BASE_URL="", LIMITE_AGENTE=10, MODELO_SONDA="api/control")
+        if motivo:
+            env["MOTIVO"] = motivo
+        r = correr(f'bash "{SCRIPTS}/correr-tarea.sh" T01', repo / "proyecto", **env)
+        self.assertTrue((padre / f"inicial-{marca}").is_file(),
+                        f"el agente no llegó a lanzarse:\n{r.stdout}{r.stderr}")
+        return r
+
+    def dejar_gate(self, padre, gate):
+        (padre / "trabajo-T01" / ".tarea.log").write_text("=== T01\n" + gate)
+
+    def test_un_reintento_solo_por_mutacion_parte_del_codigo_anterior(self):
+        padre, repo = self.preparar()
+        self.correr_tarea(padre, repo, "intento-1")
+        self.dejar_gate(padre, self.GATE_SOLO_MUTACION)
+        r = self.correr_tarea(padre, repo, "intento-2", motivo="sobreviven mutantes")
+        salida = r.stdout + r.stderr
+        self.assertIn("intento-1", (padre / "inicial-intento-2").read_text(),
+                      f"el segundo intento no arrancó con el código del primero:\n{salida}")
+        self.assertIn("Tu intento anterior ya está aplicado",
+                      (padre / "pedido-intento-2").read_text())
+        self.assertIn("reanuda sobre el parche del intento anterior", salida)
+
+    def test_con_la_base_movida_arranca_de_cero(self):
+        """El control negativo: si el HEAD cambió entre intentos, el parche se escribió
+        contra otro contrato —otros tests, otro enunciado— y no se reaplica."""
+        padre, repo = self.preparar()
+        self.correr_tarea(padre, repo, "intento-1")
+        self.dejar_gate(padre, self.GATE_SOLO_MUTACION)
+        (repo / "proyecto" / "NOTA.md").write_text("la base se movió\n")
+        correr("git add -A && git -c user.email=a@b -c user.name=c commit -qm mover", repo)
+        r = self.correr_tarea(padre, repo, "intento-2", motivo="sobreviven mutantes")
+        self.assertNotIn("intento-1", (padre / "inicial-intento-2").read_text(),
+                         f"reaplicó un parche escrito contra otra base:\n{r.stdout}{r.stderr}")
+        self.assertNotIn("Tu intento anterior ya está aplicado",
+                         (padre / "pedido-intento-2").read_text())
+
+    def test_otro_rojo_ademas_de_la_mutacion_arranca_de_cero(self):
+        padre, repo = self.preparar()
+        self.correr_tarea(padre, repo, "intento-1")
+        self.dejar_gate(padre, self.GATE_SOLO_MUTACION
+                        .replace("  ✓ todo dentro del alcance declarado",
+                                 "  ✗ tocó archivos fuera de su alcance")
+                        .replace("(1 fallo/s)", "(2 fallo/s)"))
+        self.correr_tarea(padre, repo, "intento-2", motivo="fuera de alcance")
+        self.assertNotIn("intento-1", (padre / "inicial-intento-2").read_text(),
+                         "reanudó un intento que además falló el alcance")
+
+    def test_sin_motivo_no_es_un_reintento_y_arranca_de_cero(self):
+        padre, repo = self.preparar()
+        self.correr_tarea(padre, repo, "intento-1")
+        self.dejar_gate(padre, self.GATE_SOLO_MUTACION)
+        self.correr_tarea(padre, repo, "intento-2")
+        self.assertNotIn("intento-1", (padre / "inicial-intento-2").read_text())
+
+    def test_un_fallo_sin_su_cruz_no_cuenta_como_solo_mutacion(self):
+        """Si el gate contó más fallos que los ✗ del paso 4b —un ⊘ que cuenta como fallo,
+        por ejemplo— no se puede afirmar que el único rojo fue la mutación."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-solo-mutacion-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        bien, mal = d / "bien.log", d / "mal.log"
+        bien.write_text(self.GATE_SOLO_MUTACION)
+        mal.write_text(self.GATE_SOLO_MUTACION.replace("(1 fallo/s)", "(2 fallo/s)"))
+        guion = f'. "{SCRIPTS}/_comun.sh"; solo_rojo_de_mutacion "$1"'
+        self.assertEqual(0, correr(f"bash -c {shlex.quote(guion)} _ {bien}", d).returncode)
+        self.assertEqual(1, correr(f"bash -c {shlex.quote(guion)} _ {mal}", d).returncode)
+
+
 class TestElEncargoEsLoQueHayQueVerificar(unittest.TestCase):
     """El 2026-11-26 levantamos `ejemplo-clasificados` desde cero: 19 de 34 tareas cerradas,
     46 tests de backend y 27 de frontend en verde, `smoke.sh` en 0. Y la API publicaba UNA
