@@ -475,5 +475,11 @@ Medilo, no lo intuyas:
 | **Menos del 30%** | el problema está en el plan, no en el modelo |
 | **Revisar toma más que hacerlo a mano** | esa clase de tarea no conviene delegarla |
 
+> **⊘ Los tres umbrales de esta tabla no están medidos.** No tienen n, no tienen fuente y no
+> tienen artefacto en el repo, y están debajo de un encabezado que dice «Medilo, no lo
+> intuyas». Lo único que hay abajo es el 0/4→3/4 de `LEEME.md`, que es n=4 con p≈0,14 y tres
+> intervenciones simultáneas. Úsalos como heurística de lectura, no como criterio de decisión,
+> hasta que alguien los mida.
+
 La última fila es la más honesta de todas: **no todo conviene delegar**, y el método
 sirve tanto para decidir qué sí como para ejecutar lo que sí.

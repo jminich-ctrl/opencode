@@ -82,6 +82,13 @@ scripts/ensayo.sh         ensaya el pipeline ENTERO con un agente determinista, 
 calidad. En la primera vuelta el gate dio verde al primer intento **0 de 4** veces; con las
 lecciones aplicadas, la segunda dio **3 de 4**.
 
+> **⊘ Eso no es un resultado y conviene leerlo como lo que es.** n=4 contra n=4, sin brazo de
+> control, con TRES intervenciones a la vez —nombrar los tests, contratos explícitos, y el gate
+> humano declarado— y un cambio de modelo ejecutor entre vueltas. Un Fisher exacto da p≈0,14.
+> Lo que sí está medido y apunta en la misma dirección es más chico y más firme: T06, que falló
+> tres veces como una sola tarea, partida en T06a/T06b/T06c dio tres verdes al primer intento.
+> El repo exige IC y n a todo lo demás; acá no los declaraba.
+
 Lo que conviene mirar, en orden:
 
 1. `ejemplo-pacman/PLAN.md` — la descomposición completa, con etapas y choques de archivo

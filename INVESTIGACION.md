@@ -1280,7 +1280,8 @@ Su reviewer tiene que listar, ANTES del veredicto, *todo comportamiento que cons
 afuera, una línea cada uno, con el motivo*, y «lista vacía significa que no dejaste nada afuera».
 
 Nuestro gate emite rechazos y **nunca dice qué miró y eligió no juzgar**. Para la medición del
-juez de la tarea —41% de acuerdo con 37% que se mueve con el orden— esto haría visibles los
+juez de la tarea —41% de acuerdo con 37% que se mueve con el orden, **n=28; con n=120 es 35% y
+40%, ver `MEDICION.md` §19**— esto haría visibles los
 descartes silenciosos, que es exactamente lo que no podemos ver hoy. Es la pieza que más
 directamente ataca nuestra incógnita abierta.
 

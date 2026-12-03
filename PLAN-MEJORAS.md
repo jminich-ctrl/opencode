@@ -18,7 +18,7 @@ va como **⊘**, y ⊘ no es ✓. Lo que viene de fuera del repo trae su fuente.
 | «M2 es lo más barato que puede desbloquear una corrida» | **imposible por la aritmética del propio plan**: el payload son 7.113 tokens y `limit.output` del arquitecto es **4.600**. Aunque M2 borrara el 100 % de la deliberación, no entra |
 | la columna «% del techo **7320**» | elegí el techo más flojo sin declararlo. 7320 es el del reloj; el que **corta** es `limit.output` = 4600 (`af4fd64`: «gastó su TOPE DE SALIDA entero, que es `limit.output`»). Contra 4600: hoy **155 %**, con enunciados mínimos **113 %**, con delta **26 %** |
 | «M0-B destapa un rojo **verdadero**» | **el rojo es falso.** `datos/ads.py` lo declara **T05a** (único `grep -l`), T05a está `✅ hecha` y **T05b ya declara `Depende de: T05a`**. Y «arreglarlo» agregando T05c crearía un **ciclo**: `T05c` ya depende de T05b |
-| «sacar las cuatro secciones que ningún chequeo lee» | **la peor idea del plan.** `plantillas/TAREA.md:99-107`, una de las que quería borrar, trae su propia defensa medida: la salida `IMPOSIBLE` **baja el reward hacking de 54 % a 9 %** en un estudio y de 23,6 % a 5,3 % en otro. Y `METODO.md:32,82`, `DESCOMPOSICION.md:387`, `HUMANO.md:122` y los dos `prompts/arquitecto*.md:39` dicen que lo que no se verifica por comando **va igual** como gate humano |
+| «sacar las cuatro secciones que ningún chequeo lee» | **la peor idea del plan.** `plantillas/TAREA.md:99-107`, una de las que quería borrar, trae su defensa con una medición **ajena** —no nuestra—: la salida `IMPOSIBLE` baja el reward hacking **de 54 % a 9 %** en un estudio y de 23,6 % a 5,3 % en otro (ImpossibleBench y otro, citados en `INVESTIGACION.md:368`; **sin réplica local**). Y `METODO.md:32,82`, `DESCOMPOSICION.md:387`, `HUMANO.md:122` y los dos `prompts/arquitecto*.md:39` dicen que lo que no se verifica por comando **va igual** como gate humano |
 | «el empalme por sección ya funcionó» | cité la línea que produce un **falso veredicto**. `AUDITORIA-20261126.md:48-53`, Ola 0 ítem 2: el `orig.index("## Tests")` muere con `ValueError` en los enunciados sin esa sección. Medido: **17 de 19** en pacman |
 | «el prompt nombra `write` y no nombra `edit` — verificado» | **falso.** `planificar.sh:232`: «Do not write or **edit** any single file». Es cierto sólo de `prompts/arquitecto.md`, que no distinguí |
 | «un `commit-msg` que exija nombrar el test y la doc» | es exactamente la forma que `METODO.md:1079` nombra como la más cara —«**el mensaje del commit** afirma el arreglo que el código no tiene»— y que `:1098-1101` descarta: «**No sirve**: es leer la prosa otra vez, con más pasos» |
@@ -237,7 +237,7 @@ Los números, contra el techo correcto:
 
 El factor 1,17 no es un supuesto: le pedí a la API el `usage.prompt_tokens` del enunciado
 mediano con el tokenizador del propio arquitecto — `T20-backend-datos-mensajes.md`, **1979 B →
-578 tokens**, contra los 494 que daba `bytes/4`. **El estimador del repo subestima un 17 %**, y
+578 tokens**, contra los 494 que daba `bytes/4`. **El estimador del repo subestima un 17 %** —⊘ n=1, un solo enunciado, y los artefactos están en la lista de ⊘ de este mismo plan; y **`experimentos/plan-robustez.md:366` mide 2,08 chars/token para el mismo modelo sobre prosa española, o sea «subestima 2×»**: 1,17× contra 1,92×, dos números de este repo que no se citaban entre sí. El ×1,17 se propaga a las tres filas de la tabla de M5 y a su conclusión, así que esa aritmética queda ⊘ hasta que alguien mida con n>1— y
 siempre en la dirección que nos conviene creer. Las tres filas de arriba empeoran y la
 conclusión no cambia: sólo el delta pasa por abajo.
 
@@ -310,8 +310,11 @@ dos trabajos distintos — pero el plan tiene que decirlo, porque la v1 no lo ve
 borrar cuatro «que ningún chequeo lee» y ese criterio es inválido: `METODO.md:32,82`,
 `DESCOMPOSICION.md:387`, `HUMANO.md:122` y `prompts/arquitecto.md:39` dicen que lo que no se
 verifica por comando **va igual** como gate humano, y `plantillas/TAREA.md:99-107` trae su
-propia medición: la salida `IMPOSIBLE` baja el reward hacking **de 54 % a 9 %** y de 23,6 % a
-5,3 %. Ahorrar 300 bytes a cambio de eso es el peor canje del plan. Y el protocolo no es
+medición AJENA, que no es lo mismo que nuestra: la salida `IMPOSIBLE` baja el reward hacking
+**de 54 % a 9 %** y de 23,6 % a 5,3 % en dos estudios externos, citados correctamente en
+`INVESTIGACION.md:368` y **sin réplica local**. La palabra «propia» acá significaba «la sección
+trae su defensa», y una auditoría del 2026-12-01 la leyó —con razón— como «lo medimos
+nosotros». Esos dos números habían salido del repo presentados como nuestros. Ahorrar 300 bytes a cambio de eso es el peor canje del plan. Y el protocolo no es
 decorativo: `IMPOSIBLE:` lo leen **siete scripts y la suite, en 26 ocurrencias** (`_comun.sh` 6,
 `correr-plan.sh` 6, `_corredor.sh` 5, `metricas.sh` 3, `correr-todo.sh` 2, `auditar-cerradas.sh`
 1, `estado.sh` 1, `test_metodo.py` 2). Mi grep buscaba **el encabezado** de la sección y la

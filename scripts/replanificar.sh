@@ -100,7 +100,19 @@ esa frase—. Tu trabajo es que esa tarea se pueda ESCRIBIR como test."
   # fallidos viejos, que no lo tienen.
   VEREDICTO="$(cat "$(ls -t "$FALLIDOS"/veredicto-*.txt 2>/dev/null | head -1)" 2>/dev/null \
     | sed 's/\x1b\[[0-9;]*m//g' | grep . | head -14)"
-  LO_QUE_FALLO="$(printf '%s\n%s\n%s\n' "$VEREDICTO" "$CONCRETO" "$GENERICO" | grep . | tr '\n' ' ' | cut -c1-600)"
+  # Y antes de armar la oración, se saca del motivo lo que NO es del modelo. Las dos fuentes
+  # de abajo —`CONCRETO` y `GENERICO`— son greps del transcript del AGENTE, y el transcript
+  # incluye lo que imprimieron los tests del proyecto: arrastra errores que son NUESTROS.
+  # Visto el 2026-12-01: el pedido que recibió el arquitecto para T16 incluía
+  # `ModuleNotFoundError: No module named 'fastapi'`, que era el defecto de PATH del propio
+  # método —arreglado ese mismo día— así que el arquitecto estaba siendo mandado a rediseñar
+  # una tarea para esquivar algo que ya no existía. Y el motivo queda guardado, o sea que el
+  # dato caducado sobrevive a su causa.
+  # Las categorías las decide `_atribucion.py`, que ya es el único lugar que clasifica: acá no
+  # se reimplementa nada. Y lo que saca lo DICE —filtrar en silencio sería cambiar «no miré»
+  # por «no encontré», que es la especie que este repo persigue.
+  LO_QUE_FALLO="$(printf '%s\n%s\n%s\n' "$VEREDICTO" "$CONCRETO" "$GENERICO" | grep . \
+    | python3 -I "$AQUI/_motivo_del_modelo.py" | tr '\n' ' ' | cut -c1-600)"
   [ -n "$VEREDICTO" ] || echo "     ⊘ sin veredicto del arnés para $id: el motivo sale de grepear el transcript del agente, que da la categoría y no el dato. Lo tendrá en la próxima corrida."
   MOTIVO="$FASE  Lo que falló: $LO_QUE_FALLO"
   # La guarda mira LO QUE FALLÓ, no la oración armada. Miraba `$MOTIVO`, que arranca con

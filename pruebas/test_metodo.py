@@ -9052,6 +9052,95 @@ class TestElPaso6NoLlamaVerdeAHaberCorridoCero(CasoBase):
                     "sola, el otro caso queda sin rama y el paso se calla")
 
 
+class TestElMotivoQueLlegaAlArquitectoEsDelModelo(unittest.TestCase):
+    """Visto el 2026-12-01 leyendo el pedido real: el motivo que `replanificar.sh` le pasó al
+    arquitecto para T16 incluía
+
+        E   ModuleNotFoundError: No module named 'fastapi'
+
+    que era el defecto de PATH del propio método —el agente corría `pytest` a mano y tomaba el
+    intérprete del sistema, arreglado ese mismo día con `interprete_del_proyecto`—. O sea que
+    el arquitecto estaba siendo mandado a **rediseñar una tarea para esquivar un defecto
+    nuestro**. Y el motivo queda guardado, así que el dato caducado sobrevive a su causa: la
+    tarea arrastra para siempre una razón que ya no existe.
+
+    De dónde sale: el motivo se arma con tres fuentes, y dos son greps del transcript del
+    AGENTE. El transcript incluye lo que imprimieron los tests del proyecto, con nuestros
+    errores de entorno adentro.
+
+    El filtro reusa `_atribucion.py`, que ya era el único lugar del repo que clasifica un
+    motivo por su dueño. `sin_clasificar` y `del_modelo` PASAN: no saber de quién es un motivo
+    no autoriza a tirarlo, y ese es el brazo que impide que el filtro se coma el motivo real."""
+
+    def filtrar(self, *lineas):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-motivo-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        ent = "\n".join(lineas) + "\n"
+        return correr(f'printf %s {shlex.quote(ent)} '
+                      f'| python3 -I {SCRIPTS}/_motivo_del_modelo.py', d)
+
+    def test_un_error_de_entorno_nuestro_no_llega_al_arquitecto(self):
+        r = self.filtrar("E   ModuleNotFoundError: No module named 'fastapi'",
+                         "el test PASA con el código de antes: no prueba nada")
+        self.assertNotIn("fastapi", r.stdout,
+                         f"el error de entorno llegó al motivo: el arquitecto va a rediseñar "
+                         f"la tarea para esquivar un defecto nuestro\n{r.stdout}")
+        self.assertIn("no prueba nada", r.stdout,
+                      f"y el motivo REAL tiene que seguir llegando:\n{r.stdout}")
+
+    def test_dice_que_saco_y_de_quien_era(self):
+        """Filtrar en silencio sería cambiar «no miré» por «no encontré». El que lee la corrida
+        tiene que poder ver que hubo un motivo descartado y a quién se le atribuyó, porque eso
+        es lo que le dice que hay algo NUESTRO que arreglar."""
+        r = self.filtrar("No module named 'pymysql'",
+                         "el test PASA con el código de antes: no prueba nada")
+        junto = r.stdout + r.stderr
+        self.assertIn("pymysql", junto,
+                      f"no dejó rastro de lo que sacó:\n{junto}")
+        self.assertIn("entorno_del_proyecto", junto,
+                      f"y tiene que decir la categoría, que es lo que manda a arreglar el "
+                      f"lugar correcto:\n{junto}")
+
+    def test_un_motivo_sin_clasificar_PASA(self):
+        """El brazo que impide que el filtro se coma el motivo real. La mayoría de los motivos
+        legítimos del arnés —«tocó archivos que no le corresponden», «el test PASA con el código
+        de antes»— salen `sin_clasificar`, y no saber de quién es un motivo no autoriza a
+        tirarlo. Sin este test, un filtro que descarta todo pasaría los dos de arriba."""
+        lineas = ["tocó archivos que no le corresponden a esta etapa: backend/app/x.py",
+                  "el test PASA con el código de antes: no prueba nada",
+                  "importa paquetes que el package.json no declara: @testing-library/jest-dom"]
+        r = self.filtrar(*lineas)
+        for l in lineas:
+            with self.subTest(linea=l[:40]):
+                self.assertIn(l, r.stdout,
+                              f"descartó un motivo legítimo del arnés:\n{r.stdout}{r.stderr}")
+
+    def test_si_TODO_era_nuestro_lo_dice_y_no_replanifica(self):
+        """El caso que importa para no gastar una corrida: si el único motivo era nuestro, no
+        hay nada que el arquitecto pueda rediseñar. Devuelve 3 y lo explica, en vez de mandarlo
+        a inventar una causa — que es cómo T05c acumuló tres replanificaciones."""
+        r = self.filtrar("No module named 'fastapi'", "No module named 'pymysql'")
+        self.assertEqual(r.stdout.strip(), "",
+                         f"dejó pasar un motivo que era todo nuestro:\n{r.stdout}")
+        self.assertEqual(r.returncode, 3,
+                         f"tiene que avisar con un código propio:\n{r.stdout}{r.stderr}")
+        self.assertIn("era nuestro", r.stderr,
+                      f"y decir por qué no hay nada que replanificar:\n{r.stderr}")
+
+    def test_replanificar_usa_el_filtro_y_no_su_propia_copia(self):
+        """El canario del reparto: el día que alguien agregue una cuarta fuente al motivo, tiene
+        que pasar por el mismo filtro. Y la clasificación sigue viviendo en `_atribucion.py`:
+        si este script reimplementara las categorías, serían dos listas que divergen."""
+        s = codigo_de(SCRIPTS / "replanificar.sh")
+        self.assertIn("_motivo_del_modelo.py", s,
+                      "replanificar.sh armó el motivo sin pasarlo por el filtro")
+        f = (SCRIPTS / "_motivo_del_modelo.py").read_text()
+        self.assertIn("from _atribucion import de_quien_es", f,
+                      "el filtro tiene que USAR la clasificación que ya existe, no una copia")
+        self.assertNotIn("def de_quien_es", f,
+                         "reimplementó la clasificación: dos listas que van a divergir")
+
+
 class TestElEntornoNoSeLeCobraAlModelo(unittest.TestCase):
     """Medido el 2026-12-01 sobre 138 logs de corridas reales: **1892 errores de entorno,
     13,7 por corrida**, de los cuales 66 son `No module named 'fastapi'` y 55 de `pymysql`.

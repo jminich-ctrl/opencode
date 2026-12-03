@@ -180,7 +180,11 @@ Es el hallazgo más grande de la vuelta, y toca la garantía que más citamos.
 - **Quorum como software**: 1987 archivos, bun + TypeScript + biome, y `uv`/`ruff` encima. Se
   copia el contrato, que son 200 líneas de Python estándar.
 - **Los jueces LLM** (`grader: llm`, `baseline`): es nuestro juez puntual con otro nombre, y
-  está medido en 41% de acuerdo con 37% que se mueve con el orden. Ese número no lo mueve otro
+  está medido en 41% de acuerdo con 37% que se mueve con el orden **con n=28, y `MEDICION.md`
+§19 lo revisa con n=120: el 41% baja a 35% y la inconsistencia sube a 40%**. El 41% tenía IC
+[24,5% · 59,3%], que contiene al 35%: no hubo contradicción, hubo una estimación imprecisa
+citada como número. La corrección está en la fuente desde el 2026-11-01 y estas citas no la
+llevaban — el arreglo vivía en un hermano. Ese número no lo mueve otro
   juez LLM: lo mueve el chequeo determinista sobre la traza.
 - **`claude plugin eval` como sede**: nuestro ejecutor es ColabHive y el gate es bash; meter el
   método adentro mediría al modelo frontera que corre el eval, no al chico que ejecuta. Se copia
