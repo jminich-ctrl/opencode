@@ -14,8 +14,8 @@ de abajo exige antes de ejecutar nada.
 
 Subir K. Con K=16 ítems congelados, **7 de las 9 decisiones de modelo son indecidibles**, y el
 McNemar exacto necesita 13-3 para moverse. Eso no lo arregla el banco: lo arregla escribir
-ítems nuevos, o sea **terminar el plan de `ejemplo-clasificados/`** —18 de 34 tareas hechas, 16
-pendientes, 10 de ellas backend en Python, que es justo lo que falta: de los 9 ítems viables de
+ítems nuevos, o sea **terminar el plan de `ejemplo-clasificados/`** —18 de 43 tareas hechas, 25
+pendientes, 15 de ellas backend en Python (recontado el 2026-12-03 sobre `PLAN.md`), que es justo lo que falta: de los 9 ítems viables de
 hoy sólo 4 son Python, porque el mutador no muta `.sql` ni TypeScript—.
 
 Y ahí está el atasco real, medido en dos corridas independientes del 2026-11-10:

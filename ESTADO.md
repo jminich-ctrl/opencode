@@ -24,8 +24,8 @@ decisiones de modelo siguen siendo indecidibles.
 2. Las dos se destraban con lo mismo: **subir K**. Con K=16 congelados, el McNemar exacto
    necesita 13-3 para moverse y 7 de 9 comparaciones son indecidibles.
 3. Subir K es **escribir ítems nuevos**, y escribir ítems nuevos es **terminar el plan de
-   `ejemplo-clasificados/`**: 18 de 34 tareas hechas, **16 pendientes**, 10 de ellas backend en
-   Python — justo lo que falta, porque de los 9 ítems viables de hoy sólo 4 son Python (el
+   `ejemplo-clasificados/`**: 18 de 43 tareas hechas, **25 pendientes**, 15 de ellas backend en
+   Python (recontado el 2026-12-03 sobre `PLAN.md`) — justo lo que falta, porque de los 9 ítems viables de hoy sólo 4 son Python (el
    mutador no muta `.sql` ni TypeScript).
 4. De esas 16, cuatro se corrieron dos veces el 2026-11-10. **El gate no dejó pasar ninguna:
    0 falsos verdes en 16 intentos, con la misma huella las dos corridas.**

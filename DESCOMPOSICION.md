@@ -157,7 +157,7 @@ Es el defecto más caro que medimos, porque no se ve en ningún test. El 2026-11
 | Frontend | `vite build` → `Could not resolve entry module "index.html"` |
 | `App.jsx` | `<h1>Clasificados App</h1>`, y nada más |
 | `pages/Login.jsx`, `Register.jsx`, `AdsList.jsx`, `AdDetail.jsx`, `SearchBar.jsx` | existen, con su lógica y sus servicios, y **nadie los importa** |
-| Tareas marcadas «✅ hecha» | 19 de 34 |
+| Tareas marcadas «✅ hecha» | 19 de 34 al 2026-11-26 (el 2026-12-03: 18 de 43, contadas en `PLAN.md`) |
 | Tests | 46 backend + 27 frontend, todos verdes; `smoke.sh` en 0 |
 
 Las rutas que faltaban eran tareas pendientes, y eso es honesto. Lo que no estaba en ninguna

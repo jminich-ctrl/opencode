@@ -794,7 +794,7 @@ Medido el 2026-11-26 en `ejemplo-clasificados`, levantándolo desde cero:
 
 | | |
 |---|---|
-| Tareas cerradas | 19 de 34 |
+| Tareas cerradas | 19 de 34 al 2026-11-26 (después se reabrieron y partieron tareas: el 2026-12-03 son 18 de 43, contadas en `PLAN.md`) |
 | Tests | 46 backend + 27 frontend, **todos verdes** |
 | `smoke.sh` | **0** |
 | La API | publicaba **una** ruta: `/salud` |
