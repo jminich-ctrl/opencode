@@ -40,6 +40,12 @@ import re
 # Cada patrón con el motivo real que lo justifica. El orden importa: el primero que casa gana,
 # y las frases que se declaran a sí mismas van primero.
 REGLAS = (
+    # La línea con la que OpenCode avisa que una herramienta del agente falló —`✗ Read <ruta>
+    # failed`—, de la que el agente se recupera y sigue. No es la causa de nada: 33 de 70
+    # fallos de `escribir-tests` quedaron registrados así hasta T18
+    # (`experimentos/reparto-por-causa-2026-12-03.md`). No es del modelo ni nuestra: es un
+    # motivo que no dice la causa, y se nombra como tal.
+    ("linea_de_herramienta", r"✗\s*(?:\x1b\[[0-9;]*m)*\s*(?:Read|Edit|Write|Glob|Grep|List|Bash)\s.*failed"),
     # Lo que dice de quién es con sus propias palabras.
     ("nuestro_instrumento", r"permiso denegado por el arn[eé]s"),
     ("del_modelo",          r"<tool_call>|llamada a herramienta como TEXTO"),

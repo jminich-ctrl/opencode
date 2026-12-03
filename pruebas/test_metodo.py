@@ -21593,6 +21593,20 @@ class TestElResumenDecia100PorCientoYContabaUnTercio(unittest.TestCase):
                          "no dice CUÁNTOS intentos tuvo la fase que dejó afuera: declarar que "
                          "existe sin contarla la sigue leyendo como cero")
 
+    def test_publica_de_quien_son_los_fallos_de_cada_fase(self):
+        """`HANDOFF.md` §2.1: el informe publicaba «75 intentos: 5 VERDE, 58 ROJO, 12 ERROR»
+        y nunca el reparto por causa. La primera vez que alguien lo agrupó fue a mano, el
+        2026-12-03, y 33 de 70 motivos eran una línea de herramienta de OpenCode."""
+        d = self.repo_con_registro([
+            self.FILA + ",ctx1,implementacion",
+            "2026-11-22T10:00:00Z,p,T02,ROJO,41,m1,✗ Read backend/x.py failed,0,abc123,ctx1,escribir-tests",
+            "2026-11-22T10:05:00Z,p,T02,ERROR,41,m1,agente: Tool call not allowed,0,abc123,ctx1,escribir-tests",
+            "2026-11-22T10:09:00Z,p,T02,VERDE,41,m1,,0,abc123,ctx1,escribir-tests"])
+        salida = correr(f'bash "{SCRIPTS}/metricas.sh"', d, PROYECTO="p").stdout
+        self.assertIn("de quién son los 2 que no llegaron a verde", salida, salida)
+        self.assertIn("línea de herramienta de OpenCode", salida, salida)
+        self.assertIn("la herramienta (OpenCode)", salida, salida)
+
 
 class TestElRojoMandabaAReescribirUnTestQueNuncaSeEscribio(unittest.TestCase):
     """Medido el 2026-10-27 con dos corridas de agente en paralelo. Los worktrees se crean en
