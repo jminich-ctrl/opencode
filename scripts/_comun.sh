@@ -604,14 +604,30 @@ asegurar_forma() {
 }
 
 modelo_del_agente() {
-  local agente="${1:-ejecutor}" cfg="${CONFIG_OC:-$HOME/.config/opencode/opencode.json}"
+  # El ID corto se conserva para métricas. Las sondas piden el identificador completo.
+  local agente="${1:-ejecutor}" formato="${2:-id}" cfg="${CONFIG_OC:-$HOME/.config/opencode/opencode.json}"
   [ -f "$cfg" ] || return 1
-  python3 - "$cfg" "$agente" <<'PYMOD' 2>/dev/null
+  python3 - "$cfg" "$agente" "$formato" <<'PYMOD' 2>/dev/null
 import json, sys
 cfg = json.load(open(sys.argv[1]))
-m = ((cfg.get("agent") or {}).get(sys.argv[2]) or {}).get("model")
-print(m.split("/")[-1] if m else "", end="")
+m = ((cfg.get("agent") or {}).get(sys.argv[2]) or {}).get("model") or ""
+print(m if sys.argv[3] == "completo" else m.rsplit("/", 1)[-1], end="")
 PYMOD
+}
+
+# OpenCode puede salir con 0 y truncar la lista si stdout es una tubería.
+# Enviar la lista a un archivo conserva el final, donde suelen estar los roles propios.
+primarios_opencode() {
+  local listado rc
+  listado="$(mktemp)" || return 1
+  if opencode agent list > "$listado" 2>/dev/null; then
+    sed -n 's/^\([[:alnum:]_.-][[:alnum:]_.-]*\) (primary)$/\1/p' "$listado"
+    rc=$?
+  else
+    rc=1
+  fi
+  rm -f "$listado"
+  return "$rc"
 }
 
 # ¿La CONFIG declara a este agente como primario? 0 sí, 1 no, 2 no pude averiguar (⊘).
@@ -808,20 +824,26 @@ cabecera_de_autorizacion() {
   printf 'Authorization: Bearer %s\n' "${COLABHIVE_API_KEY:-}"
 }
 
+cuerpo_solo_keepalive() {
+  # Reconoce los comentarios SSE del gateway sin confundirlos con un error o respuesta.
+  awk '
+    /^[[:space:]]*:[[:space:]]*keep-alive[[:space:]]*$/ { pulso = 1; next }
+    /[^[:space:]]/ { otro = 1; exit }
+    END { exit !(pulso && !otro) }
+  ' "$1"
+}
+
 plataforma_responde() {
   [ -n "${COLABHIVE_BASE_URL:-}" ] || return 0      # sin configurar, no opinamos
   local codigo modelo
-  modelo="${MODELO_SONDA:-$(modelo_del_agente ejecutor)}"
+  modelo="${MODELO_SONDA:-$(modelo_del_agente ejecutor completo)}"
   if [ -z "$modelo" ]; then
     echo "  ⊘ no pude saber qué modelo usa el ejecutor: la sonda de plataforma no corre" >&2
     return 0   # no sabemos: no es excusa para frenar, pero queda dicho
   fi
-  # Un modelo de otro proveedor NO lo mide esta sonda. Sin esto, pedir «openai/gpt-5-mini»
-  # hacía que `modelo_declarado` lo buscara en la config de ColabHive, no lo encontrara, y el
-  # arnés informara un defecto nuestro —o un corte— por un modelo que esta sonda nunca iba a
-  # poder consultar: un veredicto que no nombra a su sujeto. Es seguro distinguirlo por la
-  # barra porque `modelo_del_agente` devuelve el id pelado, medido el 2026-11-30.
+  # La API de ColabHive recibe el ID sin prefijo. OpenCode maneja los demás proveedores.
   case "$modelo" in
+    colabhive/*) modelo="${modelo#colabhive/}" ;;
     */*)
       echo "  ⊘ el modelo pedido ($modelo) es de otro proveedor: la sonda de ColabHive no" >&2
       echo "    lo mide, así que no opino sobre si responde. Si falla, el error va a venir" >&2
@@ -868,6 +890,7 @@ plataforma_responde() {
   local tipo_de_cuerpo="" tipo_grande="" erg=""
   cuerpo_tmp="$(mktemp)"
   while [ "$i" -le "$intentos" ]; do
+    : > "$cuerpo_tmp"
     # LA CLAVE VA POR STDIN, NO POR LA LÍNEA DE COMANDOS. Ver `cabecera_de_autorizacion`.
     codigo="$(cabecera_de_autorizacion \
               | curl -s -N -m "$ARRANQUE_FRIO" -o "$cuerpo_tmp" -w '%{http_code}' \
@@ -891,6 +914,12 @@ plataforma_responde() {
       # el stream abierto. Un chequeo que mirara sólo el código daría verde ahí.
       tipo_de_cuerpo="$(cuerpo_es_respuesta "$cuerpo_tmp")"
       if [ -z "$tipo_de_cuerpo" ]; then
+        # El gateway puede abrir el stream y mantenerlo vivo mientras el modelo no responde.
+        if cuerpo_solo_keepalive "$cuerpo_tmp"; then
+          echo "  · intento $i/$intentos: la sonda chica recibió sólo keep-alive" >&2
+          i=$((i+1))
+          continue
+        fi
         echo "✗ la plataforma contestó 200 pero el CUERPO no trae ni un trozo de respuesta" >&2
         echo "  «Contestó» y «contestó algo que sirve» no son lo mismo, y con stream el 200" >&2
         echo "  sale en cuanto el edge acepta el pedido: el modelo puede no haber arrancado." >&2
@@ -900,12 +929,12 @@ plataforma_responde() {
         rm -f "$cuerpo_tmp"
         return 1
       fi
-      [ "$i" -gt 1 ] && echo "  ⚠ la plataforma contestó al intento $i de $intentos (códigos: $codigos): está intermitente, los tiempos de esta corrida no son comparables" >&2
       # ── Y ahora el pedido que se parece al que hace una corrida. Un 200 de 4 tokens no
       # autoriza nada: el incidente que mudó esta sonda a /chat/completions fue justamente
       # que 20 KB con herramientas devolvían 502 mientras lo chico pasaba.
       pl_tmp="$(mktemp)"
       if payload_de_tamano_real "$modelo" "$pl_tmp"; then
+        : > "$cuerpo_tmp"
         codigo_grande="$(cabecera_de_autorizacion \
                         | curl -s -N -m "$ARRANQUE_FRIO" -o "$cuerpo_tmp" -w '%{http_code}' \
                         "$COLABHIVE_BASE_URL/chat/completions" \
@@ -933,6 +962,12 @@ plataforma_responde() {
           return 1
         fi
         if [ -z "$tipo_grande" ]; then
+          if cuerpo_solo_keepalive "$cuerpo_tmp"; then
+            echo "  · intento $i/$intentos: la sonda de tamaño real recibió sólo keep-alive" >&2
+            rm -f "$pl_tmp"
+            i=$((i+1))
+            continue
+          fi
           echo "✗ el pedido de tamaño real devolvió HTTP 200 y un cuerpo que NO es una respuesta" >&2
           echo "  El edge aceptó y contestó; lo que contestó no sirve. No es «no atiende" >&2
           echo "  pedidos grandes»: suele ser el modelo que todavía no arrancó, o un error del" >&2
@@ -953,11 +988,17 @@ plataforma_responde() {
       else
         echo "  ⊘ no pude armar el pedido de tamaño real: verifiqué sólo el chico" >&2
       fi
+      [ "$i" -gt 1 ] && echo "  ⚠ la sonda pasó al intento $i de $intentos (códigos de la sonda chica: $codigos): respuesta intermitente, los tiempos de esta corrida no son comparables" >&2
       rm -f "$cuerpo_tmp" "$pl_tmp"
       return 0
     fi
     i=$((i+1))
   done
+  if [ "$codigo" = "200" ]; then
+    echo "✗ la sonda agotó $intentos intentos y el último pedido recibió sólo keep-alive, sin respuesta del modelo (HTTP $codigos en la sonda chica)" >&2
+    rm -f "$cuerpo_tmp"
+    return 1
+  fi
   echo "✗ la plataforma de modelos no responde: HTTP $codigos ($intentos intentos) en $COLABHIVE_BASE_URL/chat/completions" >&2
   erg="$(mensaje_de_error_del_gateway "$cuerpo_tmp")"
   [ -n "$erg" ] && echo "  el gateway explica: $erg" >&2
@@ -2123,10 +2164,10 @@ con_limite() {
 # cae igual y el veredicto va a decir que falló la tarea. Una lista a mano envejece con el
 # primer papel nuevo, que es la forma que este repo repite.
 modelos_de_la_corrida() {
-  local cfg="${CONFIG_OC:-$HOME/.config/opencode/opencode.json}"
+  local cfg="${CONFIG_OC:-$HOME/.config/opencode/opencode.json}" formato="${1:-id}"
   [ -f "$cfg" ] || return 1
   command -v python3 >/dev/null 2>&1 || return 1
-  python3 - "$cfg" <<'PYCORR' 2>/dev/null
+  python3 - "$cfg" "$formato" <<'PYCORR' 2>/dev/null
 import json, sys
 try:
     cfg = json.load(open(sys.argv[1]))
@@ -2135,9 +2176,14 @@ except Exception:
 por_modelo = {}
 orden = []
 for nombre, a in sorted((cfg.get("agent") or {}).items()):
-    m = ((a or {}).get("model") or "").split("/")[-1]
+    m = (a or {}).get("model") or ""
     if not m:
         continue
+    if sys.argv[2] == "completo":
+        if "/" not in m:
+            m = f"colabhive/{m}"
+    else:
+        m = m.rsplit("/", 1)[-1]
     if m not in por_modelo:
         por_modelo[m] = []; orden.append(m)
     por_modelo[m].append(nombre)
@@ -2167,7 +2213,7 @@ PYCORR
 plataforma_responde_la_corrida() {
   [ -n "${COLABHIVE_BASE_URL:-}" ] || return 0      # sin configurar, no opinamos
   local lista m papeles caidos=0 probados=0
-  lista="$(modelos_de_la_corrida)"
+  lista="$(modelos_de_la_corrida completo)"
   if [ -z "$lista" ]; then
     echo "  ⊘ no pude leer qué modelos usa la corrida: sondeo sólo el del ejecutor" >&2
     plataforma_responde
@@ -2178,11 +2224,18 @@ plataforma_responde_la_corrida() {
   # tubería que no podían disparar.
   while read -r m papeles; do
     [ -n "$m" ] || continue
+    papeles="${papeles//,/ }"
+    case "$m" in
+      colabhive/*) ;;
+      *)
+        echo "  ⊘ la sonda de ColabHive no mide $m ($papeles). OpenCode usará su proveedor." >&2
+        continue ;;
+    esac
     probados=$((probados+1))
     if MODELO_SONDA="$m" plataforma_responde; then
-      echo "  ✓ responde el modelo de $(echo "$papeles" | tr ',' ' ')"
+      echo "  ✓ responde el modelo de $papeles"
     else
-      echo "✗ NO responde el modelo de $(echo "$papeles" | tr ',' ' ') ($m)" >&2
+      echo "✗ NO responde el modelo de $papeles (${m#colabhive/})" >&2
       caidos=$((caidos+1))
     fi
   done <<<"$lista"

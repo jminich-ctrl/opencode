@@ -125,7 +125,7 @@ if ! printf '%s\n' $PRIMARIOS | grep -qxF "$AGENTE"; then
   exit 1
 fi
 
-if ! MODELO_SONDA="$(modelo_del_agente "$AGENTE")" plataforma_responde; then
+if ! MODELO_SONDA="$(modelo_del_agente "$AGENTE" completo)" plataforma_responde; then
   echo "✗ no se planifica: el modelo de $AGENTE no responde." >&2
   echo "  No es el encargo ni el plan. Esperá que la réplica vuelva y reintentá." >&2
   exit 1

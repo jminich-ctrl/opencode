@@ -162,7 +162,7 @@ esa frase—. Tu trabajo es que esa tarea se pueda ESCRIBIR como test."
   # `correr-todo.sh`. Replanificar ES el papel del 27B: acá su caída se paga más caro.
   if [ "${SONDA_HECHA:-0}" = "0" ] && command -v opencode >/dev/null 2>&1; then
     SONDA_HECHA=1
-    if ! MODELO_SONDA="${MODELO:-$(modelo_del_agente arquitecto)}" plataforma_responde; then
+    if ! MODELO_SONDA="${MODELO:-$(modelo_del_agente arquitecto completo)}" plataforma_responde; then
       echo "✗ no se replanifica: el modelo del arquitecto no responde." >&2
       echo "  No es la tarea ni el enunciado. Esperá que la réplica vuelva y reintentá." >&2
       exit 1

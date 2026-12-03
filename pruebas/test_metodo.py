@@ -8153,6 +8153,66 @@ class TestLaSondaDistingueNoAtiendeDeContestoBasura(unittest.TestCase):
                       f'ARRANQUE_FRIO=20 COLABHIVE_BASE_URL="{base}" COLABHIVE_API_KEY=x '
                       f'MODELO_SONDA=m-sonda CONFIG_OC="{cfg}" plataforma_responde', RAIZ)
 
+    def sondear_secuencia(self, cuerpos):
+        """Sirve los cuerpos en orden y registra el tamaño de los pedidos."""
+        import threading
+
+        pedidos = []
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                cuerpo = cuerpos[min(len(pedidos), len(cuerpos) - 1)]
+                pedidos.append(int(self.headers["Content-Length"]) > 4000)
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(cuerpo)))
+                self.end_headers()
+                self.wfile.write(cuerpo)
+
+            def log_message(self, *a):
+                pass
+
+        srv = ServidorFalso(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        resultado = self.sondear(f"http://127.0.0.1:{srv.server_address[1]}/v1")
+        return resultado, pedidos
+
+    def test_reintenta_si_solo_llegan_keep_alives(self):
+        """Una pausa en cualquiera de las dos sondas permite volver a medir."""
+        pulsos = b": keep-alive\r\n\r\n: keep-alive\r\n"
+        for cuerpos, esperados in (
+            ([pulsos, CUERPO_CHAT_OK], [False, False, True]),
+            ([CUERPO_CHAT_OK, pulsos, CUERPO_CHAT_OK], [False, True, False, True]),
+        ):
+            with self.subTest(pedidos=esperados):
+                resultado, pedidos = self.sondear_secuencia(cuerpos)
+                self.assertEqual(0, resultado.returncode, resultado.stderr)
+                self.assertEqual(esperados, pedidos)
+
+    def test_si_persisten_los_keep_alives_agota_tres_intentos_y_falla(self):
+        """Los pulsos de conexión por sí solos nunca autorizan la corrida."""
+        pulso = b": keep-alive\n\n"
+        for cuerpos, esperados in (
+            ([pulso], [False] * 3),
+            ([CUERPO_CHAT_OK, pulso] * 3, [False, True] * 3),
+        ):
+            with self.subTest(pedidos=esperados):
+                resultado, pedidos = self.sondear_secuencia(cuerpos)
+                self.assertNotEqual(0, resultado.returncode, resultado.stderr)
+                self.assertEqual(esperados, pedidos)
+                self.assertIn("agotó 3 intentos", resultado.stderr)
+                self.assertIn("sin respuesta del modelo", resultado.stderr)
+
+    def test_un_error_explicito_despues_de_keep_alive_frena(self):
+        """Un aviso de transporte no oculta un error explícito del proveedor."""
+        cuerpo = b': keep-alive\n\ndata: {"error":{"message":"model not loaded"}}\n\ndata: [DONE]\n\n'
+        resultado, pedidos = self.sondear_secuencia([cuerpo])
+        self.assertNotEqual(0, resultado.returncode, resultado.stderr)
+        self.assertEqual([False], pedidos)
+        self.assertIn("model not loaded", resultado.stderr)
+
     def test_un_no_200_en_el_grande_dice_que_no_atiende(self):
         r = self.sondear(self.servidor(grande_codigo=502, grande_cuerpo=b'{}'))
         junto = r.stdout + r.stderr
@@ -15737,6 +15797,47 @@ class TestLaSondaMideLosModelosQueLaCorridaVaAUsar(unittest.TestCase):
                          {l.split()[0] for l in lineas}, f"\n{r.stdout}")
         razona = [l for l in lineas if l.startswith("m-razona")][0]
         self.assertEqual("arquitecto,plan,reviewer", razona.split()[1], f"\n{r.stdout}")
+
+    def test_una_corrida_por_api_identifica_el_proveedor_sin_dar_verde_de_sonda(self):
+        """OpenCode verifica la conexión de su proveedor al recibir el trabajo."""
+        cfg, base = self.entorno()
+        config = json.loads(cfg.read_text())
+        config["agent"] = {
+            "ejecutor": {"model": "openai/gpt-6-luna"},
+            "tester": {"model": "openai/gpt-6-luna"},
+        }
+        cfg.write_text(json.dumps(config))
+        for funcion in ("plataforma_responde_la_corrida", "plataforma_responde"):
+            with self.subTest(funcion=funcion):
+                r = self.sondear(cfg, base, funcion)
+                self.assertIn("rc=0", r.stdout, r.stderr)
+                self.assertIn("⊘", r.stderr)
+                self.assertIn("openai/gpt-6-luna", r.stderr)
+                self.assertNotIn("✓ responde", r.stdout)
+
+    def test_modelos_de_distintos_proveedores_con_igual_id_no_se_mezclan(self):
+        """Una caída se atribuye únicamente al papel que usa ColabHive."""
+        cfg, base = self.entorno(caidos=("m-razona",))
+        config = json.loads(cfg.read_text())
+        config["agent"] = {
+            "arquitecto": {"model": "openai/m-razona"},
+            "ejecutor": {"model": "colabhive/m-razona"},
+            "tester": {"model": "m-razona"},
+        }
+        cfg.write_text(json.dumps(config))
+        r = self.sondear(cfg, base, "plataforma_responde_la_corrida")
+        self.assertIn("rc=1", r.stdout, r.stderr)
+        self.assertIn("arquitecto", r.stderr)
+        self.assertIn("openai/m-razona", r.stderr)
+        self.assertIn("NO responde el modelo de ejecutor tester (m-razona)", r.stderr)
+        self.assertIn("1 de 1 modelos", r.stderr)
+
+    def test_la_referencia_completa_de_colabhive_sondea_el_modelo(self):
+        """La variante con proveedor conserva el resultado de una sonda real."""
+        cfg, base = self.entorno(caidos=("m-razona",))
+        r = self.sondear(cfg, base, "MODELO_SONDA=colabhive/m-razona plataforma_responde")
+        self.assertIn("rc=1", r.stdout, r.stderr)
+        self.assertIn("503", r.stderr)
 
 
 class TestLaSuiteNoDejaBasuraEnSilencio(unittest.TestCase):
