@@ -1364,6 +1364,26 @@ class TestLaEtapaQueEscribeLosTestsEntraAlRegistroYEsComparable(unittest.TestCas
                          "una fila en una población a la que no sabemos si pertenece")
         self.assertEqual("escribir-tests", filas[1]["etapa"])
 
+    def test_el_motivo_del_registro_es_el_veredicto_del_arnes(self):
+        """`escribir-tests.sh` emite su propio veredicto y registraba en su lugar la huella
+        del transcript del agente: el síntoma en vez de la causa (`HANDOFF.md` §2.2)."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-motivo-arnes-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        log = d / ".tests.log"
+        log.write_text("\x1b[0m✗ \x1b[0mRead x.py failed\n  ✗ algo del transcript\n")
+        base = f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; RAIZ={shlex.quote(str(d))}; PROYECTO=p; '
+        correr(base + f'MOTIVO_DEL_ARNES="el test no distingue la implementación" '
+                      f'anotar_intento T02 ROJO 5 m {shlex.quote(str(log))} escribir-tests', d)
+        correr(base + f'anotar_intento T03 ROJO 5 m {shlex.quote(str(log))} escribir-tests', d)
+        filas = list(csv.DictReader((d / ".metricas" / "intentos.csv").open()))
+        self.assertEqual("el test no distingue la implementación", filas[0]["motivo"].strip())
+        self.assertIn("algo del transcript", filas[1]["motivo"],
+                      "sin veredicto del arnés, el motivo sigue siendo la huella del log")
+        s = (SCRIPTS / "escribir-tests.sh").read_text()
+        tramo = s[s.index("emitir_veredicto() {"):s.index("anotar_intento", s.index("emitir_veredicto() {")) + 20]
+        self.assertIn("MOTIVO_DEL_ARNES=", tramo,
+                      "escribir-tests.sh no le pasa su veredicto al registro")
+
     def test_el_veredicto_del_dataset_dice_CON_QUE_se_produjo(self):
         d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-ver-")).resolve()
         self.addCleanup(tirar_dir, d)
@@ -1855,6 +1875,28 @@ class TestLaHuellaLlevaElDatoNoLaCategoria(unittest.TestCase):
             "test_ads_frontend", r.stdout,
             "la huella se queda con la categoría y tira el dato: el reintento no sabe qué "
             f"archivo tocó. Dijo: {r.stdout!r}")
+
+    def test_una_linea_de_herramienta_de_opencode_no_es_la_huella(self):
+        """Medido el 2026-12-03 sobre 70 fallos de `escribir-tests`: 33 quedaron registrados
+        como `✗ Read <ruta> failed`. Es la línea con la que OpenCode avisa que una herramienta
+        del agente falló —leyó un test que todavía no había escrito— y el agente sigue
+        trabajando. El transcript de esa fase no tiene `=== gate ===`, así que la huella lo
+        recorría entero y se quedaba con esa línea en vez de con el rojo que importaba."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-huella-herramienta-"))
+        self.addCleanup(tirar_dir, d)
+        log = d / ".tests.log"
+        log.write_text(
+            "\x1b[0m✗ \x1b[0mRead backend/tests/test_favorites_rutas.py failed\n"
+            "\x1b[91m\x1b[1mError: \x1b[0mFile not found: /x/backend/tests/test_favorites_rutas.py\n"
+            "Voy a crear el archivo de test según las instrucciones:\n"
+            "── 1. Tests\n"
+            "  ✗ la suite está en rojo\n"
+            "     FAILED backend/tests/test_favorites_rutas.py::TestFavoritesRutas::test_lista\n"
+            "GATE ROJO (1 fallo/s)\n")
+        r = correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; huella_de_falla "{log}"', RAIZ)
+        self.assertNotIn("Read", r.stdout, f"la huella es la línea de herramienta: {r.stdout!r}")
+        self.assertIn("la suite está en rojo", r.stdout, r.stdout)
+        self.assertIn("test_lista", r.stdout, r.stdout)
 
     def test_dos_fallas_distintas_dan_huellas_distintas(self):
         """Y el dato tiene que distinguir: si la próxima vez toca OTRO archivo, es otra
