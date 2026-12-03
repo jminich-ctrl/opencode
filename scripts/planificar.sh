@@ -539,10 +539,15 @@ while [ "$YA_VALIDA" -eq 0 ] && [ "$vuelta" -lt "$INTENTOS" ]; do
     # que no hayamos probado ya en esta misma vuelta.
     if [ "$(huella_del_plan)" = "$HUELLA_VUELTA" ]; then
       echo "  ✗ partido en dos y tampoco escribió${err:+ · último error: $err}"
+      revisar
       break
     fi
   elif [ -n "$err" ]; then
-    echo "  ✗ el agente cortó por un error: $err"; break
+    echo "  ✗ el agente cortó por un error: $err"
+    # El corte puede dejar filas nuevas sin enunciado. El veredicto se emite
+    # sobre lo que quedó en disco, con los mismos jueces de una vuelta normal.
+    revisar
+    break
   fi
 
   revisar

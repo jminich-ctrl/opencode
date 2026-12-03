@@ -25953,6 +25953,54 @@ class TestElQueCorrigeElPlanVeLoMismoQueElQueLoFrena(unittest.TestCase):
                          "que eso arregle nada")
 
 
+class TestG0ValidaTrasUnCorte(unittest.TestCase):
+    def test_un_plan_escrito_a_medias_no_sale_verde(self):
+        """El corte deja una tarea en el plan sin entregar su enunciado."""
+        with tempfile.TemporaryDirectory() as temporal:
+            raiz = pathlib.Path(temporal)
+            proyecto = raiz / "proyecto"
+            tareas = proyecto / "tareas"
+            tareas.mkdir(parents=True)
+            self.assertEqual(0, correr("git init -q", proyecto).returncode)
+            (proyecto / "OBJETIVO.md").write_text("# Encargo\n")
+            (proyecto / "PLAN.md").write_text("# Plan\n")
+            (tareas / "T01-base.md").write_text(
+                "# T01 — Base\n\n**Estado:** hecha\n**Depende de:** —\n"
+                "**Archivos que podés tocar:** base.py\n"
+                "\n## Objetivo\n\nConservar el punto de partida.\n"
+            )
+            configuracion = raiz / "opencode.json"
+            configuracion.write_text('{"agent":{"arquitecto":{"mode":"primary"}}}')
+            herramientas = raiz / "bin"
+            herramientas.mkdir()
+            opencode = herramientas / "opencode"
+            opencode.write_text(
+                "#!/usr/bin/env bash\n"
+                "if [ \"$1\" = agent ]; then echo 'arquitecto (primary)'; exit 0; fi\n"
+                "cat > PLAN.md <<'PLAN'\n"
+                "# Plan\n\n## Tareas\n\n"
+                "| # | Tarea | Depende de | Archivos | Estado |\n"
+                "|---|---|---|---|---|\n"
+                "| T01 | Base | — | base.py | hecha |\n"
+                "| T02 | Nueva tarea | T01 | nueva.py | pendiente |\n"
+                "PLAN\n"
+                "printf '\\033[91m\\033[1mError: \\033[0mupstream stream ended without a complete EOS handshake\\n' >&2\n"
+                "exit 1\n"
+            )
+            opencode.chmod(0o755)
+            resultado = correr(
+                f'bash "{SCRIPTS}/planificar.sh"', proyecto,
+                PATH=f'{herramientas}:{os.environ["PATH"]}', CONFIG_OC=configuracion,
+                PROYECTO=".", AGENTE="arquitecto", MODELO="", INSTRUCCION="Agregá T02.",
+                INTENTOS=1, LIMITE_AGENTE=10,
+            )
+        salida = resultado.stdout + resultado.stderr
+        self.assertIn("upstream stream ended", salida)
+        self.assertNotEqual(0, resultado.returncode, salida)
+        self.assertIn("sin archivo en tareas/: T02", salida)
+        self.assertNotIn("el plan está escrito y valida", salida)
+
+
 class TestUnPlanQueYaExisteSeCorrigeNoSeRehace(unittest.TestCase):
     """Hasta el 2026-11-28 la vuelta 1 de `planificar.sh` sin `INSTRUCCION` pedía siempre
     «escribí PLAN.md y un archivo por tarea en tareas/». Sobre un plan de 37 tareas con 19
