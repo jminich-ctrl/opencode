@@ -280,6 +280,13 @@ def imports_del_contrato(texto: str):
     return salida
 
 
+def submodulo_en_tronco(base: pathlib.Path, modulo: str, simbolo: str) -> bool:
+    """Indica si un import desde un paquete nombra un submódulo que ya existe."""
+    return any(
+        ruta.is_file() for ruta in candidatos_del_modulo(base, f"{modulo}.{simbolo}")
+    )
+
+
 def lo_que_hace(texto: str) -> str:
     """El texto de la tarea SIN el bloque «No entra».
 
@@ -917,7 +924,7 @@ def main():
             # ¿Está en el tronco?
             candidatos = candidatos_del_modulo(base, modulo)
             en_tronco = any(c.is_file() and simbolo in simbolos_de(c) for c in candidatos)
-            if en_tronco or simbolo in provee:
+            if en_tronco or simbolo in provee or submodulo_en_tronco(base, modulo, simbolo):
                 continue
             rojos.append((tid, f"importa `{simbolo}` de `{modulo}` y no existe en el tronco "
                                f"ni lo declara el contrato de ninguna tarea"))
@@ -966,8 +973,9 @@ def main():
             raiz = modulo.split(".")[0]
             if simbolo is None or raiz in sys.stdlib_module_names or raiz in TERCEROS:
                 continue
-            # ¿Está ya en el tronco? Entonces el consumidor puede correr.
-            if any(c.is_file() for c in candidatos_del_modulo(base, modulo)):
+            # En `from paquete import modulo` el archivo puede ser el del submódulo.
+            if (any(c.is_file() for c in candidatos_del_modulo(base, modulo))
+                    or submodulo_en_tronco(base, modulo, simbolo)):
                 continue
             def provee_en_ese_modulo(p):
                 carpetas = carpeta_del_submodulo.get((simbolo, p))

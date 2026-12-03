@@ -16810,6 +16810,20 @@ class TestElQueProveeUnImportCorreAntesDelQueLoConsume(unittest.TestCase):
         d = self.proyecto(deps_consumidor="—", en_tronco=True)
         self.assertEqual(0, self.coherencia(d).returncode)
 
+    def test_un_submodulo_existente_no_depende_de_su_reescritura(self):
+        """Una tarea que amplía el módulo no se vuelve requisito del código ya integrado."""
+        d = self.proyecto(en_tronco=True)
+        tarea = d / "tareas" / "T31-consume.md"
+        tarea.write_text(tarea.read_text().replace(
+            "from app.servicios.busca import buscar", "from app.servicios import busca"))
+        r = self.coherencia(d)
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+
+        (d / "app" / "servicios" / "busca.py").unlink()
+        sin_modulo = self.coherencia(d)
+        self.assertNotEqual(0, sin_modulo.returncode, sin_modulo.stdout + sin_modulo.stderr)
+        self.assertIn("T31 importa `busca`", sin_modulo.stdout)
+
     def test_si_el_proveedor_ya_esta_hecho_tampoco(self):
         d = self.proyecto(deps_consumidor="—", estado_proveedor="✅ hecha", en_tronco=True)
         self.assertEqual(0, self.coherencia(d).returncode)
