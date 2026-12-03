@@ -101,8 +101,7 @@ command -v opencode >/dev/null 2>&1 || { echo "✗ No hay opencode." >&2
 agente_primario_en_config "$AGENTE"; EN_CONFIG=$?
 PRIMARIOS=""
 for _i in 1 2 3; do
-  PRIMARIOS="$(opencode agent list 2>/dev/null \
-               | grep -oE '^[a-z0-9_]+ \(primary\)' | cut -d' ' -f1 | tr '\n' ' ')"
+  PRIMARIOS="$(primarios_opencode | tr '\n' ' ')"
   printf '%s\n' $PRIMARIOS | grep -qxF "$AGENTE" && break
   # Sólo se reintenta cuando la config SÍ lo declara: si la config no lo declara, la lista
   # está diciendo la verdad y tres lecturas dirían lo mismo.

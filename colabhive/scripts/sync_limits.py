@@ -9,6 +9,7 @@ Uso:
   source ~/.config/colabhive/env
   python3 colabhive/scripts/sync_limits.py          # muestra qué cambiaría (desde la raíz del repo)
   python3 colabhive/scripts/sync_limits.py --write  # lo aplica
+  python3 colabhive/scripts/sync_limits.py --activa # sólo la configuración efectiva
 """
 import json, os, pathlib, sys, urllib.request
 
@@ -16,7 +17,7 @@ MARGEN = 0.92  # el prompt no debe llegar al tope: OpenCode compacta antes
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
-def configs():
+def configs(activa=False):
     """Las configs a sincronizar, **empezando por la que OpenCode usa de verdad**.
 
     Antes esto era una sola ruta clavada: `ROOT/config/opencode.json`, la copia del repo.
@@ -51,6 +52,8 @@ def configs():
             continue
         vistas.add(real)
         salida.append((ruta, real))
+        if activa:
+            break
     return salida
 
 
@@ -127,7 +130,7 @@ def sincronizar(cat, ruta, destino, escribir):
 def main():
     escribir = "--write" in sys.argv
     cat = catalogo()
-    destinos = configs()
+    destinos = configs(activa="--activa" in sys.argv)
     if not destinos:
         sys.exit("No encontré ninguna config de OpenCode (ni CONFIG_OC, ni ~/.config, ni la del repo)")
     total = sum(sincronizar(cat, ruta, destino, escribir) for ruta, destino in destinos)
@@ -135,8 +138,9 @@ def main():
         print("\nNada que cambiar.")
         return
     if not escribir:
+        activa = " --activa" if "--activa" in sys.argv else ""
         print(f"\n{total} cambio(s) pendientes en {len(destinos)} config(s). "
-              f"Aplicalos con: python3 {pathlib.Path(__file__).resolve()} --write")
+              f"Aplicalos con: python3 {pathlib.Path(__file__).resolve()}{activa} --write")
 
 
 if __name__ == "__main__":

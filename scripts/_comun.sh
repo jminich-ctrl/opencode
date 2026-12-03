@@ -1987,6 +1987,16 @@ motivo_imposible() {
   parte_del_agente "$1" | grep -m1 -oE 'IMPOSIBLE:.*' | cut -c1-120
 }
 
+pedido_con_enunciado() {
+  local pedido="$1" enunciado="$2"
+  if [ ! -r "$enunciado" ]; then
+    echo "✗ no se puede leer el enunciado del worktree: $enunciado" >&2
+    return 1
+  fi
+  printf '%s\n\nEnunciado del worktree:\n\n' "$pedido"
+  cat "$enunciado"
+}
+
 # Huella de la falla: qué rompió, en forma comparable entre intentos. Sale del primer ✗ del
 # gate que corrió el runner, o del error de OpenCode si el agente no llegó a trabajar.
 #

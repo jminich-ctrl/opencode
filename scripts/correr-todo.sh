@@ -4,6 +4,7 @@
 #   bash $AGENTES/scripts/correr-todo.sh            # desde la etapa 1
 #   bash $AGENTES/scripts/correr-todo.sh 3          # retomar desde la 3
 #   SOLO_VER=1 bash $AGENTES/scripts/correr-todo.sh # qué haría, sin tocar nada
+#   AUTONOMO_LOCAL=1 bash $AGENTES/scripts/correr-todo.sh # G0 y pruebas de uso automáticos
 #
 # Es el encadenado que faltaba. Antes cada paso era un comando y el humano los unía; eso no
 # es mínima interacción, es un humano de utilería. Acá el humano hace tres cosas y ninguna
@@ -16,7 +17,8 @@
 #   · un merge agrega fallas nuevas al tronco
 #   · el gate del tronco queda rojo al cerrar una etapa
 #
-# Lo que NO hace, a propósito: no aprueba el plan, no decide trade-offs, no se saltea G3.
+# El flujo habitual conserva la firma y la revisión de uso. El modo local exige pruebas
+# de uso para todas las claves del encargo. El despliegue es un paso aparte.
 set -uo pipefail
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$AQUI/_comun.sh"
@@ -24,12 +26,17 @@ cargar_entorno_colabhive
 ubicar_proyecto
 DESDE="${1:-1}"
 SOLO_VER="${SOLO_VER:-0}"
+AUTONOMO_LOCAL="${AUTONOMO_LOCAL:-0}"
 PLAN="$BASE/PLAN.md"
 
 [ -f "$PLAN" ] || { echo "✗ No hay $PLAN. El plan es G0: sin plan no se ejecuta." >&2; exit 1; }
 
-# G0 tiene que estar firmado. Es la única puerta que el runner no abre solo.
-if grep -qE '^\*\*Estado del gate G0:\*\*.*borrador' "$PLAN"; then
+verificar_encargo() {
+  BASE="$BASE" ENCARGO="${ENCARGO_NOMBRE:-OBJETIVO.md}" python3 "$AQUI/verificar-encargo.py" "$@"
+}
+
+# En modo local autónomo, G0 se verifica con forma, coherencia y cobertura.
+if [ "$AUTONOMO_LOCAL" != "1" ] && grep -qE '^\*\*Estado del gate G0:\*\*.*borrador' "$PLAN"; then
   echo "✗ El plan sigue marcado como «borrador»." >&2
   echo "  G0 lo firma una persona: es lo único que no se automatiza (HUMANO.md §1)." >&2
   echo "  Cuando lo hayas revisado, cambiá esa línea por: aprobado por <quién> el <fecha>" >&2
@@ -45,38 +52,12 @@ fi
 # primer minuto de juego —teclas que se perdían, un solo fantasma, personajes que se
 # atravesaban—, ninguno roto según los tests porque ninguno era testeable y por eso ninguno
 # estaba en el plan. Su PLAN.md no tenía la sección hasta el 2026-10-27.
-if [ "$SOLO_VER" != "1" ] && ! preguntas_de_g3 "$PLAN" >/dev/null 2>&1; then
+if [ "$SOLO_VER" != "1" ] && [ "$AUTONOMO_LOCAL" != "1" ] && ! preguntas_de_g3 "$PLAN" >/dev/null 2>&1; then
   echo "✗ $PLAN no declara el gate humano G3 con preguntas cerradas." >&2
   preguntas_de_g3 "$PLAN" >&2 2>&1 || true
   echo "  Lo escribe una persona, igual que la firma de G0: la plantilla lo trae en" >&2
   echo "  plantillas/PLAN.md. Sin eso, esto termina verde y malo." >&2
   exit 1
-fi
-
-# Y la plataforma tiene que responder. Arrancar diez etapas contra una API caída gasta
-# horas de reintentos y produce diagnósticos que señalan al agente.
-if [ "$SOLO_VER" != "1" ]; then
-  plataforma_responde_la_corrida || exit 1
-fi
-
-# Y los contextos declarados tienen que ser los reales. Declarar `limit.context` más
-# grande que el `max_model_len` del servido hace que CADA tarea muera con un 400 que no se
-# parece a su causa: el método lo informaba como «el agente no escribió el test». Pasó con
-# un modelo servido con 5312 tokens cuya ficha nominal dice 128000 — la ficha del modelo no
-# es el contrato del endpoint.
-#
-# `sync_limits.py` existía desde hacía semanas y hasta estaba nombrado en INFRAESTRUCTURA.md
-# como la respuesta exacta a ese 400, pero era un paso manual de un runbook. Una cura que
-# depende de que alguien se acuerde no es parte del método: es documentación.
-if [ "$SOLO_VER" != "1" ] && [ -f "$AQUI/../colabhive/scripts/sync_limits.py" ]; then
-  DRIFT="$(python3 "$AQUI/../colabhive/scripts/sync_limits.py" 2>/dev/null | grep -E '^  →' || true)"
-  if [ -n "$DRIFT" ]; then
-    echo "✗ los contextos declarados no son los que sirve la plataforma:" >&2
-    echo "$DRIFT" | head -6 | sed 's/^/  /' >&2
-    echo "  Cada tarea moriría con un 400 que no se parece a su causa. Corregilo con:" >&2
-    echo "    python3 $AQUI/../colabhive/scripts/sync_limits.py --write" >&2
-    exit 1
-  fi
 fi
 
 # El tronco tiene que estar limpio ANTES de arrancar, no al integrar. `integrar.sh` ya lo
@@ -121,6 +102,11 @@ if [ -f "$AQUI/coherencia.py" ]; then
     echo "  ImportError hasta agotar el tiempo. Eso lo decide quien planifica, no el agente."
     exit 1
   fi
+fi
+
+if [ "$AUTONOMO_LOCAL" = "1" ] && [ "$SOLO_VER" != "1" ]; then
+  echo "── cobertura de pruebas de uso"
+  verificar_encargo --solo-cobertura || exit 1
 fi
 
 # `RECORDAR=si-falta`: la primera corrida de un plan APROBADO —la firma de G0 ya se
@@ -188,10 +174,41 @@ if [ -z "$ETAPAS_TXT" ]; then
   # Su propia línea —«todas las tareas están marcadas como hechas: no hay nada que lanzar»—
   # ya lo dice, así que no se repite: lo que falta es qué hacer con eso.
   printf '%s\n' "$SALIDA_ETAPAS"
+  if [ "$AUTONOMO_LOCAL" = "1" ]; then
+    [ "$SOLO_VER" != "1" ] || exit 0
+    verificar_encargo --exigir
+    exit $?
+  fi
   echo "  Nada roto. Lo que sigue no lo corre este runner: G3 —la prueba de uso, con las"
   echo "  preguntas del plan— y G5, el despliegue. Para ver al agente trabajar, escribí una"
   echo "  tarea nueva con plantillas/TAREA.md, commiteala y lanzala."
   exit 0
+fi
+
+# Y la plataforma tiene que responder. Arrancar diez etapas contra una API caída gasta
+# horas de reintentos y produce diagnósticos que señalan al agente.
+if [ "$SOLO_VER" != "1" ]; then
+  plataforma_responde_la_corrida || exit 1
+fi
+
+# Y los contextos declarados tienen que ser los reales. Declarar `limit.context` más
+# grande que el `max_model_len` del servido hace que CADA tarea muera con un 400 que no se
+# parece a su causa: el método lo informaba como «el agente no escribió el test». Pasó con
+# un modelo servido con 5312 tokens cuya ficha nominal dice 128000 — la ficha del modelo no
+# es el contrato del endpoint.
+#
+# `sync_limits.py` existía desde hacía semanas y hasta estaba nombrado en INFRAESTRUCTURA.md
+# como la respuesta exacta a ese 400, pero era un paso manual de un runbook. Una cura que
+# depende de que alguien se acuerde no es parte del método: es documentación.
+if [ "$SOLO_VER" != "1" ] && [ -f "$AQUI/../colabhive/scripts/sync_limits.py" ]; then
+  DRIFT="$(python3 "$AQUI/../colabhive/scripts/sync_limits.py" --activa 2>/dev/null | grep -E '^  →' || true)"
+  if [ -n "$DRIFT" ]; then
+    echo "✗ los contextos declarados no son los que sirve la plataforma:" >&2
+    echo "$DRIFT" | head -6 | sed 's/^/  /' >&2
+    echo "  Cada tarea moriría con un 400 que no se parece a su causa. Corregilo con:" >&2
+    echo "    python3 $AQUI/../colabhive/scripts/sync_limits.py --activa --write" >&2
+    exit 1
+  fi
 fi
 
 ETAPAS=()
@@ -412,6 +429,8 @@ for etapa in "${ETAPAS[@]}"; do
   echo "✓ etapa $n completa"
 done
 
+[ "$SOLO_VER" != "1" ] || exit 0
+
 echo
 echo "══ Todas las etapas en verde."
 
@@ -427,8 +446,11 @@ echo "══ Todas las etapas en verde."
 # rojo por omisión —un ⊘ no detiene nada, igual que en el paso 8 del gate— pero se IMPRIME,
 # que es la diferencia entre «pasó» y «nadie preguntó».
 echo "── el encargo, requisito por requisito"
-BASE="$BASE" ENCARGO="${ENCARGO_NOMBRE:-OBJETIVO.md}" \
-  python3 "$AQUI/verificar-encargo.py" || VERIFICAR_ENCARGO_RC=$?
+if [ "$AUTONOMO_LOCAL" = "1" ]; then
+  verificar_encargo --exigir
+  exit $?
+fi
+verificar_encargo || VERIFICAR_ENCARGO_RC=$?
 if [ "${VERIFICAR_ENCARGO_RC:-0}" != "0" ]; then
   echo
   echo "⚠ el encargo NO está cumplido aunque las tareas hayan cerrado. Eso no se arregla"

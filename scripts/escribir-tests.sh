@@ -216,9 +216,25 @@ emitir_veredicto() {
 CODIGO="${CODIGO:-src}"
 PATRON_CODIGO="^($(echo "$CODIGO" | tr ',' '|'))/"
 
-# El tester es subagente y desde la CLI cae al agente por defecto sin avisar (OPENCODE.md §3).
-# Para escribir archivos hace falta un primario; `ejecutor` es el que tiene el harness flaco.
-opencode agent list 2>/dev/null | grep -qE "^$AGENTE \(primary\)" || AGENTE="ejecutor"
+EN_CONFIG=0
+agente_primario_en_config "$AGENTE" || EN_CONFIG=$?
+RECONOCIDO=0
+for consulta in 1 2 3; do
+  LISTA_AGENTES="$(primarios_opencode)" || LISTA_AGENTES=""
+  if grep -qxF "$AGENTE" <<< "$LISTA_AGENTES"; then
+    RECONOCIDO=1
+    break
+  fi
+  [ "$EN_CONFIG" = "0" ] || break
+done
+if [ "$RECONOCIDO" = "0" ]; then
+  if [ "$EN_CONFIG" = "0" ]; then
+    echo "✗ OpenCode no cargó el agente primario '$AGENTE' después de tres consultas." >&2
+    exit 1
+  fi
+  # El tester habitual es subagente. Desde la CLI se usa un primario explícito.
+  AGENTE="ejecutor"
+fi
 
 for id in "$@"; do
   archivo="$(ls "$BASE/tareas/${id}"-*.md 2>/dev/null | head -1)"
@@ -456,7 +472,10 @@ for id in "$@"; do
     # método guardaba la salida (el parche) y la etiqueta (el veredicto) y no la entrada.
     # `conservar_intento` lo encuentra en `$wt/.pedido.txt` y lo copia con el mismo timestamp
     # y el mismo prefijo que el transcript, así el par se une por nombre.
-    PEDIDO_DEL_AGENTE="${MOTIVO_TESTS:+Un intento anterior falló así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto, y dice qué poner en su lugar: $(printf '%s' "$DETALLE_TESTS" | head -12 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }Leé $wt/$PROYECTO/tareas/$(basename \"$archivo\"). Ojo: esta corrida es la que CREA los tests, así que todavía no existen, los estás creando vos. Hacé la tarea completa: la implementación Y sus tests, las dos cosas con la herramienta write. El archivo de test es '$ruta' y su agrupador se llama '$clase'. Las reglas de cómo escribir tests están en AGENTS.md: leelas. Al terminar corré 'bash scripts/correr-suite.sh $ruta::$clase' y mostrá su salida real."
+    PEDIDO_DEL_AGENTE="${MOTIVO_TESTS:+Un intento anterior falló así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto, y dice qué poner en su lugar: $(printf '%s' "$DETALLE_TESTS" | head -12 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }Leé \`$wt/$PROYECTO/tareas/${archivo##*/}\`. Ojo: esta corrida es la que CREA los tests, así que todavía no existen, los estás creando vos. Hacé la tarea completa: la implementación Y sus tests, las dos cosas con la herramienta write. El archivo de test es '$ruta' y su agrupador se llama '$clase'. Las reglas de cómo escribir tests están en AGENTS.md: leelas. Al terminar corré 'bash scripts/correr-suite.sh $ruta::$clase' y mostrá su salida real."
+    if [ "${AUTONOMO_LOCAL:-0}" = "1" ]; then
+      PEDIDO_DEL_AGENTE="$(pedido_con_enunciado "$PEDIDO_DEL_AGENTE" "$wt/$PROYECTO/tareas/${archivo##*/}")" || exit 1
+    fi
     printf '%s' "$PEDIDO_DEL_AGENTE" > "$wt/.pedido.txt" 2>/dev/null || true
     con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" \
       "$PEDIDO_DEL_AGENTE" 2>&1

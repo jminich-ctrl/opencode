@@ -204,7 +204,13 @@ lanzar() {
       # método guardaba la salida (el parche), la etiqueta (el veredicto) y no la entrada.
       # `conservar_intento` lo encuentra en `$wt/.pedido.txt` y lo copia con el mismo
       # timestamp y el mismo prefijo que el transcript, así el par se une por nombre.
-      PEDIDO_DEL_AGENTE="${MEM:+Fallas YA verificadas en estos archivos, de corridas anteriores. No las repitas: $MEM }${MOTIVO:+Un intento anterior falló así: $MOTIVO. No repitas ese camino. }Implementá la tarea descrita en $archivo. Leela completa antes de empezar. Respetá los archivos permitidos y prohibidos. Al terminar corré 'bash scripts/gate.sh' y mostrá su salida real."
+      PEDIDO_DEL_AGENTE="${MEM:+Fallas YA verificadas en estos archivos, de corridas anteriores. No las repitas: $MEM }${MOTIVO:+Un intento anterior falló así: $MOTIVO. No repitas ese camino. }Implementá la tarea descrita en $archivo. Leela completa antes de empezar. Respetá los archivos permitidos y prohibidos."
+      if [ "${AUTONOMO_LOCAL:-0}" = "1" ]; then
+        PEDIDO_DEL_AGENTE+=" Corré 'bash scripts/correr-suite.sh' y mostrá su salida real. Entregá el parche y el resultado de la suite: el runner ejecutará 'bash scripts/gate.sh' al salir el agente. Dejá el gate completo, incluida la mutación, al runner."
+        PEDIDO_DEL_AGENTE="$(pedido_con_enunciado "$PEDIDO_DEL_AGENTE" "$archivo")" || exit 1
+      else
+        PEDIDO_DEL_AGENTE+=" Al terminar corré 'bash scripts/gate.sh' y mostrá su salida real."
+      fi
       printf '%s' "$PEDIDO_DEL_AGENTE" > "$wt/.pedido.txt" 2>/dev/null || true
       con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "${AGENTE:-ejecutor}" \
         "$PEDIDO_DEL_AGENTE" 2>&1

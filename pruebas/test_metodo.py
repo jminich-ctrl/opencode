@@ -3275,6 +3275,22 @@ class TestElContextoYLaSalidaTienenQueEntrar(unittest.TestCase):
     Es la misma forma del defecto que se cerró el 2026-11-26 con el tope de salida contra el
     reloj del gateway: dos números declarados que hay que cruzar contra un tercero."""
 
+    def test_el_contexto_de_la_corrida_solo_mira_la_configuracion_activa(self):
+        """Una configuración alternativa tiene prioridad sobre las copias de mantenimiento."""
+        with tempfile.TemporaryDirectory(prefix="prueba-contexto-activo-") as temporal:
+            activa = pathlib.Path(temporal) / "opencode.json"
+            activa.write_text("{}")
+            consulta = (
+                "import runpy; "
+                "c = runpy.run_path('colabhive/scripts/sync_limits.py')['configs']; "
+                "print(len(c())); print(*(str(r) for r, _ in c(activa=True)), sep='\\n')"
+            )
+            r = correr(f"python3 -I -c {shlex.quote(consulta)}", RAIZ, CONFIG_OC=activa)
+            self.assertEqual(0, r.returncode, r.stderr)
+            total, *destinos = r.stdout.splitlines()
+            self.assertGreater(int(total), 1)
+            self.assertEqual([str(activa)], destinos)
+
     def test_el_calculo_no_puede_pasarse_del_techo(self):
         """Sobre el cálculo real del script, con los números del A3B."""
         fuente = (RAIZ / "colabhive" / "scripts" / "sync_limits.py").read_text()
@@ -3408,6 +3424,105 @@ class TestLasReglasDelMetodoLleganALosProyectos(unittest.TestCase):
         self.assertEqual([], self.faltantes(renumerado),
                          "se queja por los números: el enunciado es el mismo")
 
+
+
+class TestVeredictoAutonomoLocal(CasoBase):
+    """Comprueba la aceptación automática desde el runner completo."""
+
+    def test_el_runner_autonomo_se_hace_cargo_del_gate_completo(self):
+        """Captura el pedido y comprueba que el gate real se ejecuta al regresar."""
+        with tempfile.TemporaryDirectory(prefix="prueba-pedido-gate-") as temporal:
+            padre = pathlib.Path(temporal).resolve()
+            repo = padre / "repo"
+            subprocess.run(
+                ["git", "clone", "-q", "--no-hardlinks", str(self.p.repo), str(repo)],
+                check=True,
+            )
+            binarios = padre / "bin"
+            binarios.mkdir()
+            opencode = binarios / "opencode"
+            opencode.write_text(
+                "#!/usr/bin/env bash\n"
+                'printf "%s" "${@: -1}" > "$CAPTURA"\n'
+                "printf 'def f():\\n    return 42\\n' > src/cosa.py\n"
+            )
+            opencode.chmod(0o755)
+            captura = padre / "pedido"
+            r = correr(
+                f'bash "{SCRIPTS}/correr-tarea.sh" T01', repo / "proyecto",
+                PATH=f'{binarios}:{os.environ["PATH"]}', CAPTURA=captura, PROYECTO="proyecto",
+                AUTONOMO_LOCAL=1, COLABHIVE_BASE_URL="", LIMITE_AGENTE=10,
+                MODELO_SONDA="api/control",
+            )
+            salida = r.stdout + r.stderr
+            self.assertTrue(captura.is_file(), salida)
+            pedido = captura.read_text()
+            self.assertIn("bash scripts/correr-suite.sh", pedido)
+            self.assertIn("el runner ejecutará", pedido)
+            self.assertNotIn("corré 'bash scripts/gate.sh'", pedido)
+            log = (padre / "trabajo-T01" / ".tarea.log").read_text()
+            self.assertIn("=== rc=0", log)
+
+    def test_el_pedido_autonomo_incluye_el_contrato_literal(self):
+        """El agente recibe el enunciado aunque omita la herramienta de lectura."""
+        ruta = self.p.dir / "tareas" / "T01-cosa.md"
+        contenido = "# Contrato\n\nLa ruta es `src/cosa.py`.\n"
+        ruta.write_text(contenido)
+        comando = f'. "{SCRIPTS}/_comun.sh"; pedido_con_enunciado pedido "$RUTA_TAREA"'
+        r = correr(comando, self.p.dir, RUTA_TAREA=ruta)
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual("pedido\n\nEnunciado del worktree:\n\n" + contenido, r.stdout)
+        ausente = correr(comando, self.p.dir, RUTA_TAREA=ruta.with_name("ausente.md"))
+        self.assertEqual(1, ausente.returncode)
+        self.assertEqual("", ausente.stdout)
+        self.assertIn("ausente.md", ausente.stderr)
+
+    def preparar_encargo(self, terminada, prueba=None):
+        plan = self.p.dir / "PLAN.md"
+        plan.write_text(plan.read_text().replace("aprobado por nadie el 2026-01-01", "borrador"))
+        if terminada:
+            plan.write_text(plan.read_text().replace("| pendiente |", "| ✅ hecha |"))
+            self.p.escribir_tarea("T01", "src/cosa.py", estado="✅ hecha")
+            self.p.implementar()
+        (self.p.dir / "OBJETIVO.md").write_text("# Encargo\n\n## Requisitos\n\n- `cosa` — que funcione\n")
+        if prueba is not None:
+            guion = self.p.dir / "pruebas-de-uso" / "cosa.sh"
+            guion.parent.mkdir()
+            guion.write_text(prueba)
+        self.assertEqual(0, self.p.git("add -A && git commit -qm encargo").returncode)
+
+    def correr_todo(self, autonomo=1, solo_ver=0):
+        return correr(f'bash "{SCRIPTS}/correr-todo.sh"', self.p.dir,
+                      AUTONOMO_LOCAL=autonomo, SOLO_VER=solo_ver)
+
+    def test_el_encargo_cerrado_ejecuta_su_prueba_y_propaga_el_fallo(self):
+        self.preparar_encargo(terminada=True, prueba="echo 'producto ejercitado'\nexit 1\n")
+        r = self.correr_todo()
+        self.assertIn("producto ejercitado", r.stdout, r.stdout + r.stderr)
+        self.assertEqual(1, r.returncode, r.stdout + r.stderr)
+
+    def test_el_encargo_cerrado_pasa_con_prueba_y_sin_firma(self):
+        self.preparar_encargo(terminada=True, prueba="echo 'producto ejercitado'\nexit 0\n")
+        r = self.correr_todo()
+        self.assertIn("1 de 1 requisito(s) del encargo se ejercitaron y pasaron", r.stdout)
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        normal = self.correr_todo(autonomo=0)
+        self.assertNotEqual(0, normal.returncode)
+        self.assertIn("borrador", normal.stderr)
+
+    def test_el_plan_pendiente_sin_prueba_falla_antes_de_lanzar_tareas(self):
+        self.preparar_encargo(terminada=False)
+        r = self.correr_todo()
+        self.assertIn("ninguna prueba de uso", r.stdout, r.stdout + r.stderr)
+        self.assertNotIn("1/3 tests", r.stdout)
+        self.assertEqual(1, r.returncode)
+
+    def test_el_ensayo_del_plan_no_ejecuta_la_prueba_de_uso(self):
+        self.preparar_encargo(terminada=False, prueba="ln -s inexistente testigo\nexit 1\n")
+        r = self.correr_todo(solo_ver=1)
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn("escribiría los tests", r.stdout)
+        self.assertFalse((self.p.dir / "testigo").is_symlink())
 
 
 class TestElEncargoEsLoQueHayQueVerificar(unittest.TestCase):
@@ -20643,11 +20758,13 @@ class TestElRojoQueElAcusadoNoPodiaLeer(unittest.TestCase):
     correcto: es la cuarta pregunta del método —¿quien decide lee lo mismo que el que mide
     dijo?— aplicada al agente, que acá es quien tiene que arreglar."""
 
-    def proyecto(self):
+    def proyecto(self, anidado=False):
         tmp = pathlib.Path(tempfile.mkdtemp(prefix="prueba-detalle-")).resolve()
         self.addCleanup(tirar_dir, tmp)
-        d = tmp / "repo"; d.mkdir()
-        correr("git init -q . && git config user.email a@b && git config user.name a", d)
+        repo = tmp / ("repo con espacios" if anidado else "repo")
+        d = repo / "proyecto" if anidado else repo
+        d.mkdir(parents=True)
+        correr("git init -q . && git config user.email a@b && git config user.name a", repo)
         for sub in ("tareas", "scripts", "src/datos", "src/servicios", "tests"):
             (d / sub).mkdir(parents=True, exist_ok=True)
         for ini in ("src/__init__.py", "src/datos/__init__.py",
@@ -20672,6 +20789,103 @@ class TestElRojoQueElAcusadoNoPodiaLeer(unittest.TestCase):
             (PLANTILLAS / "correr-suite.sh").read_text())
         correr("git add -A && git commit -qm base", d)
         return d
+
+    def test_el_pedido_real_apunta_al_enunciado_del_worktree(self):
+        """Comprueba la ruta que recibe OpenCode con un proyecto anidado y espacios."""
+        d = self.proyecto(anidado=True)
+        bin_ = d.parent / ".bin"
+        bin_.mkdir()
+        opencode = bin_ / "opencode"
+        opencode.write_text(
+            "#!/usr/bin/env bash\n"
+            'if [ "$1" = agent ]; then echo "tester (primary)"; exit 0; fi\n'
+            'printf "%s\\n" "$PWD" "${@: -1}" > "$CAPTURA"\n')
+        opencode.chmod(0o755)
+        captura = d.parent.parent / "pedido"
+        r = correr(f'bash "{SCRIPTS}/escribir-tests.sh" T01b', d,
+                   PATH=f'{bin_}:{os.environ["PATH"]}', CAPTURA=captura,
+                   PROYECTO=d.name, REINTENTOS_TESTS=1, LIMITE_AGENTE=10)
+
+        self.assertTrue(captura.is_file(), r.stdout + r.stderr)
+        directorio, pedido = captura.read_text().split("\n", 1)
+        coincidencia = re.search(r"Leé `([^`]+)`\.", pedido)
+        self.assertIsNotNone(coincidencia, pedido)
+        ruta = pathlib.Path(coincidencia[1])
+        enunciado = pathlib.Path("tareas/T01b-cosa.md")
+        self.assertTrue(ruta.is_absolute(), pedido)
+        self.assertEqual(ruta.resolve(), (pathlib.Path(directorio) / enunciado).resolve())
+        self.assertEqual(ruta.read_text(), (d / enunciado).read_text())
+
+    def test_el_listado_largo_respeta_el_autor_de_tests_solicitado(self):
+        """Un SIGPIPE en el listado no debe cambiar el modelo del intento."""
+        d = self.proyecto()
+        bin_ = d / ".bin"
+        bin_.mkdir()
+        opencode = bin_ / "opencode"
+        opencode.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os, pathlib, sys\n"
+            "if sys.argv[1] == 'agent':\n"
+            "    print('autor_tests (primary)', flush=True)\n"
+            "    print('x' * 262144)\n"
+            "else:\n"
+            "    pathlib.Path(os.environ['AUTOR_EFECTIVO']).write_text(sys.argv[3])\n")
+        opencode.chmod(0o755)
+        autor = d.parent / "autor"
+        r = correr(f'bash "{SCRIPTS}/escribir-tests.sh" T01b', d,
+                   PATH=f'{bin_}:{os.environ["PATH"]}', AUTOR_EFECTIVO=autor,
+                   AGENTE="autor_tests", PROYECTO=".", REINTENTOS_TESTS=1, LIMITE_AGENTE=10)
+        self.assertTrue(autor.is_file(), r.stdout + r.stderr)
+        self.assertEqual("autor_tests", autor.read_text())
+
+    def test_si_open_code_no_carga_el_primario_se_detiene(self):
+        """El runner no debe sustituir un primario declarado que OpenCode omitió."""
+        d = self.proyecto()
+        config = d.parent / "opencode.json"
+        config.write_text(json.dumps({"agent": {"autor_tests": {"mode": "primary"}}}))
+        bin_ = d / ".bin"
+        bin_.mkdir()
+        opencode = bin_ / "opencode"
+        opencode.write_text(
+            "#!/usr/bin/env bash\n"
+            "if [ \"$1\" = agent ]; then echo 'build (primary)'; else touch \"$LANZADO\"; fi\n")
+        opencode.chmod(0o755)
+        lanzado = d.parent / "lanzado"
+        r = correr(f'bash "{SCRIPTS}/escribir-tests.sh" T01b', d,
+                   PATH=f'{bin_}:{os.environ["PATH"]}', CONFIG_OC=config,
+                   AGENTE="autor_tests", PROYECTO=".", LANZADO=lanzado)
+        self.assertEqual(1, r.returncode, r.stdout + r.stderr)
+        self.assertIn("autor_tests", r.stderr)
+        self.assertFalse(lanzado.exists())
+
+    def test_el_listado_de_agentes_se_captura_en_un_archivo(self):
+        """El runner encuentra el primario que OpenCode omite al escribir por tubería."""
+        proyecto = self.proyecto()
+        herramientas = proyecto / ".bin"
+        herramientas.mkdir()
+        opencode = herramientas / "opencode"
+        opencode.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os, pathlib, stat, sys\n"
+            "if sys.argv[1] == 'agent':\n"
+            "    print('build (primary)')\n"
+            "    if stat.S_ISREG(os.fstat(1).st_mode):\n"
+            "        print('autor_tests (primary)')\n"
+            "else:\n"
+            "    pathlib.Path(os.environ['AUTOR_EFECTIVO']).write_text(sys.argv[3])\n"
+        )
+        opencode.chmod(0o755)
+        autor = proyecto.parent / "autor"
+        configuracion = proyecto.parent / "opencode.json"
+        configuracion.write_text('{"agent":{"autor_tests":{"mode":"primary"}}}')
+        resultado = correr(
+            f'bash "{SCRIPTS}/escribir-tests.sh" T01b', proyecto,
+            PATH=f'{herramientas}:{os.environ["PATH"]}', CONFIG_OC=configuracion,
+            AUTOR_EFECTIVO=autor, AGENTE="autor_tests", PROYECTO=".",
+            REINTENTOS_TESTS=1, LIMITE_AGENTE=10,
+        )
+        self.assertTrue(autor.is_file(), resultado.stdout + resultado.stderr)
+        self.assertEqual("autor_tests", autor.read_text())
 
     def agente_que_insiste(self, d):
         """Un `opencode` que escribe SIEMPRE el patch al módulo donde el nombre se define —el

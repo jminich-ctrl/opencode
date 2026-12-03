@@ -3,6 +3,7 @@
 
     python3 $AGENTES/scripts/verificar-encargo.py
     python3 $AGENTES/scripts/verificar-encargo.py --exigir    # un ⊘ también es rojo
+    python3 $AGENTES/scripts/verificar-encargo.py --solo-cobertura  # sin ejecutar pruebas
 
 POR QUÉ EXISTE. El 2026-11-26 levantamos `ejemplo-clasificados` desde cero: 19 de 34 tareas
 cerradas, 46 tests de backend y 27 de frontend en verde, `smoke.sh` en 0 — y el sitio
@@ -41,7 +42,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _encargo
 
-EXIGIR = "--exigir" in sys.argv
+SOLO_COBERTURA = "--solo-cobertura" in sys.argv
+EXIGIR = SOLO_COBERTURA or "--exigir" in sys.argv
 BASE = pathlib.Path(os.environ.get("BASE", ".")).resolve()
 ENCARGO = BASE / os.environ.get("ENCARGO", "OBJETIVO.md")
 DIR_PRUEBAS = BASE / "pruebas-de-uso"
@@ -83,6 +85,9 @@ for clave, _resto in reqs:
         vacuos.append(clave)
         print(f"  ⊘ {nombre:12} ninguna prueba de uso declarada en pruebas-de-uso/")
         continue
+    if SOLO_COBERTURA:
+        print(f"  ✓ {nombre:12} {prueba.relative_to(BASE)}")
+        continue
     try:
         r = subprocess.run(["bash", str(prueba)], cwd=str(BASE), timeout=TOPE_S,
                            capture_output=True, text=True)
@@ -101,6 +106,9 @@ for clave, _resto in reqs:
         print(f"  ✗ {nombre:12} {primera[:84]}")
         for l in salida.splitlines()[1:6]:
             print(f"       {l[:96]}")
+
+if SOLO_COBERTURA:
+    sys.exit(1 if vacuos else 0)
 
 print()
 print(f"  {len(verdes)} de {len(reqs)} requisito(s) del encargo se ejercitaron y pasaron.")
