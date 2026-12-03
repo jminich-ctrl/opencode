@@ -148,9 +148,24 @@ sin_archivo = sorted(set(tareas) - set(en_disco))
 if sin_archivo:
     errores.append(f"en la tabla pero sin archivo en tareas/: {' '.join(sin_archivo)}")
 huerfanos = sorted(set(en_disco) - set(tareas))
-if huerfanos:
-    errores.append(f"archivos en tareas/ que la tabla no menciona: {' '.join(huerfanos)}"
+# EL PADRE DE UNA TAREA PARTIDA NO ES UN ROJO. `FORMA.md` regla 15 le dice al arquitecto
+# que el enunciado no se borra —no tiene herramienta para borrar— y que «dejarlo no bloquea
+# nada»; este chequeo lo daba igual como error. Medido el 2026-12-03 en el piloto 2: tres de
+# cuatro arquitectos partieron una tarea en `a`/`b`, el padre quedó en disco, y G0 no podía
+# ponerse verde con ninguna acción permitida: big-pickle terminó en punto muerto con ése
+# como único rojo. Si la tabla tiene sus hijas, la fila del padre salió a propósito.
+#
+# Sin hijas sigue siendo rojo: un enunciado nuevo sin fila es una tarea que nadie va a correr.
+def _partida(tid):
+    return any(re.fullmatch(re.escape(tid) + r"[a-z]", t) for t in tareas)
+retirados = [t for t in huerfanos if _partida(t)]
+sin_fila = [t for t in huerfanos if t not in retirados]
+if sin_fila:
+    errores.append(f"archivos en tareas/ que la tabla no menciona: {' '.join(sin_fila)}"
                    " (o sobran, o falta la fila)")
+if retirados:
+    avisos.append(f"enunciados de tareas partidas que quedaron en disco: {' '.join(retirados)}"
+                  " (su fila salió y la tabla tiene sus partes; borrarlos es del humano)")
 for tid, fs in en_disco.items():
     if len(fs) > 1:
         errores.append(f"{tid} tiene más de un archivo: {', '.join(f.name for f in fs)}")

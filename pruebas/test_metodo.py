@@ -6302,6 +6302,25 @@ class TestValidarPlan(CasoBase):
         self.p.escribir_tarea("T99", "src/otra.py")
         self.assertRojo(self.validar(), "T99 no está en la tabla")
 
+    def test_el_padre_de_una_tarea_partida_no_da_rojo(self):
+        """T22. `FORMA.md` regla 15 le prohíbe al arquitecto borrar el enunciado, y este
+        chequeo lo daba como error: un G0 que ninguna acción permitida podía poner verde.
+        Medido el 2026-12-03, piloto 2: big-pickle quedó en punto muerto con ése como único
+        rojo."""
+        self.p.escribir_tarea("T01a", "src/a.py")
+        self.p.escribir_tarea("T01b", "src/b.py")
+        plan = self.p.dir / "PLAN.md"
+        texto = plan.read_text()
+        fila = next(l for l in texto.splitlines() if l.startswith("| T01 "))
+        hijas = "\n".join(fila.replace("| T01 ", f"| T01{x} ").replace("src/", f"src/{x}_")
+                          for x in "ab")
+        plan.write_text(texto.replace(fila, hijas))
+        r = self.validar()
+        self.assertNotIn("que la tabla no menciona", r.stdout + r.stderr,
+                         f"el padre partido volvió a ser rojo:\n{r.stdout}{r.stderr}")
+        self.assertIn("tareas partidas", r.stdout + r.stderr,
+                      "lo calla en vez de informarlo: borrarlo sigue siendo del humano")
+
     def test_fila_sin_archivo_da_rojo(self):
         (self.p.dir / "tareas" / "T01-cosa.md").unlink()
         self.assertRojo(self.validar(), "T01 está en la tabla y no tiene archivo")
