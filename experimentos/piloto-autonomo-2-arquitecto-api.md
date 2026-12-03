@@ -64,4 +64,30 @@ Qwen, que en el piloto anterior no cerró ninguna ruta sola.
 
 ## Resultado
 
-Pendiente.
+**G0 rojo con los cuatro candidatos, así que no hubo fase 2** (regla fijada arriba). Se
+cumplió la segunda predicción (no cerró). La primera falló: le daba 70 % a que alguno
+dejara G0 verde. Pero el modo de falla cambió por completo respecto del piloto 1: **los
+cuatro escribieron un plan**, de 8 a 10 tareas, en 152 a 762 s. En el piloto 1, en 1578 s,
+el arquitecto de ColabHive no escribió ningún archivo.
+
+| Candidato | Vueltas | Segundos | Rojos al final |
+|---|---:|---:|---|
+| `deepseek-v4.1-flash-free` | 2 | 152 | renombró las tareas hechas T01–T03, tocó T04 (hecha) y dejó un enlace de cobertura colgando |
+| `big-pickle` | 3 | 336 | **uno solo**: el enunciado padre `T07` de una tarea partida en T07a/T07b, y punto muerto |
+| `hy4-flash-free` | 3 | 388 | T08 cruza dos capas; T08 y T08b declaran el mismo test; `buscar` sin cubrir; padre T08 en disco |
+| `nemotron-3.5-super-vl-free` | 3 | 762 | T07 cruza dos capas; `catalogo` sin cubrir; padre T05 en disco |
+
+### Atribución
+
+- **Defecto del método, el dominante.** El rojo «archivos en tareas/ que la tabla no
+  menciona» contradice `FORMA.md` regla 15, que prohíbe borrar el enunciado y dice que
+  dejarlo «no bloquea nada». Apareció en 3 de 4. hy4 lo razonó textual: «Per FORMA.md
+  rule 15, orphan statement files aren't deleted». En big-pickle era el **único** rojo.
+  Se corrige en T22.
+- **Del modelo:** las tareas que cruzan capas y el test duplicado (hy4, nemotron), el
+  requisito sin cubrir (hy4, nemotron) y tocar tareas hechas (deepseek).
+- Ninguno de la plataforma: los cuatro respondieron en cada vuelta.
+
+Con T22 aplicado, el plan de big-pickle tal como quedó pasa `validar-plan.py` con rc 0.
+No se continúa sobre esa copia, porque sería intervenir una corrida ya cerrada. Se repite
+la competencia desde cero como piloto 3.
