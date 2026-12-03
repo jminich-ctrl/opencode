@@ -203,6 +203,18 @@ hablo_sin_escribir() {
   [ "${SALIDA_N:-0}" -gt 500 ]
 }
 
+# QUÉ TECHO CORTÓ a una llamada que habló y no escribió: `reloj` o `salida`.
+#
+# Medido el 2026-12-03, en el piloto autónomo: las dos llamadas del arquitecto se cortaron a
+# mitad de frase a los ~720 s y ~840 s, con un techo de 1200 s. Lo que se agotó fue
+# `limit.output` (4600 tokens), y el mensaje decía «no entra en el reloj». Es el sujeto
+# equivocado: subir el reloj no habría cambiado nada. Una llamada que termina lejos del reloj
+# no la cortó el reloj; con eso alcanza para decidirlo, sin leer el texto.
+techo_que_corto() {
+  local segs="${1:-0}" limite="${2:-1200}"
+  if [ "$((segs * 10))" -ge "$((limite * 9))" ]; then echo reloj; else echo salida; fi
+}
+
 # La huella del plan y las tareas: un dato declarado, un solo lector. El veredicto final de
 # G0 la usaba inline en dos lugares con el mismo `cksum`.
 huella_del_plan() {
@@ -486,7 +498,9 @@ while [ "$YA_VALIDA" -eq 0 ] && [ "$vuelta" -lt "$INTENTOS" ]; do
   pedido="$(pedido_de_la_vuelta "$vuelta")"
   # La ENTRADA del par, al disco antes de gastar la corrida. El arquitecto es el papel que
   # más importa para destilar —es el que falla— y el único cuyo pedido no se guardaba.
-  conservar_pedido_suelto "$pedido" "plan-$(basename "$BASE")" || true
+  # `basename` del nombre REAL: con `PROYECTO=.` la ruta termina en `/.` y el pedido
+  # quedaba en `fallidos-plan-.`, medido el 2026-12-03.
+  conservar_pedido_suelto "$pedido" "plan-$(basename "$(cd "$BASE" && pwd -P)")" || true
 
   echo "── vuelta $vuelta/$INTENTOS · $AGENTE"
   # Byte donde empieza ESTA vuelta: el log se acumula entre vueltas y entre corridas, así
@@ -505,6 +519,7 @@ while [ "$YA_VALIDA" -eq 0 ] && [ "$vuelta" -lt "$INTENTOS" ]; do
   # salía era «el arquitecto no cambió ni el plan ni las tareas», que acusa al sujeto
   # equivocado: había decidido el plan entero.
   export LOG_VIGILADO="$log"
+  t_llamada=$(date +%s)
   ( cd "$BASE" || exit 1
     con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} \
       "$pedido Tu única salida son archivos. UNA HERRAMIENTA POR COSA, y no hay nada que elegir: el archivo que NO existe se crea con write, y el archivo que YA existe se cambia con edit, que reemplaza el trozo que le indiques. PLAN.md ya existe: tocalo con edit, nunca con write. Reescribirlo entero cuesta 13 KB de salida y el presupuesto de esta corrida no da para eso. Lo que no quedó en un archivo no existe. Antes de terminar verificá con read que cada archivo que dijiste escribir esté ahí. Tu respuesta final es la lista de archivos que escribiste." 2>&1
@@ -512,6 +527,7 @@ while [ "$YA_VALIDA" -eq 0 ] && [ "$vuelta" -lt "$INTENTOS" ]; do
     # el bucle corte con el motivo real en vez de dar otra vuelta contra el mismo muro.
     [ "$?" = "142" ] && echo "Error: el agente no respondió: $(motivo_del_corte "$log")"
   ) >> "$log" 2>&1
+  SEGS_LLAMADA=$(( $(date +%s) - t_llamada ))
 
   # EL TRAMO DE ESTA VUELTA, no el log entero. `.plan.log` se acumula entre vueltas y entre
   # corridas —208 KB el 2026-11-28, con errores de días anteriores adentro— y
@@ -594,9 +610,18 @@ if [ "$ANTES" = "$DESPUES" ] && [ "$YA_VALIDA" -eq 0 ]; then
   if hablo_sin_escribir "${HUELLA_VUELTA:-}" "${DESDE_BYTE:-0}"; then
     {
       echo "  Pero SÍ trabajó: produjo $(cuanto_hablo) de salida sin cambiar un archivo."
-      echo "  Eso no es un modelo que no puede, es un pedido que no entra en el reloj: a"
-      echo "  ${TOK_S_PISO:-6.1} tok/s, ${LIMITE_AGENTE:-1200}s no alcanzan para decidir Y escribir en la misma"
-      echo "  llamada. Partilo: una corrida que decida y conteste en pocas líneas, y otra que"
+      if [ "$(techo_que_corto "${SEGS_LLAMADA:-0}" "${LIMITE_AGENTE:-1200}")" = salida ]; then
+        tope="$(tope_de_salida_de_modelo "$(modelo_del_agente "$AGENTE")")"
+        echo "  No lo cortó el reloj: la llamada duró ${SEGS_LLAMADA:-0}s de ${LIMITE_AGENTE:-1200}s. Se agotó su TOPE DE"
+        echo "  SALIDA (limit.output${tope:+ = $tope tokens}): deliberó en la respuesta hasta el tope, y"
+        echo "  subir el reloj no cambia nada. Con el pensamiento apagado, razona en texto y lo"
+        echo "  cobra contra el mismo tope. Es la config del modelo o el tamaño del pedido."
+      else
+        echo "  Eso no es un modelo que no puede, es un pedido que no entra en el reloj: a"
+        echo "  ${TOK_S_PISO:-6.1} tok/s, ${LIMITE_AGENTE:-1200}s no alcanzan para decidir Y escribir en la misma"
+        echo "  llamada."
+      fi
+      echo "  Partilo: una corrida que decida y conteste en pocas líneas, y otra que"
       echo "  reciba esa decisión y sólo la escriba. Medido: partido, escribió los dos"
       echo "  enunciados; junto, murió deliberando dos veces."
       echo "  El arnés ya lo intenta solo: si pasó igual, mirá $log — puede que la fase de"

@@ -2340,6 +2340,70 @@ class TestElArquitectoDecideYEscribeEnDosLlamadas(unittest.TestCase):
                       "una opinión, y una opinión se discute")
 
 
+class TestG0NombraElTechoQueCorto(unittest.TestCase):
+    """T20. Medido el 2026-12-03 en el piloto autónomo: las dos llamadas del arquitecto se
+    cortaron a mitad de frase a los ~720 s y ~840 s con un techo de 1200 s —se agotó
+    `limit.output`, 4600 tokens— y G0 ROJO dijo «un pedido que no entra en el reloj». El
+    pedido de esa vuelta quedó además en `fallidos-plan-.`."""
+
+    def funcion(self, nombre):
+        """El cuerpo real de una función de `planificar.sh`, no una copia."""
+        fuente = (SCRIPTS / "planificar.sh").read_text()
+        i = fuente.index(f"{nombre}() {{")
+        return fuente[i:fuente.index("\n}", i) + 2]
+
+    def techo(self, segs, limite):
+        with tempfile.TemporaryDirectory() as d:
+            guion = pathlib.Path(d) / "techo.sh"
+            guion.write_text("set -uo pipefail\n" + self.funcion("techo_que_corto") +
+                             f'\ntecho_que_corto {segs} {limite}\n')
+            return correr(f"bash {guion}", pathlib.Path(d)).stdout.strip()
+
+    def test_lejos_del_reloj_es_el_tope_de_salida(self):
+        self.assertEqual("salida", self.techo(720, 1200),
+                         "720 s de 1200 no es el reloj: es lo que pasó en el piloto")
+
+    def test_contra_el_reloj_es_el_reloj(self):
+        """El brazo nulo: una llamada que llegó al techo sí la cortó el reloj."""
+        self.assertEqual("reloj", self.techo(1195, 1200))
+
+    def test_el_borde_es_el_noventa_por_ciento(self):
+        self.assertEqual("reloj", self.techo(1080, 1200))
+        self.assertEqual("salida", self.techo(1079, 1200))
+
+    def test_el_mensaje_del_reloj_depende_del_techo_medido(self):
+        """El texto del reloj sólo sale en la rama `reloj`, y la duración se mide alrededor de
+        la llamada principal de la vuelta, no del script entero."""
+        s = codigo_de(SCRIPTS / "planificar.sh")
+        i_dec = s.index('techo_que_corto "${SEGS_LLAMADA')
+        i_tope = s.index("TOPE DE", i_dec)
+        i_else = s.index("else", i_tope)
+        i_reloj = s.index("no entra en el reloj", i_dec)
+        self.assertLess(i_tope, i_else, "el tope de salida no está en la rama `salida`")
+        self.assertLess(i_else, i_reloj,
+                        "el mensaje del reloj sale aunque la llamada no haya llegado al reloj")
+        self.assertEqual(1, s.count("no entra en el reloj"),
+                         "quedó otra copia del mensaje del reloj fuera de la decisión")
+        i_t0 = s.index("t_llamada=$(date +%s)")
+        i_run = s.index('"$pedido Tu única salida')
+        i_fin = s.index("SEGS_LLAMADA=$(( $(date +%s) - t_llamada ))")
+        self.assertTrue(i_t0 < i_run < i_fin,
+                        "la duración no rodea a la llamada principal de la vuelta")
+
+    def test_el_pedido_suelto_va_al_directorio_del_proyecto(self):
+        """Con `PROYECTO=.` la base termina en `/.`, y `basename` de eso es `.`."""
+        fuente = (SCRIPTS / "planificar.sh").read_text()
+        linea = next(l.strip() for l in fuente.splitlines()
+                     if l.strip().startswith('conservar_pedido_suelto "$pedido"'))
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "catalogo").mkdir()
+            guion = pathlib.Path(d) / "id.sh"
+            guion.write_text('conservar_pedido_suelto() { echo "$2"; }\n'
+                             f'BASE="{d}/catalogo/."\npedido=x\n{linea}\n')
+            salida = correr(f"bash {guion}", pathlib.Path(d)).stdout.strip()
+        self.assertEqual("plan-catalogo", salida)
+
+
 class TestNingunaCorridaDeAgenteSinTecho(unittest.TestCase):
     """Medido el 2026-11-26: `planificar.sh` era la ÚNICA invocación de agente del método sin
     `con_limite`. `correr-tarea.sh`, `escribir-tests.sh`, los tres replanificadores y
