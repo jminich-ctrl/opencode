@@ -227,9 +227,15 @@ fi
 # como la respuesta exacta a ese 400, pero era un paso manual de un runbook. Una cura que
 # depende de que alguien se acuerde no es parte del método: es documentación.
 if [ "$SOLO_VER" != "1" ] && [ -f "$AQUI/../colabhive/scripts/sync_limits.py" ]; then
-  DRIFT="$(python3 "$AQUI/../colabhive/scripts/sync_limits.py" --activa 2>/dev/null | grep -E '^  →' || true)"
+  DRIFT_TODO="$(python3 "$AQUI/../colabhive/scripts/sync_limits.py" --activa 2>/dev/null | grep -E '^  →' || true)"
+  # Sólo frena el contexto declarado DE MÁS (T23): de menos no produce ningún 400.
+  DRIFT="$(printf '%s\n' "$DRIFT_TODO" | contexto_de_mas)"
+  if [ -n "$DRIFT_TODO" ] && [ -z "$DRIFT" ]; then
+    echo "  · aviso: la plataforma sirve más contexto que el declarado; no rompe nada:"
+    printf '%s\n' "$DRIFT_TODO" | head -6 | sed 's/^/    /'
+  fi
   if [ -n "$DRIFT" ]; then
-    echo "✗ los contextos declarados no son los que sirve la plataforma:" >&2
+    echo "✗ hay contextos declarados MAYORES que los que sirve la plataforma:" >&2
     echo "$DRIFT" | head -6 | sed 's/^/  /' >&2
     echo "  Cada tarea moriría con un 400 que no se parece a su causa. Corregilo con:" >&2
     echo "    python3 $AQUI/../colabhive/scripts/sync_limits.py --activa --write" >&2

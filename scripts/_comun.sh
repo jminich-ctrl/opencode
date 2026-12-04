@@ -184,6 +184,17 @@ no_juzgado_por_el_gate() {
                 if (substr(l[i], 1, 16) == "    no juzgado: ") print substr(l[i], 17) }' "$1"
 }
 
+# De las líneas de cambio de `sync_limits.py` («…  31000 →  123000 (real …)»), las que
+# declaran MÁS contexto que el que la plataforma sirve. Ésas son las que matan cada tarea
+# con un 400; declarar de menos desperdicia contexto pero no rompe nada. Medido el
+# 2026-12-03 en el piloto 4: Qwen declarado con 31000 y servido con 134016 frenó toda la
+# ejecución antes de la primera tarea, por un peligro que el propio chequeo no describe.
+contexto_de_mas() {
+  awk '{ if (match($0, /[0-9]+ +→ +[0-9]+/)) {
+           split(substr($0, RSTART, RLENGTH), n, / +→ +/)
+           if (n[1] + 0 > n[2] + 0) print } }'
+}
+
 # El tope de salida que le pusimos a un modelo, de la config de opencode. Vacío si no hay.
 tope_de_salida_de_modelo() {
   local cfg="${CONFIG_OC:-$HOME/.config/opencode/opencode.json}"

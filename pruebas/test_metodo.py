@@ -2683,6 +2683,33 @@ class TestLaCuraEstaConectadaAlProceso(unittest.TestCase):
             "Declarar un contexto mayor que el real hace que CADA tarea muera con un 400 "
             "que no se parece a su causa")
 
+    def filtrar(self, lineas):
+        r = subprocess.run(["bash", "-c", f'. "{SCRIPTS}/_comun.sh" >/dev/null 2>&1; contexto_de_mas'],
+                           input=lineas, capture_output=True, text=True)
+        return r.stdout
+
+    def test_declarar_de_menos_no_frena(self):
+        """T23. Piloto 4, 2026-12-03: Qwen declarado con 31000 y servido con 134016 frenó
+        toda la ejecución. De menos no hay 400 posible."""
+        linea = "  → Qwen3-Coder-30B-A3B · ejecutor (build/te   31000 →  123000 (real 134016, resident)\n"
+        self.assertEqual("", self.filtrar(linea))
+
+    def test_declarar_de_mas_sigue_frenando(self):
+        """El brazo nulo: es el caso que motiva el chequeo, el modelo servido con 5312."""
+        linea = "  → m · ejecutor   128000 →  4000 (real 5312, resident)\n"
+        self.assertIn("128000", self.filtrar(linea))
+
+    def test_una_ruta_con_flecha_en_la_etiqueta_no_confunde_el_filtro(self):
+        linea = "  → cfg.json → real.json · m   128000 →  4000 (real 5312, resident)\n"
+        self.assertIn("128000", self.filtrar(linea))
+
+    def test_correr_todo_frena_solo_lo_de_mas(self):
+        texto = codigo_de(SCRIPTS / "correr-todo.sh")
+        i = texto.index("sync_limits.py\" --activa 2>/dev/null")
+        tramo = texto[i:i + 900]
+        self.assertIn("contexto_de_mas", tramo,
+                      "correr-todo frena por cualquier diferencia, también por declarar de menos")
+
     def test_el_400_de_contexto_se_atribuye_a_la_plataforma(self):
         d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-ctx-"))
         self.addCleanup(tirar_dir, d)
