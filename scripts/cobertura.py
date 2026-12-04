@@ -161,8 +161,17 @@ if faltan:
     # hace cumplir pidiendo el motivo en una línea marcada con ✗: un rojo cuyo motivo vive en
     # otra línea se puede satisfacer informando el motivo en VERDE, que es el defecto que la
     # mutación destapó en el gate. Abajo quedan igual, con la descripción del encargo.
-    print(f"  ✗ {len(faltan)} sin ninguna tarea que los cubra: "
-          f"{', '.join(c for c, _ in faltan)}")
+    # EL MECANISMO EN LA MISMA LÍNEA (T25). Decía «sin ninguna tarea que los cubra», y el
+    # juicio no es ése: es que la CLAVE no aparece en ninguna fila de la tabla de tareas.
+    # Medido el 2026-12-03, piloto 6: Luna cubrió `buscar` con T08–T10 («Filtrar avisos»,
+    # «Representar filtros de búsqueda»), recibió una vuelta entera dedicada a este rojo,
+    # vio que las tareas existían y no cambió nada: punto muerto. El rojo afirmaba algo
+    # falso sobre el plan y callaba lo único que el arquitecto podía hacer. Va en la línea
+    # del ✗ porque `planificar.sh` le pasa al arquitecto sólo esas líneas.
+    print(f"  ✗ {len(faltan)} requisito(s) cuya clave no aparece en ninguna fila de la tabla "
+          f"de tareas: {', '.join(c for c, _ in faltan)}. Una tarea cubre un requisito sólo "
+          f"si su fila nombra la clave tal cual (acentos aparte): si otra tarea ya lo hace, "
+          f"poné la clave en el título de esa fila; si ninguna lo hace, falta la tarea")
     for clave, texto in faltan:
         print(f"     {clave}  {texto[:60]}")
 else:

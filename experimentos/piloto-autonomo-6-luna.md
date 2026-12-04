@@ -13,4 +13,22 @@ G0 verde: 80 %. Llega a ejecutar tareas: 75 %. Cierre autónomo completo: 20 %.
 
 ## Resultado
 
-Pendiente.
+**G0 rojo por punto muerto en la vuelta 2 (275 s). No se llegó a ejecutar.** Falló la
+predicción (80 % de G0 verde).
+
+- **Vuelta 1:** Luna escribió 9 tareas, una capa por tarea, sin rojos de forma ni de
+  coherencia. Quedó un rojo de cobertura: `buscar`.
+- **Vuelta 2:** un pedido dedicado sólo a «1 sin ninguna tarea que los cubra: buscar».
+  El plan quedó con el mismo rojo, y el arnés cortó por punto muerto.
+
+### Atribución
+
+**Defecto del método.** `buscar` estaba cubierto: T08 «Filtrar avisos en datos», T09
+«Representar filtros de búsqueda» y T10 «Aplicar filtros por HTTP». `cobertura.py` pide
+que la **clave** aparezca tal cual en una fila de la tabla de tareas, y «búsqueda» no
+contiene «buscar». El rojo afirmaba algo falso («sin ninguna tarea que los cubra») y no
+decía el mecanismo; `FORMA.md` tampoco lo dice. El arquitecto no tenía cómo saber qué
+cambiar. Se corrige en T25.
+
+T24 no llegó a actuar: con un solo defecto pendiente el presupuesto no crece, y el punto
+muerto corta antes.

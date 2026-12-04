@@ -6686,6 +6686,21 @@ class TestCobertura(CasoBase):
         self.encargo("- `cosa` — que haya una cosa\n- `otra` — que haya otra")
         self.assertRojo(self.cobertura(), "'otra' no tiene ninguna tarea")
 
+    def test_el_rojo_dice_que_la_clave_va_en_la_fila(self):
+        """T25. Piloto 6, 2026-12-03: `buscar` lo cubrían tres tareas que decían «búsqueda» y
+        «filtros», y el rojo afirmaba «sin ninguna tarea que los cubra». El arquitecto vio
+        las tareas, no cambió nada, y G0 terminó en punto muerto. La línea del ✗ es lo único
+        que le llega, así que el mecanismo va ahí."""
+        self.encargo("- `cosa` — que haya una cosa\n- `buscar` — buscar cosas")
+        p = self.p.dir / "PLAN.md"
+        p.write_text(p.read_text().replace("| T01 | Una cosa |", "| T01 | Una cosa con búsqueda |"))
+        r = self.cobertura()
+        linea = next((l for l in r.stdout.splitlines() if "✗" in l and "buscar" in l), "")
+        self.assertIn("fila", linea, f"el ✗ no dice dónde tiene que estar la clave:\n{r.stdout}")
+        self.assertIn("título", linea, f"el ✗ no dice qué hacer si la tarea ya existe:\n{r.stdout}")
+        self.assertNotIn("sin ninguna tarea que los cubra", r.stdout,
+                         "volvió a afirmar que ninguna tarea lo cubre")
+
     def test_acentos_y_enie_no_importan(self):
         self.encargo("- `disenio` — con eñe\n- `cosa` — que haya una cosa")
         p = self.p.dir / "PLAN.md"
