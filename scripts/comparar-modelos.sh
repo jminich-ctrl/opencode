@@ -60,7 +60,7 @@ export TAREA
 n=0
 for modelo in "$@"; do
   n=$((n+1))
-  wt="$RAIZ/../comparar-$TAREA-$n"
+  wt="$(ruta_limpia "$RAIZ/../comparar-$TAREA-$n")"
   # El transcript del intento anterior, ANTES de borrar el worktree. Es el único lugar
   # donde está escrito por qué falló. Lo agregué primero a escribir-tests.sh y no acá, y
   # volví a perder un log en este camino: arreglar un lado y no el otro es el patrón que
@@ -128,7 +128,7 @@ printf '%.0s─' {1..88}; echo
 n=0
 for modelo in "$@"; do
   n=$((n+1))
-  wt="$RAIZ/../comparar-$TAREA-$n"
+  wt="$(ruta_limpia "$RAIZ/../comparar-$TAREA-$n")"
   log="$wt/.tarea.log"
   if [ -n "$(error_del_agente "$log" 2>/dev/null)" ]; then gate="✗ error"
   elif [ "$(veredicto "$log")" = "VERDE" ]; then gate="✓ verde"

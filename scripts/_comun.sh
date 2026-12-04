@@ -505,6 +505,15 @@ error_del_agente() {
 # persigue desde el principio.
 #
 # Con proveedor explícito («openai/gpt-5-mini») pasa tal cual; sin él, es de ColabHive.
+# La ruta que se le da a un agente, sin `..` ni `.`. Medido el 2026-12-04 en la criba del autor
+# de tests: el pedido decía «…/catalogo/../tests-T05/./tareas/T05-….md», y Luna y gpt-oss-120b
+# la resolvieron a mano mal —uno pidió `…/catalogo/PLAN.md`, el otro `…/<brazo>/src/`—, el
+# arnés les negó el permiso por estar fuera del worktree y la sesión terminó en 17 segundos.
+# Lo que se juzgó fue cómo el modelo normaliza una ruta, no cómo escribe tests.
+ruta_limpia() {
+  python3 -c 'import os, sys; print(os.path.normpath(sys.argv[1]), end="")' "$1"
+}
+
 modelo_con_proveedor() {
   case "${1:-}" in
     */*) printf '%s' "$1" ;;

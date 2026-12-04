@@ -46,8 +46,8 @@ lanzar() {
 
   # El worktree se crea desde HEAD: los cambios sin commitear (al gate, por ejemplo)
   # NO viajan. Commiteá antes de lanzar.
-  local wt="$RAIZ/../trabajo-$id"
-  archivo="$wt/$PROYECTO/tareas/$nombre_tarea"
+  local wt; wt="$(ruta_limpia "$RAIZ/../trabajo-$id")"
+  archivo="$(ruta_limpia "$wt/$PROYECTO/tareas/$nombre_tarea")"
   # En un reintento cuyo único rojo fue la mutación, el código del intento anterior se
   # reaplica en el worktree nuevo en vez de tirarse. Ver `parche_reanudable` en _comun.sh:
   # exige la misma base fijada que el HEAD de hoy. Se lee ANTES de borrar el worktree.

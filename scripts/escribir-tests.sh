@@ -283,7 +283,7 @@ for id in "$@"; do
   intento=1; cortes=0; cortes_total=0; MOTIVO_TESTS=""; HUELLA_ANTERIOR=""; MOTIVOS_VISTOS=""; DETALLE_TESTS=""
   ENUNCIADO_ANTERIOR=""   # por tarea: sin esto la tarea hereda la huella de la anterior
   while :; do
-  wt="$RAIZ/../tests-$id"
+  wt="$(ruta_limpia "$RAIZ/../tests-$id")"
   # El transcript del intento anterior, ANTES de borrar el worktree. Es el único lugar
   # donde está escrito por qué falló, y recrear el worktree lo borraba: hoy lo perdí cuatro
   # veces y cada vez tuve que reproducir la corrida a mano, veinte minutos por vez, para
@@ -507,9 +507,9 @@ for id in "$@"; do
     # método guardaba la salida (el parche) y la etiqueta (el veredicto) y no la entrada.
     # `conservar_intento` lo encuentra en `$wt/.pedido.txt` y lo copia con el mismo timestamp
     # y el mismo prefijo que el transcript, así el par se une por nombre.
-    PEDIDO_DEL_AGENTE="${MOTIVO_TESTS:+Un intento anterior falló así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto, y dice qué poner en su lugar: $(printf '%s' "$DETALLE_TESTS" | head -12 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }${AVISO_REANUDADO:-}Leé \`$wt/$PROYECTO/tareas/${archivo##*/}\`. Ojo: esta corrida es la que CREA los tests, así que todavía no existen, los estás creando vos. Hacé la tarea completa: la implementación Y sus tests, las dos cosas con la herramienta write. El archivo de test es '$ruta' y su agrupador se llama '$clase'. Las reglas de cómo escribir tests están en AGENTS.md: leelas. Al terminar corré 'bash scripts/correr-suite.sh $ruta::$clase' y mostrá su salida real."
+    PEDIDO_DEL_AGENTE="${MOTIVO_TESTS:+Un intento anterior falló así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto, y dice qué poner en su lugar: $(printf '%s' "$DETALLE_TESTS" | head -12 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }${AVISO_REANUDADO:-}Leé \`$(ruta_limpia "$wt/$PROYECTO/tareas/${archivo##*/}")\`. Ojo: esta corrida es la que CREA los tests, así que todavía no existen, los estás creando vos. Hacé la tarea completa: la implementación Y sus tests, las dos cosas con la herramienta write. El archivo de test es '$ruta' y su agrupador se llama '$clase'. Las reglas de cómo escribir tests están en AGENTS.md: leelas. Al terminar corré 'bash scripts/correr-suite.sh $ruta::$clase' y mostrá su salida real."
     if [ "${AUTONOMO_LOCAL:-0}" = "1" ]; then
-      PEDIDO_DEL_AGENTE="$(pedido_con_enunciado "$PEDIDO_DEL_AGENTE" "$wt/$PROYECTO/tareas/${archivo##*/}")" || exit 1
+      PEDIDO_DEL_AGENTE="$(pedido_con_enunciado "$PEDIDO_DEL_AGENTE" "$(ruta_limpia "$wt/$PROYECTO/tareas/${archivo##*/}")")" || exit 1
     fi
     printf '%s' "$PEDIDO_DEL_AGENTE" > "$wt/.pedido.txt" 2>/dev/null || true
     COMO=(--agent "$AGENTE")

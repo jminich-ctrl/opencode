@@ -11526,6 +11526,33 @@ class TestLaFaseDeDecisionPuedeContestarSinDesobedecerAlSistema(unittest.TestCas
 
 
 
+class TestElAgenteRecibeRutasSinPuntos(unittest.TestCase):
+    """T29. Medido el 2026-12-04 en la criba del autor de tests: el pedido decía
+    «…/catalogo/../tests-T05/./tareas/…», Luna y gpt-oss-120b lo resolvieron mal a mano, el
+    arnés les negó el permiso fuera del worktree y la sesión murió en 17 segundos. El
+    veredicto juzgó cómo el modelo normaliza rutas, no cómo escribe tests."""
+
+    def test_ruta_limpia_saca_los_puntos(self):
+        r = subprocess.run(["bash", "-c", f'. "{SCRIPTS}/_comun.sh"; '
+                            'ruta_limpia "/a/catalogo/../tests-T05/./tareas/T05-x.md"'],
+                           capture_output=True, text=True)
+        self.assertEqual("/a/tests-T05/tareas/T05-x.md", r.stdout)
+
+    def test_los_lanzadores_no_arman_el_worktree_con_dos_puntos(self):
+        for n, patron in (("escribir-tests.sh", 'wt="$RAIZ/../tests-'),
+                          ("correr-tarea.sh", 'wt="$RAIZ/../trabajo-'),
+                          ("comparar-modelos.sh", 'wt="$RAIZ/../comparar-')):
+            s = codigo_de(SCRIPTS / n)
+            self.assertNotIn(patron, s, f"{n} arma el worktree con «..» en la ruta")
+            self.assertIn("ruta_limpia", s, f"{n} no usa ruta_limpia")
+
+    def test_el_pedido_de_los_tests_nombra_el_enunciado_sin_puntos(self):
+        s = codigo_de(SCRIPTS / "escribir-tests.sh")
+        self.assertNotIn("Leé \\`$wt/$PROYECTO/tareas", s,
+                         "el pedido vuelve a nombrar el enunciado con «/./»")
+        self.assertIn('pedido_con_enunciado "$PEDIDO_DEL_AGENTE" "$(ruta_limpia', s)
+
+
 class TestElAutorDeTestsPuedeSerOtroModelo(unittest.TestCase):
     """T28. El equipo se eligió por costumbre: el protocolo de modelos por papel nunca corrió,
     y el autor de tests —el cuello de los pilotos 7 y 8— no se podía medir con otro modelo sin
