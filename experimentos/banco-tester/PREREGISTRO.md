@@ -83,3 +83,28 @@ rojo del modelo es el dato.
 El control no captura `sin_migracion` (75 %). Luna sí (80 %). De los seis de ColabHive
 nuevos, a lo sumo dos pasan la criba. El control ajustado se comporta igual que el control:
 lo que falla es lo que el modelo decide probar, no el contexto.
+
+## Desvío del 2026-12-04, durante la tanda 1
+
+La tanda 1 corrió los cinco brazos que estaban listos: 1, 2, 8, 9 y 10. Los otros cinco
+esperaban el calentado. Cuatro de esos cinco quedaron anulados por causas que no son del
+modelo, y una de ellas es un defecto del método:
+
+| Brazo | Qué pasó | Causa |
+|---|---|---|
+| 10 Luna | murió en 17 s sin escribir | **defecto del método**: el pedido nombraba el enunciado como `…/catalogo/../tests-T05/./tareas/…`. Luna lo resolvió a `…/catalogo/PLAN.md`, fuera del worktree, el arnés negó el permiso y la sesión terminó |
+| 8 gpt-oss-120b | murió en 13 s sin escribir | el mismo: pidió `…/<brazo>/src/`, que no existe |
+| 1 control | un corte del gateway («stream ended without a complete EOS handshake») y después 1200 s sin un byte | **plataforma**: al calentar los otros cinco candidatos, la plataforma desalojó a Qwen3-Coder, y su arranque en frío tarda unos 1200 s |
+| 2 control ajustado | 1200 s sin un byte | la misma |
+| 9 gpt-5.4-mini | **aceptado al primer intento**: válido y captura 5 de 5 | — |
+
+Cambios para la tanda 2, decididos antes de correrla:
+
+1. **T29**: el agente recibe rutas sin `..` ni `.` (`ruta_limpia`).
+2. Cada brazo de ColabHive calienta su propio modelo justo antes de arrancar. El arranque
+   en frío queda fuera del reloj del agente y se registra en `tiempos.txt`.
+3. **Se corren de nuevo los diez brazos**, el 9 incluido, con el instrumento de T29. Así la
+   tanda 2 es pareja entre brazos, y la tanda 1 queda publicada como está.
+4. Error de mi script, no del método: `escribir-tests.sh` deja los tests aceptados sin
+   commitear, y el corredor buscaba un commit. Se corrige leyendo la línea «aceptado» del
+   log. El juez del brazo 9 se corrió a mano con el mismo `juzgar.py`.
