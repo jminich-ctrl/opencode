@@ -25,4 +25,24 @@ Qwen, que en el piloto anterior quedó en rojo en T05b y no cerró ninguna ruta 
 
 ## Resultado
 
-Pendiente.
+**G0 verde en una vuelta. La ejecución frenó en el preflight, antes de la primera tarea,
+por un falso rojo del método.** No cerró.
+
+- **G0: 213 s, una vuelta.** Se cumplió la predicción (75 %). Luna escribió 9 tareas
+  nuevas (T05–T13), con una capa por tarea y los seis requisitos cubiertos, y la forma,
+  la coherencia y la cobertura dieron verde sin arreglos. T17 commiteó el plan solo
+  (`8e5fa32`, «G0 automático»). Es la primera vez que G0 cierra sin una persona.
+- **Ejecución: 28 s.** `correr-todo.sh` frenó con «los contextos declarados no son los
+  que sirve la plataforma»: Qwen tiene `limit.context` 31000 y ColabHive hoy lo sirve
+  con `max_model_len` 134016.
+
+### Atribución
+
+**Defecto del método.** El chequeo dice que existe porque declarar contexto **de más**
+mata cada tarea con un 400, pero frenaba ante cualquier diferencia, también hacia abajo.
+31000 contra 134016 no puede producir un 400. Se corrige en T23: sólo frena lo declarado
+de más, y lo de menos queda como aviso.
+
+No se corrió `sync_limits.py --write`, que era lo que el mensaje sugería. Habría cambiado
+la config global, y con eso el contexto del ejecutor en medio del piloto: una variable
+nueva sin pre-registrar.
