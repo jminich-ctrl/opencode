@@ -108,3 +108,67 @@ Cambios para la tanda 2, decididos antes de correrla:
 4. Error de mi script, no del método: `escribir-tests.sh` deja los tests aceptados sin
    commitear, y el corredor buscaba un commit. Se corrige leyendo la línea «aceptado» del
    log. El juez del brazo 9 se corrió a mano con el mismo `juzgar.py`.
+
+## Resultado (tanda 2, 2026-12-04)
+
+Con T29 en el instrumento. Los brazos de API corrieron al lado y los de ColabHive en dos
+carriles. A mitad de tanda los carriles se pasaron a serie, con una sonda «hola» antes de
+cada brazo; ver «Desvío durante la tanda 2», abajo.
+
+| # | Brazo | Aceptado | Válido | Capturas (de 5) | `sin_migracion` | Criba |
+|---|---|---|---|---|---|---|
+| 1 | control Qwen3-Coder | sí, 1.er intento | sí | 4 | **no** | no pasa |
+| 2 | control ajustado | sí, tras 1 rechazo | sí | 2 | **no** | no pasa |
+| 3 | Qwen4-35B-A3B | — | — | — | — | ⊘ plataforma |
+| 4 | Devstral-Small-2-24B | — | — | — | — | ⊘ plataforma |
+| 5 | Qwen3.6-35B-A3B | **no**: punto muerto por 2 mutantes vivos | (sí) | (5) | (sí) | no pasa |
+| 6 | Nemotron-3-Super-120B | — | — | — | — | ⊘ plataforma |
+| 7 | Qwen3.6-27B | — | — | — | — | ⊘ plataforma |
+| 8 | gpt-oss-120b | — | — | — | — | ⊘ plataforma |
+| 9 | gpt-5.4-mini | sí, 1.er intento, ~2 min | sí | **5** | **sí** | **pasa**, igual que en la tanda 1 |
+| 10 | gpt-6-luna | no: declaró `IMPOSIBLE` | — | — | — | ⊘ instrumento (ver abajo) |
+
+Entre paréntesis, el juez corrido sobre el último test **rechazado**, que el método no
+aceptó.
+
+### Contra la predicción
+
+- Control sin `sin_migracion`: **se cumplió**. Las dos corridas del control y la del piloto 8
+  no prueban la migración, aunque el enunciado la nombra dos veces.
+- Control ajustado igual que el control: **se cumplió**. Más contexto y más salida no
+  cambiaron qué decide probar.
+- Luna captura `sin_migracion`: **no se pudo medir**. Contestó `IMPOSIBLE` las dos veces, con
+  motivos ciertos (ver T30).
+- A lo sumo dos de los seis de ColabHive nuevos pasan: **ninguno pasó**. Cinco no llegaron a
+  contestar un «hola», y el sexto escribió el mejor test de ColabHive y el método lo rechazó.
+
+### Desvío durante la tanda 2
+
+En dos carriles, Qwen4 y Devstral no devolvieron un byte en 2 × 1200 s. Una llamada directa
+tampoco contestó «Decí hola» en 180 s, mientras el control contestaba en 4 s. Los carriles
+se cortaron y los seis brazos de ColabHive se corrieron de a uno, con una sonda directa
+antes de cada uno. Cinco de seis no contestaron la sonda en 300 s después de un calentado
+que había dicho «listo». Es la plataforma, no los modelos: con lo que ColabHive sirve hoy,
+la pregunta no tiene respuesta para esos cinco.
+
+### Lo que encontró la criba en el método
+
+| | Qué | Estado |
+|---|---|---|
+| T29 | el pedido nombraba el enunciado con `../` y `./`, y dos modelos la resolvieron fuera del worktree | arreglado antes de la tanda 2 |
+| T30 | `escribir-tests.sh` no escuchaba `IMPOSIBLE`: informaba «no escribió el test» y reintentaba | arreglado |
+| T31 | `warm.sh` decía «listo» con un HTTP 200 y un stream vacío | arreglado |
+| plan | G0 aprobó un `PLAN.md` con una decisión abierta («¿las filas existentes reciben `otros`?») que bloquea T05. Luna lo vio; los otros asumieron `otros` sin decirlo | **abierto**: G0 tendría que exigir que ninguna decisión abierta bloquee una tarea de la etapa |
+| plantilla | los enunciados dicen «Prohibido tocar: tests/» y la etapa de tests le pide escribir ahí | aclarado en el pedido (T30); la plantilla sigue igual |
+| mutación | el test de Qwen3.6-35B atrapa 5 de 5 y se rechazó por un `UPDATE` redundante en una implementación que el método después tira (mutante equivalente) | **abierto**: decisión de diseño, no un error mecánico |
+
+### Qué dice y qué no
+
+- **Dice:** en este ítem, el tester actual (Qwen3-Coder) no prueba lo que el enunciado
+  nombra, de forma repetida (3 de 3 corridas sin la migración). gpt-5.4-mini sí lo hace, en
+  2 de 2 corridas, al primer intento y en unos 2 minutos.
+- **No dice:** que gpt-5.4-mini sea mejor en general. Es **un** ítem, con k = 2. Según la
+  regla fijada arriba, pasa a la segunda tanda con k = 3 sobre otro ítem antes de tocar
+  `opencode.json`.
+- **No dice nada** de Qwen4, Devstral, Nemotron, Qwen3.6-27B ni gpt-oss-120b: no se pudieron
+  medir.
