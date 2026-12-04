@@ -173,13 +173,24 @@ declinado() {
 # parser, así que el registro se escribe acá, donde el dato existe.
 #
 # Va a `.metricas/`, que está en el .gitignore: es dato de medición, no del proyecto.
+# `MODELO_TESTS=` mide el papel del autor de tests con otro modelo sin tocar la config, como
+# `MODELO=` hace con el arquitecto (T21). El registro tiene que nombrar al modelo que corrió, no
+# al de la config: si no, comparar dos testers da dos filas con el mismo nombre.
+modelo_del_tester() {
+  if [ -n "${MODELO_TESTS:-}" ]; then
+    printf '%s' "${MODELO_TESTS##*/}"
+  else
+    modelo_del_agente "$AGENTE" 2>/dev/null
+  fi
+}
+
 emitir_veredicto() {
   printf '%s' "${DIMS:-}" | python3 "$AQUI/_veredicto.py" \
     --destino "$BASE/.metricas/veredictos.jsonl" \
     --tarea "$id" --test "$ruta" --clase "${clase:-}" \
     --veredicto "$1" --motivo "${2:-}" --raiz "$BASE" \
     --desde "${wt:-}${wt:+/}${PROYECTO:-.}" \
-    --modelo "$(modelo_del_agente "$AGENTE" 2>/dev/null)" \
+    --modelo "$(modelo_del_tester)" \
     --segundos "${SEGUNDOS_DEL_INTENTO:-}" \
     --instrumento "$(huella_instrumento)" --contextos "$(huella_contextos)" \
     --etapa escribir-tests 2>/dev/null || true
@@ -208,7 +219,7 @@ emitir_veredicto() {
   # ROJO: un corte de plataforma (ERROR) no tiene veredicto del arnés y conserva su huella.
   MOTIVO_DEL_ARNES="$([ "$_ver_reg" = ROJO ] && printf '%s' "${2:-}")" \
   anotar_intento "$id" "$_ver_reg" \
-    "${SEGUNDOS_DEL_INTENTO:-0}" "$(modelo_del_agente "$AGENTE" 2>/dev/null | cut -c1-8)" \
+    "${SEGUNDOS_DEL_INTENTO:-0}" "$(modelo_del_tester | cut -c1-8)" \
     "${log:-}" escribir-tests 2>/dev/null || true
 }
 
@@ -501,8 +512,10 @@ for id in "$@"; do
       PEDIDO_DEL_AGENTE="$(pedido_con_enunciado "$PEDIDO_DEL_AGENTE" "$wt/$PROYECTO/tareas/${archivo##*/}")" || exit 1
     fi
     printf '%s' "$PEDIDO_DEL_AGENTE" > "$wt/.pedido.txt" 2>/dev/null || true
-    con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" \
-      "$PEDIDO_DEL_AGENTE" 2>&1
+    COMO=(--agent "$AGENTE")
+    [ -n "${MODELO_TESTS:-}" ] && COMO+=(--model "$(modelo_con_proveedor "$MODELO_TESTS")")
+    con_limite "${LIMITE_AGENTE:-1200}" opencode run "${COMO[@]}" \
+      "$PEDIDO_DEL_AGENTE" 2>&1 < /dev/null
   ) > "$log" 2>&1
   RC_AGENTE=$?
   SEGUNDOS_DEL_INTENTO=$(( $(date +%s) - _t0 ))

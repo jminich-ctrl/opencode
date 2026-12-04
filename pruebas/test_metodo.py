@@ -11526,6 +11526,41 @@ class TestLaFaseDeDecisionPuedeContestarSinDesobedecerAlSistema(unittest.TestCas
 
 
 
+class TestElAutorDeTestsPuedeSerOtroModelo(unittest.TestCase):
+    """T28. El equipo se eligió por costumbre: el protocolo de modelos por papel nunca corrió,
+    y el autor de tests —el cuello de los pilotos 7 y 8— no se podía medir con otro modelo sin
+    editar la config global. `MODELO_TESTS=` lo permite, como `MODELO=` con el arquitecto."""
+
+    def test_con_otro_modelo_el_papel_sigue_siendo_el_mismo(self):
+        s = codigo_de(SCRIPTS / "escribir-tests.sh")
+        i = s.index('[ -n "${MODELO_TESTS:-}" ] && COMO+=')
+        self.assertRegex(s[max(0, i - 200):i], r'COMO=\(--agent "\$AGENTE"\)',
+                         "el modelo pedido reemplaza al papel en vez de sumarse")
+        self.assertIn('modelo_con_proveedor "$MODELO_TESTS"', s,
+                      "arma el proveedor a mano en vez de usar el lector compartido")
+
+    def test_el_registro_nombra_al_modelo_que_corrio(self):
+        """Si el registro leyera la config, dos testers distintos saldrían con el mismo nombre
+        y la comparación sería imposible de leer después."""
+        s = codigo_de(SCRIPTS / "escribir-tests.sh")
+        self.assertNotIn('modelo_del_agente "$AGENTE" 2>/dev/null | cut', s)
+        i = s.index("modelo_del_tester() {")
+        funcion = s[i:s.index("\n}\n", i) + 3]
+        for pedido, espero in (("openai/gpt-6-luna", "gpt-6-luna"),
+                               ("d7750d6c-2a00", "d7750d6c-2a00")):
+            r = subprocess.run(["bash", "-c", funcion + "\nmodelo_del_tester"],
+                               env={**os.environ, "MODELO_TESTS": pedido},
+                               capture_output=True, text=True)
+            self.assertEqual(espero, r.stdout, f"con MODELO_TESTS={pedido}")
+
+    def test_el_agente_no_espera_la_entrada_estandar(self):
+        """Medido en los pilotos 2 y 3: `opencode run` sin TTY y sin `< /dev/null` se queda
+        esperando la entrada y la llamada termina con 0 bytes."""
+        s = codigo_de(SCRIPTS / "escribir-tests.sh")
+        i = s.index('opencode run "${COMO[@]}"')
+        self.assertIn("< /dev/null", s[i:i + 120])
+
+
 class TestElPlanificadorPuedeSerDeOtroProveedor(unittest.TestCase):
     """El puente de API para el papel de arquitecto, hasta que corra local uno abierto más
     grande. Medido el 2026-11-30: el 27B leyó sus tres archivos, deliberó y lo cortó el reloj

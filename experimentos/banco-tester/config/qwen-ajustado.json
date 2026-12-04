@@ -1,0 +1,79 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "colabhive": {
+      "models": {
+        "b0a9ff73-c97f-4fe1-a6b6-c4e57566d7a8": {
+          "name": "Qwen4-35B-A3B · candidato a tester",
+          "tool_call": true,
+          "reasoning": true,
+          "temperature": true,
+          "limit": {
+            "context": 120000,
+            "output": 16000
+          }
+        },
+        "d7750d6c-2a00-40d0-99e2-a3c0b0ffffd4": {
+          "name": "Devstral-Small-2-24B · candidato a tester",
+          "tool_call": true,
+          "reasoning": false,
+          "temperature": true,
+          "limit": {
+            "context": 120000,
+            "output": 16000
+          }
+        },
+        "23528908-548a-4f5d-8f83-f7fa85212985": {
+          "name": "Qwen3.6-35B-A3B NVFP4 · candidato a tester",
+          "tool_call": true,
+          "reasoning": true,
+          "temperature": true,
+          "limit": {
+            "context": 120000,
+            "output": 16000
+          }
+        },
+        "a16bd797-4858-4f0f-9d48-856dea570610": {
+          "name": "Nemotron-3-Super-120B-A12B · candidato a tester",
+          "tool_call": true,
+          "reasoning": true,
+          "temperature": true,
+          "limit": {
+            "context": 120000,
+            "output": 16000
+          }
+        },
+        "db434179-823e-4af4-a0bd-5dea248881a5": {
+          "name": "Qwen3.6-27B · candidato a tester",
+          "tool_call": true,
+          "reasoning": true,
+          "temperature": true,
+          "limit": {
+            "context": 120000,
+            "output": 16000
+          }
+        },
+        "9a1f0c77-4b2e-4d3a-8f6b-0c2e5a7d120b": {
+          "name": "gpt-oss-120b · candidato a tester",
+          "tool_call": true,
+          "reasoning": true,
+          "temperature": true,
+          "limit": {
+            "context": 120000,
+            "output": 16000
+          }
+        },
+        "f5d76140-5b4d-41c0-88da-dad6d11f341a": {
+          "name": "Qwen3-Coder-30B-A3B · límites ajustados",
+          "tool_call": true,
+          "reasoning": false,
+          "temperature": true,
+          "limit": {
+            "context": 120000,
+            "output": 16000
+          }
+        }
+      }
+    }
+  }
+}
