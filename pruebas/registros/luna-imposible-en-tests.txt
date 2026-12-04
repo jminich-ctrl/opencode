@@ -1,0 +1,14 @@
+[0m
+> ejecutor · gpt-6-luna
+[0m
+[0m✱ [0mGlob "**/*"[90m in . · 70 matches[0m
+[0m→ [0mRead tareas/T05-catalogo-datos.md
+[0m→ [0mRead PLAN.md
+[0m→ [0mRead AGENTS.md
+[0m→ [0mRead src/datos.py
+IMPOSIBLE: `PLAN.md` deja sin resolver la categoría para filas existentes y el alcance prohíbe tocar `tests/`, aunque el pedido exige crear ahí los tests.
+⊘ no reconocí el stack de este proyecto: no hay requirements.txt ni package.json,
+   y tampoco scripts/entorno.sh. NO preparé nada — esto no es «al día».
+   Si tu suite necesita dependencias o servicios, el gate va a dar rojo por falta de
+   corredor y ese rojo NO es de la tarea. Declarálo en scripts/entorno.sh del
+   proyecto, que es donde el método lo busca (EMPEZAR.md §1).

@@ -11526,6 +11526,50 @@ class TestLaFaseDeDecisionPuedeContestarSinDesobedecerAlSistema(unittest.TestCas
 
 
 
+class TestLaEtapaDeTestsEscuchaUnImposible(unittest.TestCase):
+    """T30. El 2026-12-04, en la criba del autor de tests, Luna contestó «IMPOSIBLE: PLAN.md
+    deja sin resolver la categoría para filas existentes y el alcance prohíbe tocar tests/»,
+    con las dos cosas ciertas. `escribir-tests.sh` no leía esa salida, que `correr-tarea.sh`
+    sí trata como veredicto: informó «no escribió el test», reintentó con ese motivo y cerró
+    en punto muerto. Un veredicto que no nombra su causa, y además la presión de reintentar
+    lo imposible."""
+
+    FIXTURE = RAIZ / "pruebas" / "registros" / "luna-imposible-en-tests.txt"
+
+    def test_el_transcript_real_se_lee_como_imposible(self):
+        self.assertTrue(self.FIXTURE.exists())
+        r = correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; motivo_imposible "{self.FIXTURE}"',
+                   RAIZ)
+        self.assertIn("IMPOSIBLE: `PLAN.md` deja sin resolver", r.stdout)
+
+    def test_no_lo_informa_como_que_no_escribio_el_test(self):
+        s = codigo_de(SCRIPTS / "escribir-tests.sh")
+        i = s.index('malo "no escribió $ruta declarando $clase"')
+        previo = s[max(0, i - 400):i]
+        self.assertIn('motivo_imposible "$log"', previo,
+                      "antes de acusar «no escribió» hay que mirar si declaró IMPOSIBLE")
+
+    def test_un_imposible_no_se_reintenta(self):
+        s = codigo_de(SCRIPTS / "escribir-tests.sh")
+        i = s.index('if [ "${DECLARO_IMPOSIBLE:-0}" = "1" ]; then\n    DECLARO_IMPOSIBLE=0')
+        bloque = s[i:i + 500]
+        self.assertIn("break", bloque, "un IMPOSIBLE se reintentaba")
+        self.assertLess(i, s.index('if [ "${PLATAFORMA_CORTO:-0}" = "1" ]; then\n    PLATAFORMA_CORTO=0'),
+                        "tiene que decidirse antes que los reintentos")
+
+    def test_el_registro_lo_anota_como_imposible_y_no_como_rojo(self):
+        s = codigo_de(SCRIPTS / "escribir-tests.sh")
+        i = s.index("emitir_veredicto() {")
+        self.assertIn('[ "${DECLARO_IMPOSIBLE:-0}" = "1" ] && _ver_reg=IMPOSIBLE', s[i:i + 4000])
+
+    def test_el_pedido_aclara_que_el_test_es_suyo_aunque_el_enunciado_prohiba_tests(self):
+        """La otra mitad del motivo de Luna: la plantilla de tarea dice «Prohibido tocar:
+        tests/», que es la regla de quien implementa, y el pedido de esta etapa le exige
+        escribir justo ahí. Contradicción real, no del modelo."""
+        s = codigo_de(SCRIPTS / "escribir-tests.sh")
+        self.assertIn("Si el enunciado dice «Prohibido tocar: tests/»", s)
+
+
 class TestElAgenteRecibeRutasSinPuntos(unittest.TestCase):
     """T29. Medido el 2026-12-04 en la criba del autor de tests: el pedido decía
     «…/catalogo/../tests-T05/./tareas/…», Luna y gpt-oss-120b lo resolvieron mal a mano, el

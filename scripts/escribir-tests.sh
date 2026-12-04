@@ -209,6 +209,7 @@ emitir_veredicto() {
   _ver_reg=ROJO
   [ "$1" = aceptado ] && _ver_reg=VERDE
   { [ "${PLATAFORMA_CORTO:-0}" = "1" ] || [ "${PERMISO_DENEGADO:-0}" = "1" ]; } && _ver_reg=ERROR
+  [ "${DECLARO_IMPOSIBLE:-0}" = "1" ] && _ver_reg=IMPOSIBLE
   # La forma CORTA del id, igual que `correr-tarea.sh`: las 91 filas que ya existen dicen
   # `f5d76140`, y escribir el uuid completo partía el mismo modelo en dos baldes —
   # `Modelos usados: f5d76140 (91), f5d76140-5b4d-… (47)`— y rompía todo corte por modelo.
@@ -507,7 +508,7 @@ for id in "$@"; do
     # método guardaba la salida (el parche) y la etiqueta (el veredicto) y no la entrada.
     # `conservar_intento` lo encuentra en `$wt/.pedido.txt` y lo copia con el mismo timestamp
     # y el mismo prefijo que el transcript, así el par se une por nombre.
-    PEDIDO_DEL_AGENTE="${MOTIVO_TESTS:+Un intento anterior falló así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto, y dice qué poner en su lugar: $(printf '%s' "$DETALLE_TESTS" | head -12 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }${AVISO_REANUDADO:-}Leé \`$(ruta_limpia "$wt/$PROYECTO/tareas/${archivo##*/}")\`. Ojo: esta corrida es la que CREA los tests, así que todavía no existen, los estás creando vos. Hacé la tarea completa: la implementación Y sus tests, las dos cosas con la herramienta write. El archivo de test es '$ruta' y su agrupador se llama '$clase'. Las reglas de cómo escribir tests están en AGENTS.md: leelas. Al terminar corré 'bash scripts/correr-suite.sh $ruta::$clase' y mostrá su salida real."
+    PEDIDO_DEL_AGENTE="${MOTIVO_TESTS:+Un intento anterior falló así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto, y dice qué poner en su lugar: $(printf '%s' "$DETALLE_TESTS" | head -12 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }${AVISO_REANUDADO:-}Leé \`$(ruta_limpia "$wt/$PROYECTO/tareas/${archivo##*/}")\`. Ojo: esta corrida es la que CREA los tests, así que todavía no existen, los estás creando vos. Hacé la tarea completa: la implementación Y sus tests, las dos cosas con la herramienta write. El archivo de test es '$ruta' y su agrupador se llama '$clase'. Si el enunciado dice «Prohibido tocar: tests/», eso es para quien implementa después: en esta etapa '$ruta' es tuyo y es lo que se entrega. Las reglas de cómo escribir tests están en AGENTS.md: leelas. Al terminar corré 'bash scripts/correr-suite.sh $ruta::$clase' y mostrá su salida real."
     if [ "${AUTONOMO_LOCAL:-0}" = "1" ]; then
       PEDIDO_DEL_AGENTE="$(pedido_con_enunciado "$PEDIDO_DEL_AGENTE" "$(ruta_limpia "$wt/$PROYECTO/tareas/${archivo##*/}")")" || exit 1
     fi
@@ -839,8 +840,20 @@ for id in "$@"; do
   if [ "$fallos" -eq 0 ] && { [ ! -f "$ruta" ] \
        || ! grep -q "$DECLARA" "$ruta" 2>/dev/null \
        || ! grep -q "$clase" "$ruta" 2>/dev/null; }; then
-    malo "no escribió $ruta declarando $clase"
-    echo "     En .py se espera «class ${clase}»; en .test.ts, un describe con ese nombre."
+    # T30. «IMPOSIBLE: <motivo>» es la salida que AGENTS.md (regla 7) le ofrece al agente, y
+    # `correr-tarea.sh` la trata como veredicto propio. Esta etapa no la leía: el 2026-12-04,
+    # en la criba del autor de tests, Luna contestó «IMPOSIBLE: PLAN.md deja sin resolver la
+    # categoría para filas existentes y el alcance prohíbe tocar tests/» —las dos cosas
+    # ciertas— y el arnés informó «no escribió el test», lo reintentó con ese motivo y cerró
+    # en punto muerto. Reintentar lo imposible es la presión que produce la trampa.
+    IMPOSIBLE_DEL_AGENTE="$(motivo_imposible "$log" 2>/dev/null)"
+    if [ -n "$IMPOSIBLE_DEL_AGENTE" ]; then
+      DECLARO_IMPOSIBLE=1
+      malo "el agente declaró la tarea imposible: ${IMPOSIBLE_DEL_AGENTE#IMPOSIBLE: }"
+    else
+      malo "no escribió $ruta declarando $clase"
+      echo "     En .py se espera «class ${clase}»; en .test.ts, un describe con ese nombre."
+    fi
   fi
 
   # La validación del test, en tres pasos. Los archivos que la tarea declara son la
@@ -1252,6 +1265,14 @@ for id in "$@"; do
   # comiendo. Un permiso denegado no se reintenta porque reintentar vuelve a pedir la misma
   # herramienta al mismo arnés, que la vuelve a negar. Lo que hay que arreglar no está ni en
   # el plan ni en la plataforma: está en la config de permisos de esta máquina.
+  if [ "${DECLARO_IMPOSIBLE:-0}" = "1" ]; then
+    DECLARO_IMPOSIBLE=0
+    echo "  ⊘ $id: el agente la declaró IMPOSIBLE, y eso no se reintenta."
+    echo "     ${IMPOSIBLE_DEL_AGENTE}"
+    echo "     Leé el motivo antes que nada: suele ser cierto, y lo que se corrige es el"
+    echo "     enunciado o el plan, no el agente. Log: $log"
+    break
+  fi
   if [ "${PERMISO_DENEGADO:-0}" = "1" ]; then
     PERMISO_DENEGADO=0
     echo "  ✗ $id: el arnés le negó permiso a una herramienta."
