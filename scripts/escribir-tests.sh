@@ -292,13 +292,13 @@ for id in "$@"; do
   # `fallidos-T05`, que pasa por correr-tarea.sh (el hermano que lo hace bien), tenía 3.
   # O sea que la fábrica de dataset no recogía NADA del camino de tests, que es justo donde
   # el método mide que el agente falla más: 4 de 15 escribiendo tests, 0 implementando.
-  conservar_intento "$wt" "${id:-${TAREA:-tests}}"
   # Antes de borrar el worktree: si el único rojo fueron mutantes vivos, el intento
   # siguiente parte de este código (T27).
   REANUDAR_TESTS=""
   if [ "$intento" -gt 1 ]; then
     REANUDAR_TESTS="$(parche_de_tests_reanudable "$wt" "$RAIZ" "${ROJOS_DEL_INTENTO:-}")" || REANUDAR_TESTS=""
   fi
+  conservar_intento "$wt" "${id:-${TAREA:-tests}}"
   # La base se tira ANTES del `rm -rf`, no después. `tirar_base_del_worktree` necesita leer
   # el `.entorno` del worktree para saber CÓMO SE LLAMA la base, y el `rm -rf` se lo lleva:
   # la llamada quedaba antes de `worktree remove` —que es lo que pide el encabezado de la
