@@ -1,0 +1,3 @@
+{"objetivo": "src/datos.py", "test": "tests/test_datos_catalogo.py",
+ "variantes": ["referencia", "previa", "defectuosa_qwen", "sin_migracion", "sin_https",
+               "sin_categoria"]}

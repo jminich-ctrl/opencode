@@ -1,0 +1,4 @@
+{"objetivo": "src/web.py", "test": "tests/test_web_avisos.py",
+ "variantes": ["referencia", "previa", "sin_recorte", "campo_repetido", "titulo_sin_tope",
+               "descripcion_sin_tope", "digitos_unicode", "precio_sin_tope", "reinicio_borra",
+               "post_cualquier_ruta", "error_cambia_listado", "cli_sin_base", "sin_redireccion", "ceros_largos"]}
