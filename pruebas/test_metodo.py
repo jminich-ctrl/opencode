@@ -11526,6 +11526,50 @@ class TestLaFaseDeDecisionPuedeContestarSinDesobedecerAlSistema(unittest.TestCas
 
 
 
+class TestElCalentadoExigeUnToken(unittest.TestCase):
+    """T31. Con streaming el 200 llega con los encabezados, antes de cualquier token. El
+    2026-12-04, Qwen4-35B y Devstral-2 dieron 200, el stream se cerró a los ~1200 s sin un
+    dato, y `warm.sh` imprimió «listo (arrancó en frío, 1205s)». Ninguno contestó después un
+    «hola» directo en 300 s."""
+
+    def correr_con_curl_falso(self, cuerpo_chat):
+        import textwrap
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-warm-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        (d / "cuerpo").write_text(cuerpo_chat)
+        curl = d / "curl"
+        curl.write_text(textwrap.dedent(f"""\
+            #!/usr/bin/env bash
+            # readiness: una lista vacía; chat: 200 con el cuerpo del fixture
+            salida=""; prev=""
+            for a in "$@"; do [ "$prev" = "-o" ] && salida="$a"; prev="$a"; done
+            case "$*" in
+              *chat/completions*) cp "{d}/cuerpo" "$salida"; printf 200 ;;
+              *) printf '{{"models": []}}' ;;
+            esac
+        """))
+        curl.chmod(0o755)
+        cfg = d / "oc.json"
+        cfg.write_text('{"provider": {"colabhive": {"models": {}}}}')
+        return subprocess.run(
+            ["bash", str(RAIZ / "colabhive" / "scripts" / "warm.sh"), "abc12345-modelo"],
+            env={**os.environ, "PATH": f"{d}:{os.environ['PATH']}",
+                 "COLABHIVE_API_KEY": "x", "CONFIG_OC": str(cfg)},
+            capture_output=True, text=True, timeout=60)
+
+    def test_un_200_sin_tokens_no_es_listo(self):
+        r = self.correr_con_curl_falso("")
+        self.assertNotIn("listo", r.stdout.split("→ abc12345")[-1].split("\n")[0])
+        self.assertIn("sin ningún token", r.stdout)
+        self.assertNotEqual(r.returncode, 0, "y el código de salida tiene que decirlo")
+
+    def test_un_200_con_un_fragmento_si_es_listo(self):
+        r = self.correr_con_curl_falso(
+            'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n')
+        self.assertRegex(r.stdout, r"(listo|ya estaba caliente)")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
 class TestElAgenteRecibeRutasSinPuntos(unittest.TestCase):
     """T29. Medido el 2026-12-04 en la criba del autor de tests: el pedido decía
     «…/catalogo/../tests-T05/./tareas/…», Luna y gpt-oss-120b lo resolvieron mal a mano, el

@@ -71,22 +71,34 @@ for m in json.load(sys.stdin)["models"]:
     if m["readiness"] != "cold":
         print("   %-48s %-7s warm=%s" % (m["model_name"][:48], m["readiness"], m["warm_nodes"]))' || true
 
+FALLARON=0
 for entry in "${MODELS[@]}"; do
   id="${entry%%:*}"; nombre="${entry#*:}"
   printf '→ %s … ' "$nombre"
   start=$(date +%s)
   # Tope por modelo: sin esto, un modelo que la plataforma no despacha cuelga el script
   # para siempre. Nos pasó: dos procesos 16 minutos esperando algo que nunca llegó.
+  # El cuerpo va a un archivo y se exige que traiga al menos un fragmento: con streaming el
+  # 200 llega con los encabezados, ANTES de cualquier token. Medido el 2026-12-04 en la criba
+  # del autor de tests: Qwen4-35B y Devstral-2 dieron 200, el stream se cerró a los ~1200 s
+  # sin un solo dato, y esto imprimía «listo (arrancó en frío, 1205s)». Ninguno de los dos
+  # contestó después un «hola» directo en 300 s. Un verde sin la cosa que dice verificar.
+  cuerpo="$(mktemp)"
   code=$(printf 'Authorization: Bearer %s\n' "$COLABHIVE_API_KEY" \
-    | curl -sS -N -o /dev/null -w '%{http_code}' -m "${TOPE_POR_MODELO:-1800}" -H @- \
+    | curl -sS -N -o "$cuerpo" -w '%{http_code}' -m "${TOPE_POR_MODELO:-1800}" -H @- \
       -H 'Content-Type: application/json' -H 'Accept: text/event-stream' \
       -d "{\"model\":\"$id\",\"messages\":[{\"role\":\"user\",\"content\":\"ok\"}],\"stream\":true,\"max_tokens\":4}" \
       "$BASE/chat/completions")
   secs=$(( $(date +%s) - start ))
+  if [ "$code" = "200" ] && ! grep -q '"choices"' "$cuerpo" 2>/dev/null; then
+    code="200 sin ningún token"
+  fi
+  rm -f "$cuerpo"
   if [ "$code" = "200" ]; then
     if [ "$secs" -gt 20 ]; then echo "listo (arrancó en frío, ${secs}s)"; else echo "ya estaba caliente (${secs}s)"; fi
   else
     echo "FALLÓ (HTTP $code, ${secs}s)"
+    FALLARON=$((FALLARON + 1))
   fi
 done
 echo "Listo. Los modelos siguen calientes hasta que la plataforma los desaloje;"
@@ -104,3 +116,5 @@ if echo "$FRIOS" | grep -qE '○|◐'; then
   echo "⚠ Quedaron modelos fríos. Si están anclados (bash scripts/anclar.sh estado),"
   echo "  la plataforma NO los repone sola: hay que volver a correr este script."
 fi
+# Y el código de salida lo dice: antes salía 0 aunque todos hubieran fallado.
+[ "$FALLARON" = "0" ] || exit 1
