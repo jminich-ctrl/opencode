@@ -1320,6 +1320,33 @@ parche_reanudable() {
   printf '%s\n' "$tmp"
 }
 
+# EL MISMO REANUDAR, DEL LADO DE LOS TESTS (T27).
+#
+#   parche_de_tests_reanudable <wt> <raiz> <rojos-del-intento>   → ruta de un parche o nada
+#
+# `parche_reanudable` lee el log del gate de `correr-tarea.sh`; `escribir-tests.sh` no tiene
+# ese log, pero sí la lista de rojos de su intento. Se reanuda sólo si hubo UN rojo, y fue
+# de mutantes vivos, con la misma base que hoy. Medido el 2026-12-03 en el piloto 7: T05
+# bajó de 2 mutantes vivos a 1 entre el intento 2 y el 3, y el 4, que volvió a empezar de
+# cero, retrocedió a un error de importación. Al test del intento 3 le faltaba una aserción.
+parche_de_tests_reanudable() {
+  local wt="$1" raiz="$2" rojos="$3" base actual tmp n
+  [ "${REANUDAR:-1}" != "0" ] || return 1
+  [ -d "$wt" ] || return 1
+  n="$(printf '%s\n' "$rojos" | grep -c .)"
+  [ "${n:-0}" = "1" ] || return 1
+  case "$rojos" in "sobreviven mutantes"*) ;; *) return 1 ;; esac
+  base="$(cat "$wt/.base-ref" 2>/dev/null)"
+  actual="$(git -C "$raiz" rev-parse HEAD 2>/dev/null)"
+  [ -n "$base" ] && [ "$base" = "$actual" ] || return 1
+  tmp="$(mktemp)" || return 1
+  if ! parche_del_worktree "$wt" > "$tmp" || [ ! -s "$tmp" ]; then
+    rm -f "$tmp"
+    return 1
+  fi
+  printf '%s\n' "$tmp"
+}
+
 # El VEREDICTO del arnés, al lado del transcript y del parche.
 #
 #   conservar_veredicto <id> <motivo> [detalle]

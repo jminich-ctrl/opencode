@@ -3767,6 +3767,71 @@ class TestVeredictoAutonomoLocal(CasoBase):
         self.assertFalse((self.p.dir / "testigo").is_symlink())
 
 
+class TestLosTestsTambienReanudanCuandoSoloFallaLaMutacion(unittest.TestCase):
+    """T27. Piloto 7, 2026-12-03: los tests de T05 pasaron de 2 mutantes vivos a 1 entre el
+    intento 2 y el 3; el 4 empezó de cero y retrocedió a un error de importación. Al test del
+    intento 3 le faltaba una aserción.
+
+    Lo que esta clase NO cubre: la corrida completa de `escribir-tests.sh` con el parche
+    aplicado. Se prueba la decisión (`parche_de_tests_reanudable`) y el cableado por su
+    orden en el script."""
+
+    def repo(self):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-reanudar-tests-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        correr("git init -q && git -c user.email=a@b -c user.name=c commit -q --allow-empty -m base", d)
+        (d / ".base-ref").write_text(correr("git rev-parse HEAD", d).stdout)
+        (d / "test_x.py").write_text("assert True\n")
+        return d
+
+    def decidir(self, d, rojos, **env):
+        r = subprocess.run(
+            ["bash", "-c", f'. "{SCRIPTS}/_comun.sh" >/dev/null 2>&1; '
+                           f'parche_de_tests_reanudable "{d}" "{d}" "$ROJOS"'],
+            capture_output=True, text=True, env={**os.environ, "ROJOS": rojos, **env})
+        ruta = r.stdout.strip()
+        if ruta:
+            self.addCleanup(lambda: pathlib.Path(ruta).unlink(missing_ok=True))
+        return ruta
+
+    def test_solo_mutantes_y_misma_base_reanuda(self):
+        d = self.repo()
+        ruta = self.decidir(d, "sobreviven mutantes: el test cubre las líneas")
+        self.assertTrue(ruta, "no reanuda el caso que motiva la tarea")
+        self.assertIn("test_x.py", pathlib.Path(ruta).read_text())
+
+    def test_otro_rojo_ademas_arranca_de_cero(self):
+        d = self.repo()
+        self.assertEqual("", self.decidir(
+            d, "sobreviven mutantes: x\nimporta paquetes que los requirements no declaran: datos"))
+
+    def test_un_rojo_que_no_es_mutacion_arranca_de_cero(self):
+        d = self.repo()
+        self.assertEqual("", self.decidir(d, "importa paquetes que los requirements no declaran: datos"))
+
+    def test_con_la_base_movida_arranca_de_cero(self):
+        d = self.repo()
+        correr("git -c user.email=a@b -c user.name=c commit -q --allow-empty -m otra", d)
+        self.assertEqual("", self.decidir(d, "sobreviven mutantes: x"))
+
+    def test_reanudar_cero_lo_apaga(self):
+        d = self.repo()
+        self.assertEqual("", self.decidir(d, "sobreviven mutantes: x", REANUDAR="0"))
+
+    def test_el_script_captura_antes_de_borrar_y_aplica_despues_de_la_foto(self):
+        s = codigo_de(SCRIPTS / "escribir-tests.sh")
+        i_captura = s.index("parche_de_tests_reanudable")
+        i_borra = s.index('rm -rf "$wt"', i_captura)
+        i_foto = s.index('.sucio-antes"', i_borra)
+        i_base = s.index('.tests-base', i_borra)
+        i_aplica = s.index('apply --binary "$REANUDAR_TESTS"')
+        i_pedido = s.index("${AVISO_REANUDADO:-}")
+        self.assertTrue(i_captura < i_borra, "el parche se pide después de borrar el worktree")
+        self.assertTrue(i_base < i_aplica and i_foto < i_aplica < i_pedido,
+                        "el parche se aplica antes de la línea base o de la foto del alcance, "
+                        "o el pedido no avisa")
+
+
 class TestElReintentoReanudaCuandoSoloFallaLaMutacion(CasoBase):
     """Medido el 2026-12-03 en T07 del piloto de catálogo: cuatro reintentos abrieron un
     worktree nuevo desde la base y tiraron un código que ya pasaba la suite y el alcance

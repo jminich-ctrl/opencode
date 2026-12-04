@@ -293,6 +293,12 @@ for id in "$@"; do
   # O sea que la fábrica de dataset no recogía NADA del camino de tests, que es justo donde
   # el método mide que el agente falla más: 4 de 15 escribiendo tests, 0 implementando.
   conservar_intento "$wt" "${id:-${TAREA:-tests}}"
+  # Antes de borrar el worktree: si el único rojo fueron mutantes vivos, el intento
+  # siguiente parte de este código (T27).
+  REANUDAR_TESTS=""
+  if [ "$intento" -gt 1 ]; then
+    REANUDAR_TESTS="$(parche_de_tests_reanudable "$wt" "$RAIZ" "${ROJOS_DEL_INTENTO:-}")" || REANUDAR_TESTS=""
+  fi
   # La base se tira ANTES del `rm -rf`, no después. `tirar_base_del_worktree` necesita leer
   # el `.entorno` del worktree para saber CÓMO SE LLAMA la base, y el `rm -rf` se lo lleva:
   # la llamada quedaba antes de `worktree remove` —que es lo que pide el encabezado de la
@@ -432,6 +438,18 @@ for id in "$@"; do
   # como heredada: con el worktree limpio el aviso decía «ya traía 1 archivo» (T26).
   heredados="$(grep -vxF '.sucio-antes' "$wt/.sucio-antes" 2>/dev/null | grep -c .)"; heredados="${heredados:-0}"
   [ "$heredados" -gt 0 ] 2>/dev/null && echo "  · el worktree ya traía $heredados archivo(s) cambiado(s): no se le cobran a la tarea"
+  # Después de la línea base y de la foto: el código reanudado es del agente, y el alcance
+  # y la mutación lo tienen que juzgar como suyo (T27).
+  AVISO_REANUDADO=""
+  if [ -n "${REANUDAR_TESTS:-}" ]; then
+    if git -C "$wt" apply --binary "$REANUDAR_TESTS" 2>/dev/null; then
+      AVISO_REANUDADO="Tu intento anterior ya está aplicado en este worktree: su test y su implementación pasaron todo menos la mutación. Partí de ese código, no lo reescribas desde cero: agregá las aserciones que maten a los mutantes que siguen vivos. "
+      echo "  · reanudo el intento anterior: su único rojo fueron mutantes vivos"
+    else
+      echo "  ⊘ no pude aplicar el parche del intento anterior: arranco de cero"
+    fi
+    rm -f "$REANUDAR_TESTS"; REANUDAR_TESTS=""
+  fi
 
   log="$wt/.tests.log"
   # El reloj que detecta el cuelgue es el de inactividad sobre este log: el agente que
@@ -478,7 +496,7 @@ for id in "$@"; do
     # método guardaba la salida (el parche) y la etiqueta (el veredicto) y no la entrada.
     # `conservar_intento` lo encuentra en `$wt/.pedido.txt` y lo copia con el mismo timestamp
     # y el mismo prefijo que el transcript, así el par se une por nombre.
-    PEDIDO_DEL_AGENTE="${MOTIVO_TESTS:+Un intento anterior falló así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto, y dice qué poner en su lugar: $(printf '%s' "$DETALLE_TESTS" | head -12 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }Leé \`$wt/$PROYECTO/tareas/${archivo##*/}\`. Ojo: esta corrida es la que CREA los tests, así que todavía no existen, los estás creando vos. Hacé la tarea completa: la implementación Y sus tests, las dos cosas con la herramienta write. El archivo de test es '$ruta' y su agrupador se llama '$clase'. Las reglas de cómo escribir tests están en AGENTS.md: leelas. Al terminar corré 'bash scripts/correr-suite.sh $ruta::$clase' y mostrá su salida real."
+    PEDIDO_DEL_AGENTE="${MOTIVO_TESTS:+Un intento anterior falló así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto, y dice qué poner en su lugar: $(printf '%s' "$DETALLE_TESTS" | head -12 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }${AVISO_REANUDADO:-}Leé \`$wt/$PROYECTO/tareas/${archivo##*/}\`. Ojo: esta corrida es la que CREA los tests, así que todavía no existen, los estás creando vos. Hacé la tarea completa: la implementación Y sus tests, las dos cosas con la herramienta write. El archivo de test es '$ruta' y su agrupador se llama '$clase'. Las reglas de cómo escribir tests están en AGENTS.md: leelas. Al terminar corré 'bash scripts/correr-suite.sh $ruta::$clase' y mostrá su salida real."
     if [ "${AUTONOMO_LOCAL:-0}" = "1" ]; then
       PEDIDO_DEL_AGENTE="$(pedido_con_enunciado "$PEDIDO_DEL_AGENTE" "$wt/$PROYECTO/tareas/${archivo##*/}")" || exit 1
     fi
