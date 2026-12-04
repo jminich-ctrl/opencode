@@ -2404,6 +2404,46 @@ class TestG0NombraElTechoQueCorto(unittest.TestCase):
         self.assertEqual("plan-catalogo", salida)
 
 
+class TestElPresupuestoDeVueltasSigueAlPlan(unittest.TestCase):
+    """T24. Piloto 5, 2026-12-03: el presupuesto se calculaba una vez, antes de que existiera
+    el plan. Luna escribió un plan con 3 defectos en la vuelta 1, cada vuelta arregla uno, y
+    G0 salió rojo con dos defectos que nunca tuvieron su vuelta."""
+
+    def presupuesto(self, vuelta, actual, defectos, tope):
+        fuente = (SCRIPTS / "planificar.sh").read_text()
+        i = fuente.index("presupuesto_de_vueltas() {")
+        cuerpo = fuente[i:fuente.index("\n}", i) + 2]
+        with tempfile.TemporaryDirectory() as d:
+            g = pathlib.Path(d) / "p.sh"
+            g.write_text("set -uo pipefail\n" + cuerpo +
+                         f"\npresupuesto_de_vueltas {vuelta} {actual} {defectos} {tope}\n")
+            return int(correr(f"bash {g}", pathlib.Path(d)).stdout.strip())
+
+    def test_crece_con_los_defectos_que_quedan(self):
+        self.assertEqual(4, self.presupuesto(1, 3, 3, 8),
+                         "después de la vuelta 1 quedan 3: hacen falta 3 vueltas más")
+
+    def test_no_pasa_del_tope(self):
+        self.assertEqual(8, self.presupuesto(2, 3, 20, 8))
+
+    def test_nunca_achica(self):
+        """El brazo nulo: con un defecto en la vuelta 1 no hay nada que agrandar, y el
+        presupuesto no se recorta."""
+        self.assertEqual(3, self.presupuesto(1, 3, 1, 8))
+
+    def test_se_recalcula_dentro_del_bucle_despues_del_punto_muerto(self):
+        s = codigo_de(SCRIPTS / "planificar.sh")
+        i_bucle = s.index('while [ "$YA_VALIDA" -eq 0 ]')
+        i_muerto = s.index("punto muerto: falló dos veces", i_bucle)
+        i_llamada = s.index('presupuesto_de_vueltas "$vuelta"', i_bucle)
+        i_fin = s.index("\ndone\n", i_bucle)
+        self.assertTrue(i_muerto < i_llamada < i_fin,
+                        "el presupuesto no se recalcula en cada vuelta, o se recalcula antes "
+                        "de cortar por punto muerto")
+        self.assertIn("INTENTOS_EXPLICITO", s[i_llamada - 300:i_llamada],
+                      "un INTENTOS= explícito de la persona no se respeta")
+
+
 class TestNingunaCorridaDeAgenteSinTecho(unittest.TestCase):
     """Medido el 2026-11-26: `planificar.sh` era la ÚNICA invocación de agente del método sin
     `con_limite`. `correr-tarea.sh`, `escribir-tests.sh`, los tres replanificadores y

@@ -208,6 +208,24 @@ hablo_sin_escribir() {
   [ "${SALIDA_N:-0}" -gt 500 ]
 }
 
+# EL PRESUPUESTO DE VUELTAS, RECALCULADO DESPUÉS DE CADA UNA (T24).
+#
+# El cálculo de arriba del bucle corre UNA vez, antes de que exista el plan, y en el caso
+# normal —encargo nuevo, sin tareas— ve un solo defecto. Medido el 2026-12-03, piloto 5:
+# Luna escribió el plan en la vuelta 1 con 3 defectos; la vuelta 2 arregló uno e introdujo
+# otro, la 3 arregló ése, y G0 salió ROJO con dos defectos que nunca tuvieron su vuelta. Es
+# exactamente «culpar al arquitecto de un techo que le pusimos nosotros».
+#
+# Devuelve max(actual, min(vuelta + defectos, tope)): nunca achica, y el tope impide un
+# bucle sin fin. El punto muerto —el mismo rojo dos veces— sigue cortando antes.
+presupuesto_de_vueltas() {
+  local vuelta="$1" actual="$2" defectos="$3" tope="$4" quiere
+  quiere=$((vuelta + defectos))
+  [ "$quiere" -le "$tope" ] || quiere="$tope"
+  [ "$quiere" -ge "$actual" ] || quiere="$actual"
+  echo "$quiere"
+}
+
 # QUÉ TECHO CORTÓ a una llamada que habló y no escribió: `reloj` o `salida`.
 #
 # Medido el 2026-12-03, en el piloto autónomo: las dos llamadas del arquitecto se cortaron a
@@ -587,6 +605,14 @@ while [ "$YA_VALIDA" -eq 0 ] && [ "$vuelta" -lt "$INTENTOS" ]; do
     break
   fi
   huella="$PROBLEMAS"
+  if [ -z "$INTENTOS_EXPLICITO" ]; then
+    n_ahora="$(printf '%s\n' "$PROBLEMAS" | grep -c . || true)"
+    nuevo_tope="$(presupuesto_de_vueltas "$vuelta" "$INTENTOS" "${n_ahora:-0}" "${TOPE_VUELTAS:-8}")"
+    if [ "$nuevo_tope" -gt "$INTENTOS" ]; then
+      echo "  · quedan $n_ahora defecto(s) y una vuelta arregla uno: presupuesto $INTENTOS → $nuevo_tope vueltas"
+      INTENTOS="$nuevo_tope"
+    fi
+  fi
 done
 
 duracion=$(( $(date +%s) - inicio ))
