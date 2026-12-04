@@ -17094,6 +17094,23 @@ class TestLaFotoDelAlcanceNoRevientaConElWorktreeLimpio(unittest.TestCase):
         self.assertNotIn("el worktree ya traía", r.stdout,
                          "no había nada heredado: no hay nada que avisar")
 
+    def test_la_foto_no_se_cuenta_a_si_misma(self):
+        """T26. Piloto 7, 2026-12-03: con el worktree limpio el log decía «el worktree ya traía
+        1 archivo(s) cambiado(s)», y el archivo era la propia foto."""
+        r = self.correr_con(".sucio-antes\n")
+        self.assertNotIn("el worktree ya traía", r.stdout, f"\n{r.stdout}{r.stderr}")
+
+    def test_la_foto_no_viaja_en_el_parche_del_agente(self):
+        """Y quedaba en cada `parche-*.diff` conservado como si la hubiera escrito el agente."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-foto-parche-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        correr("git init -q && git commit -q --allow-empty -m base", d)
+        (d / ".sucio-antes").write_text(".sucio-antes\n")
+        (d / "nuevo.py").write_text("x = 1\n")
+        r = correr(f'. "{SCRIPTS}/_comun.sh" >/dev/null 2>&1; archivos_del_agente "{d}"', RAIZ)
+        self.assertIn("nuevo.py", r.stdout, f"\n{r.stdout}{r.stderr}")
+        self.assertNotIn(".sucio-antes", r.stdout, "la foto del arnés se le cobra al agente")
+
     def test_con_archivos_heredados_los_cuenta_y_lo_dice(self):
         """El otro lado: el aviso existe porque el chequeo de alcance RESTA esos archivos, y
         quien lee el log tiene que saber que se restaron."""

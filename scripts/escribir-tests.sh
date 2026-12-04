@@ -427,7 +427,10 @@ for id in "$@"; do
   # el aviso no podía imprimirse nunca y en su lugar salía un error de bash en el log de la
   # corrida. Una medición que no mide y encima ensucia la evidencia que uno lee después.
   # Lo destapó la corrida real de T05c, no la suite: ningún test miraba esta línea.
-  heredados="$(grep -c . "$wt/.sucio-antes" 2>/dev/null)"; heredados="${heredados:-0}"
+  # La foto se lista a sí misma: la redirección crea `.sucio-antes` antes de que corra
+  # `ls-files --others`. Queda en la foto, para que el alcance la reste, pero no se cuenta
+  # como heredada: con el worktree limpio el aviso decía «ya traía 1 archivo» (T26).
+  heredados="$(grep -vxF '.sucio-antes' "$wt/.sucio-antes" 2>/dev/null | grep -c .)"; heredados="${heredados:-0}"
   [ "$heredados" -gt 0 ] 2>/dev/null && echo "  · el worktree ya traía $heredados archivo(s) cambiado(s): no se le cobran a la tarea"
 
   log="$wt/.tests.log"

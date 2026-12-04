@@ -1254,7 +1254,7 @@ base_del_worktree() {
 # prepara el método. Uno por línea.
 archivos_del_agente() {
   local wt="$1" base
-  local infra='\.opencode-data|\.tarea\.log|\.pedido\.txt|\.tests\.log|\.log|\.corte|\.base-ref|\.tests-base|\.venv|_env/|\.entorno|node_modules|package-lock\.json|__pycache__|\.oc/'
+  local infra='\.sucio-antes|\.opencode-data|\.tarea\.log|\.pedido\.txt|\.tests\.log|\.log|\.corte|\.base-ref|\.tests-base|\.venv|_env/|\.entorno|node_modules|package-lock\.json|__pycache__|\.oc/'
   base="$(base_del_worktree "$wt")"
   { git -C "$wt" diff --name-only "$base" 2>/dev/null; \
     git -C "$wt" ls-files --others --exclude-standard 2>/dev/null; } \
