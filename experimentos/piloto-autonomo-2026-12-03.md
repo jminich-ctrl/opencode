@@ -35,6 +35,12 @@ Los de `~/.config/opencode/opencode.json`, sin tocar:
 **Desvío respecto del handoff:** el piloto anterior usó `openai/gpt-6-luna` como
 arquitecto. Esta sesión no tiene credenciales de ese proveedor (`opencode auth list`:
 0 credenciales; `opencode models` lista sólo ColabHive y los gratuitos de OpenCode).
+> **Corrección del 2026-12-03, posterior a la corrida: este motivo era falso.** La clave
+> de OpenAI estaba en `~/.config/openai/env`, que el método carga solo
+> (`cargar_entorno_colabhive`, `_comun.sh:544`; lo dice `planificar.sh:54`). Yo la busqué
+> en `opencode auth list` y en las variables de mi shell, que no la tienen. Luna respondía:
+> una sonda posterior dio 7 KB en 15 s. El desvío respecto del handoff no fue forzado.
+
 Así que esta corrida mide otra cosa: autonomía con **todos** los roles en modelos
 chicos propios, que es la apuesta del método. No se compara con el cierre asistido
 de Luna.
