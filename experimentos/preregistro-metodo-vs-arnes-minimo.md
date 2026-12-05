@@ -83,3 +83,26 @@ Antes de construir nada: espero ⊘. M va a aceptar más requisitos en las tarea
 rutas, porque la mutación y el cruce de contrato atrapan tests flojos que el arnés mínimo
 deja pasar, pero a un costo de horas que puede igualar el beneficio. Probabilidad que le
 asigno a «el gate suma» con k = 5: 30 %.
+
+## Desvío del 2026-12-05, antes de correr nada
+
+Decidido por el usuario el 2026-12-05, después de una revisión con tres agentes
+independientes: el método se congela en `82b8893` (T33) y esta comparación pasa a ser lo
+siguiente.
+
+1. **El brazo A existe:** `experimentos/arnes_minimo.sh`. Lo probé con un agente falso: una
+   tarea verde se integra y se marca hecha, y una que toca un archivo de fuera queda sin
+   integrar. Con modelos no se corrió todavía.
+2. **`ruff` se reemplaza por `python3 -m compileall`.** `ruff` no está instalado, y agregar
+   una dependencia para el brazo que se supone mínimo cambiaría lo que se mide. Lo que se
+   pierde es el lint de estilo, que los dos brazos ignoran por igual en el juez.
+3. **Un tercer brazo, de techo (L):** el arnés mínimo con `MODELO=openai/gpt-6-luna` como
+   agente. Sin techo, un empate de M y A no distingue «el gate no suma» de «la tarea está
+   fuera del alcance de los modelos chicos». L no entra en la regla de decisión M contra A:
+   se publica al lado.
+4. **El plan congelado necesita una decisión de una persona.** `5908e27` deja abierta «¿las
+   filas existentes reciben la categoría `otros`?», que bloquea T05. Con T32 el brazo M
+   frena ahí, como corresponde. Antes de la primera corrida, el usuario la cierra en
+   `OBJETIVO.md` y el plan congelado pasa a ser ese commit.
+5. **El juez reservado lo sigue escribiendo una persona,** fuera del repo y antes de la
+   primera corrida. Sin eso, este pre-registro no se corre.
