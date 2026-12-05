@@ -140,3 +140,27 @@ le aceptara tests de T04 en tres intentos. La regla no previó ese caso, y mini 
 - **No dice:** que T04 sea imposible para un modelo chico. Dice que no lo logran en tres
   intentos con este pedido. Si se le da más intentos, o si se parte la tarea, es otra
   pregunta y necesita otro pre-registro.
+
+## Pre-registro de la tanda 4 (2026-12-05), escrito antes de correrla
+
+**Por qué.** Tres revisores independientes encontraron que el reintento de la etapa de
+tests no le servía al agente (T33, `82b8893`), y uno señaló que esta tanda no tenía techo:
+sin un modelo grande no se distingue «los chicos no pueden» de «el gate no deja pasar a
+nadie». El usuario autorizó usar Luna como brazo de techo.
+
+**Qué cambia.** Sólo el instrumento: T33 aplicado. Mismo ítem, misma base `146338b`, mismo
+juez. Brazos, k = 3 cada uno: control (`f5d76140`), mini (`openai/gpt-5.4-mini`) y techo
+(`openai/gpt-6-luna`). El exploratorio Qwen3.6 no se repite.
+
+**Preguntas y reglas, fijadas ahora:**
+
+1. **¿T33 ayuda?** Se compara cada brazo contra sí mismo en la tanda 3. Ayuda si sube la
+   cantidad de corridas aceptadas, o si en las corridas que se reanudan los sobrevivientes
+   bajan entre intentos. En la tanda 3 bajaron en 1 de 6 secuencias de mutación.
+2. **¿El gate deja pasar a alguien?** Si Luna queda 0 de 3 aceptadas, el cuello está en el
+   gate o en el enunciado, no en el tester. Si Luna llega a 2 o más de 3, el gate es
+   alcanzable y el cuello son los modelos chicos.
+3. **mini contra el control:** la misma regla de arriba (mediana de la primaria, margen 2).
+
+**Predicción.** Luna 2 o más de 3 aceptadas (65 %). Con T33, mini al menos 1 de 3 (50 %).
+El control sigue en 0 de 3 (70 %).
