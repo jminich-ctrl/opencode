@@ -165,6 +165,40 @@ juez. Brazos, k = 3 cada uno: control (`f5d76140`), mini (`openai/gpt-5.4-mini`)
 **Predicción.** Luna 2 o más de 3 aceptadas (65 %). Con T33, mini al menos 1 de 3 (50 %).
 El control sigue en 0 de 3 (70 %).
 
+## Resultado de la tanda 4 (2026-12-05)
+
+| Brazo | Aceptadas por el método | Válidas contra la referencia | Cuenta |
+|---|---|---|---|
+| Luna | 1 de 3 (k3) | 0: exige 400 para `Content-Type: text/plain` | **0 de 3** |
+| mini | 1 de 3 (k2) | 0: exige 400 para un campo extra `extra=sobra` | **0 de 3** |
+| control | 0 de 3 | — | **0 de 3** |
+
+**El control casi no corrió limpio.** k1 y k2 se anularon dos veces cada una por plataforma:
+la sonda no contestó después de calentar 1212 a 1216 s. k3 se anuló una vez y corrió en la
+repetición, con un intento cortado por la plataforma («upstream stream ended without a complete
+EOS handshake»). Además, **el `juez.json` de control-k3 lo escribí a mano**: edité `correr.sh`
+(la sonda de NVIDIA de la tanda 5) mientras esa corrida lo estaba ejecutando, bash leyó el
+archivo corrido y el final del script dio error de sintaxis. `tests.log` dice «los tests no se
+aceptan después de 3 intento(s)», y eso es lo que el script habría escrito.
+
+**Juicio secundario, sacando el método que inventa contrato:** Luna captura 11 de 13 (12 si
+se conserva el chequeo de 404 que vivía en el mismo método) y mini captura 5 de 13. Los intentos
+rechazados de control-k3, juzgados: válido 6, válido 6, válido 2.
+
+**Contra las preguntas:**
+
+1. **¿T33 ayuda? Sí.** En la tanda 3 ninguna corrida se reanudó (0 de 9 logs). Acá se reanudan,
+   los sobrevivientes bajan (Luna 4 → 1 → 1, mini 17 → 2) y aparecen las dos primeras aceptadas
+   de T04.
+2. **¿El gate deja pasar a alguien? Sí, pero tests inválidos.** Luna pasa el gate 1 de 3, con
+   un test que inventa contrato. Por la regla fijada ninguna de las dos aceptadas cuenta.
+   **Es un falso verde del método:** el cruce de contrato no detectó un requisito que el
+   enunciado no tiene. Con el método congelado, se anota y no se arregla.
+3. **mini contra el control:** 0 contra 0. Empate.
+
+**Predicciones.** Luna 2 o más de 3: falló (65 % asignado). mini al menos 1 de 3: falló en la
+cuenta válida, aunque acertó en la cruda. Control 0 de 3: acertó (70 %).
+
 ## Pre-registro de la tanda 5 (2026-12-05), escrito antes de correrla
 
 **Por qué.** ColabHive tarda hasta 25 minutos en servir un modelo y anula la mitad de las
@@ -211,3 +245,64 @@ cuota gratuita, no el modelo. Se repite una vez, como siempre.
 **Predicción.** Los tres chicos (lightning, nano y laguna) quedan en 0 de 3 aceptadas válidas
 (60 %). super llega al menos a 1 de 3 válidas (30 %). Al menos una corrida se anula por cuota
 (50 %).
+
+## Resultado de la tanda 5 (2026-12-05)
+
+Las 12 corridas se corrieron en paralelo entre las 12:54 y las 14:32 UTC. Ninguna se anuló:
+no hubo un solo 429 ni un 503. Duraron de 22 s a 37 min, contra los 25 minutos que tarda
+ColabHive solo en servir el modelo.
+
+| Brazo | Aceptadas por el método | Válidas | Primaria (capturas de 13) | Cómo terminaron las rechazadas |
+|---|---|---|---|---|
+| lightning | 2 de 3 (k1, k3) | 1 (k3) | 0 · 0 · **5** | k1 inválida: exige 400 para un campo extra; k2 punto muerto por mutación |
+| nano | 0 de 3 | — | 0 · 0 · 0 | k1 punto muerto; k2 y k3 permiso denegado |
+| super | 0 de 3 | — | 0 · 0 · 0 | las tres por permiso denegado |
+| laguna | 0 de 3 | — | 0 · 0 · 0 | k1 y k2 punto muerto; k3 permiso denegado |
+
+**El primer test de T04 aceptado y válido.** Es el de lightning-k3, y es flojo: atrapa 5 de 13
+variantes. **No atrapa `reinicio_borra`**, y la persistencia es uno de los tres requisitos del
+encargo. Tampoco atrapa `error_cambia_listado`. El gate lo aceptó igual: la mutación mide si
+el test nota los cambios en la implementación que escribió el propio agente, no si cubre el
+contrato. Es un defecto del método, y se anota.
+
+**Contra las preguntas:**
+
+1. **¿Algún modelo gratuito llega a tests aceptados y válidos?** Sí, uno: lightning, en 1 de 3
+   corridas.
+2. **¿La analogía se sostiene?** Sólo en parte. En calidad de intento, sí: juzgados contra la
+   referencia, los intentos rechazados válidos de lightning capturan 4 a 6 y los del control,
+   en las tandas 3 y 4, 1 a 6. En conversión, no: lightning pasó el gate 2 de 3 veces y el
+   control 0 de 4 corridas, pero con n tan chico eso puede ser ruido. **Y los otros tres
+   brazos no se parecen al control en algo que importa:** 6 de sus 9 corridas terminaron
+   porque el modelo quiso leer fuera de su worktree (`metodo-agentes/scripts/` vía la variable
+   `AGENTES`, una carpeta de arriba, `fallidos-T04/`). En las tandas 3 y 4 eso no pasó ni una
+   vez, con ningún modelo. Lightning tampoco lo hizo.
+3. **¿El tamaño importa dentro de NVIDIA?** super contra lightning: medianas 0 y 0. Empate.
+   super no llegó a mostrar nada: dos de sus tres corridas murieron en el primer intento, por
+   curiosear el método que lo juzga.
+
+**Fallas de plataforma que la regla no anula.** Tres intentos se perdieron por la plataforma:
+un corte de stream «sin EOS» en super-k1 y dos 500 en nano-k1 y laguna-k2. La regla nombraba
+sólo 429 y 503, así que esas corridas cuentan como rechazadas. El intento cortado de super-k1
+traía tests e implementación, y juzgado aparte también es inválido: inventa el mismo «campo
+extra → 400».
+
+**Hallazgos para anotar, sin arreglar (el método sigue congelado):**
+
+- **El enunciado de T04 es ambiguo.** «Requiere exactamente un valor para cada campo:
+  `titulo`, `descripcion` y `precio_centavos`» lo leyeron como «exactamente esos campos» tres
+  modelos independientes en cuatro tests: mini (tanda 4), lightning-k1 y super-k1. La
+  referencia acepta campos extra. Puede que el defecto sea del ítem y no de los modelos. El ítem
+  no se cambia a mitad de la serie.
+- **Una sola lectura fuera del worktree, denegada, mata la corrida entera.** El método trata
+  ese rechazo como «reintentar vuelve a pedir lo mismo» y no gasta los otros intentos. Con los
+  modelos que exploran, eso decide el resultado.
+- **El gate acepta tests que no cubren un requisito del encargo** (el caso de lightning-k3).
+
+**Predicciones.** Los tres chicos en 0 de 3 válidas: falló, lightning sacó 1 (60 % asignado).
+super al menos 1 de 3: falló (30 %). Al menos una anulación por cuota: falló (50 %); la cuota
+gratuita no se notó con cuatro carriles en paralelo.
+
+**Para seguir afinando con NVIDIA:** lightning es el único par que se comporta como el control
+en lo que se pudo medir, y corre en minutos en vez de esperar 25. Los otros tres no sirven como
+sustitutos mientras el método corte la corrida por una lectura curiosa.
