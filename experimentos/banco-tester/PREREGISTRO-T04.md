@@ -306,3 +306,34 @@ gratuita no se notó con cuatro carriles en paralelo.
 **Para seguir afinando con NVIDIA:** lightning es el único par que se comporta como el control
 en lo que se pudo medir, y corre en minutos en vez de esperar 25. Los otros tres no sirven como
 sustitutos mientras el método corte la corrida por una lectura curiosa.
+
+## Pre-registro de la tanda 6 (2026-12-05), escrito antes de correrla
+
+**Por qué.** El usuario levantó el congelamiento («arreglá todo»). Desde la tanda 5 cambiaron
+tres cosas:
+
+- **T34** (`5aa7236`): la lectura fuera del worktree reintenta.
+- **T35** (`5aa7236`): un test por ítem del contrato.
+- **El enunciado de T04, v2:** base `487bda2` en la rama `banco/T04-v2` del catálogo. Aclara el
+  Content-Type, los campos de más y el reinicio. La referencia, las 13 variantes y el juez no
+  cambian, porque el comportamiento pedido es el mismo.
+
+**Límite declarado.** Las tres cambian juntas, así que esta tanda mide el paquete y no
+atribuye el efecto a cada arreglo por separado.
+
+**Diseño.** Los mismos cuatro brazos de NVIDIA de la tanda 5 (lightning, nano, super y laguna),
+k = 3, en paralelo. La anulación cambia respecto de la tanda 5: también anula un corte que el
+método clasifique como de plataforma (un 500 o un stream sin EOS), porque la tanda 5 mostró que
+la regla de 429 y 503 se quedaba corta. El arnés ahora los cuenta en `tiempos.txt`.
+
+**Preguntas y reglas, fijadas ahora:**
+
+1. **¿Suben las aceptadas válidas?** En la tanda 5 fueron 1 de 12. Suben si son 3 o más de 12.
+2. **¿Desaparecen las muertes por lectura de afuera?** En la tanda 5 terminaron así 6 de 12
+   corridas. Desaparecen si terminan así 1 o ninguna.
+3. **¿Los tests aceptados cubren el reinicio?** Toda aceptada válida tiene que atrapar
+   `reinicio_borra`.
+
+**Predicción.** 3 o más aceptadas válidas (45 %). 1 o ninguna corrida muerta por lectura de
+afuera (70 %). Todas las válidas atrapan `reinicio_borra` (75 %). La primaria mediana de
+lightning sube de 0 a 1 o más (40 %).
