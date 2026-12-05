@@ -4000,6 +4000,155 @@ class TestElReintentoDeTestsConvergeConLaMutacion(unittest.TestCase):
                         "el detalle del intento anterior puede llegar con un rojo nuevo")
 
 
+class TestLaLecturaFueraDelWorktreeEsUnIntentoFallido(unittest.TestCase):
+    """T34. En la tanda 5 del banco (T04, 2026-12-05) 6 de 9 corridas de tres modelos de
+    NVIDIA murieron porque el agente quiso leer fuera de su worktree —el método que lo juzga,
+    la carpeta de arriba, `fallidos-T04/`— y el método cortaba la tarea a la primera negación,
+    sin gastar los otros intentos. Fuera del worktree no hay permiso que arreglar: es un
+    intento fallido del agente, con motivo."""
+
+    def agente(self, d, ruta_pedida):
+        """Un `opencode` que en la primera llamada pide leer `ruta_pedida` y el arnés se lo
+        niega, como lo imprime OpenCode, y en las siguientes escribe test e implementación."""
+        bin_ = d / ".bin"; bin_.mkdir()
+        (bin_ / "opencode").write_text(
+            "#!/usr/bin/env bash\n"
+            'if [ "$1" = "agent" ]; then echo "tester (primary)"; exit 0; fi\n'
+            'printf "%s\\n=====\\n" "${@: -1}" >> "$PROMPTS"\n'
+            'n=$(grep -c "=====" "$PROMPTS")\n'
+            'if [ "$n" = "1" ]; then\n'
+            f'  printf "\\033[93m\\033[1m! \\033[0mpermission requested: external_directory ({ruta_pedida}); auto-rejecting\\n"\n'
+            '  printf "\\033[91m\\033[1mError: \\033[0mThe user rejected permission to use this specific tool call.\\n"\n'
+            '  exit 1\nfi\n'
+            "mkdir -p src/servicios tests\n"
+            "printf 'from src.datos.d1 import leer1\\n\\n\\ndef calcular1() -> int:\\n    return leer1() * 10\\n' > src/servicios/s1.py\n"
+            "printf 'import unittest\\nfrom src.servicios.s1 import calcular1\\n\\n\\nclass TestS1(unittest.TestCase):\\n    def test_calcular1(self):\\n        self.assertEqual(calcular1(), 10)\\n' > tests/test_s1.py\n")
+        (bin_ / "opencode").chmod(0o755)
+        return bin_
+
+    def correr_etapa(self, ruta_pedida):
+        d = TestElRojoQueElAcusadoNoPodiaLeer.proyecto(self)
+        bin_ = self.agente(d, ruta_pedida)
+        prompts = d.parent / "prompts.txt"
+        r = correr(f'PATH="{bin_}:$PATH" PROMPTS="{prompts}" PROYECTO=. LIMITE_AGENTE=60 '
+                   f'REINTENTOS_TESTS=2 AGENTES="{RAIZ}" bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
+        pedidos = [x for x in (prompts.read_text() if prompts.exists() else "").split("=====\n") if x.strip()]
+        return r.stdout + r.stderr, pedidos
+
+    def test_fuera_del_worktree_reintenta_con_la_ruta_en_el_motivo(self):
+        afuera = str(RAIZ / "scripts") + "/*"
+        salida, pedidos = self.correr_etapa(afuera)
+        self.assertGreaterEqual(len(pedidos), 2, f"cortó sin reintentar:\n{salida}")
+        self.assertIn("leyó fuera de su worktree", pedidos[1])
+        self.assertIn(str(RAIZ / "scripts"), pedidos[1])
+        self.assertIn("No vuelvas a abrir", pedidos[1])
+
+    def test_no_cuenta_como_corte_de_plataforma(self):
+        salida, _ = self.correr_etapa(str(RAIZ / "scripts") + "/*")
+        self.assertNotIn("la plataforma cortó", salida)
+        self.assertNotIn("(corte de plataforma", salida)
+
+    def test_sin_ruta_a_la_vista_sigue_cortando(self):
+        """Si OpenCode no dice qué pidió, no se sabe si falta un permiso de verdad: se corta."""
+        d = TestElRojoQueElAcusadoNoPodiaLeer.proyecto(self)
+        bin_ = d / ".bin"; bin_.mkdir()
+        (bin_ / "opencode").write_text(
+            "#!/usr/bin/env bash\n"
+            'if [ "$1" = "agent" ]; then echo "tester (primary)"; exit 0; fi\n'
+            'printf "%s\\n=====\\n" "${@: -1}" >> "$PROMPTS"\n'
+            'printf "\\033[91m\\033[1mError: \\033[0mThe user rejected permission to use this specific tool call.\\n"\n'
+            "exit 1\n")
+        (bin_ / "opencode").chmod(0o755)
+        prompts = d.parent / "prompts.txt"
+        r = correr(f'PATH="{bin_}:$PATH" PROMPTS="{prompts}" PROYECTO=. LIMITE_AGENTE=60 '
+                   f'REINTENTOS_TESTS=2 AGENTES="{RAIZ}" bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
+        pedidos = [x for x in prompts.read_text().split("=====\n") if x.strip()]
+        self.assertEqual(1, len(pedidos), r.stdout + r.stderr)
+        self.assertIn("Reintentar vuelve a pedir lo mismo", r.stdout + r.stderr)
+
+
+class TestCadaItemDelContratoTieneUnTest(unittest.TestCase):
+    """T35. En la tanda 5 del banco el primer test de T04 aceptado y válido no verificaba el
+    reinicio, aunque el contrato lo pide y la persistencia es un requisito del encargo. La
+    mutación no lo podía ver: un requisito que la implementación del agente no tiene no deja
+    mutantes. Ahora el pedido numera los ítems del contrato y el test cita cuál verifica."""
+
+    CONTRATO = ("## Contrato\n\n"
+                "- `calcular1()` devuelve `leer1() * 10`.\n"
+                "- `calcular1(x)` con `x` negativo lanza `ValueError`.\n"
+                "- Usa `from src.datos.d1 import leer1`.\n\n"
+                "## Tests\n\nArchivo: `tests/test_s1.py`, clase `TestS1`\n")
+
+    def modulo(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("_trazabilidad", SCRIPTS / "_trazabilidad.py")
+        m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+        return m
+
+    def test_numera_las_vinetas_y_la_prosa(self):
+        m = self.modulo()
+        items = m.items_del_contrato("# T\n\n## Contrato\n\nPrimero, prosa\nque sigue.\n\n"
+                                     "- uno\n  continúa\n- dos\n\n    def f(): ...\n\n## Tests\n")
+        self.assertEqual(["Primero, prosa que sigue.", "uno continúa", "dos"], items)
+
+    def test_no_aplica_a_un_contrato_que_es_una_firma(self):
+        m = self.modulo()
+        texto = "## Contrato\n\n    def f() -> int:\n        ...\n\nUsa `x`.\n\n## Tests\n"
+        self.assertEqual([], m.items_del_contrato(texto))
+        self.assertEqual((0, ""), m.chequear(texto, "sin citas"))
+
+    def test_marca_el_item_sin_test_y_la_cita_inexistente(self):
+        m = self.modulo()
+        rc, msj = m.chequear("# T\n\n" + self.CONTRATO, "# [C1] [C3] [C7]")
+        self.assertEqual(1, rc)
+        self.assertIn("[C2]", msj)
+        self.assertIn("lanza `ValueError`", msj)
+        self.assertIn("[C7]", msj)
+
+    def correr_etapa(self, test):
+        d = TestElRojoQueElAcusadoNoPodiaLeer.proyecto(self)
+        tarea = d / "tareas" / "T01b-cosa.md"
+        texto = tarea.read_text()
+        tarea.write_text(texto[:texto.index("## Contrato")] + self.CONTRATO)
+        correr("git commit -qam 'contrato con viñetas'", d)
+        bin_ = d / ".bin"; bin_.mkdir()
+        (bin_ / "opencode").write_text(
+            "#!/usr/bin/env bash\n"
+            'if [ "$1" = "agent" ]; then echo "tester (primary)"; exit 0; fi\n'
+            'printf "%s\\n=====\\n" "${@: -1}" >> "$PROMPTS"\n'
+            "mkdir -p src/servicios tests\n"
+            "printf 'from src.datos.d1 import leer1\\n\\n\\ndef calcular1(x=0) -> int:\\n    if x < 0:\\n        raise ValueError(x)\\n    return leer1() * 10\\n' > src/servicios/s1.py\n"
+            f"cat > tests/test_s1.py <<'EOF'\n{test}EOF\n")
+        (bin_ / "opencode").chmod(0o755)
+        prompts = d.parent / "prompts.txt"
+        r = correr(f'PATH="{bin_}:$PATH" PROMPTS="{prompts}" PROYECTO=. LIMITE_AGENTE=60 '
+                   f'REINTENTOS_TESTS=1 AGENTES="{RAIZ}" bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
+        pedidos = [x for x in prompts.read_text().split("=====\n") if x.strip()]
+        return r.stdout + r.stderr, pedidos
+
+    TEST_SIN_C2 = ("import unittest\nfrom src.servicios.s1 import calcular1\n\n\n"
+                   "class TestS1(unittest.TestCase):\n"
+                   "    def test_calcular1(self):\n        \"\"\"[C1] [C3]\"\"\"\n"
+                   "        self.assertEqual(calcular1(), 10)\n")
+    TEST_COMPLETO = TEST_SIN_C2 + (
+                   "\n    def test_negativo(self):\n        \"\"\"[C2]\"\"\"\n"
+                   "        with self.assertRaises(ValueError):\n            calcular1(-1)\n")
+
+    def test_el_pedido_lleva_los_items_numerados(self):
+        _, pedidos = self.correr_etapa(self.TEST_COMPLETO)
+        self.assertIn("[C2] `calcular1(x)` con `x` negativo lanza `ValueError`.", pedidos[0])
+        self.assertIn("cita en su docstring", pedidos[0])
+
+    def test_rechaza_el_test_que_deja_un_item_sin_cubrir(self):
+        salida, _ = self.correr_etapa(self.TEST_SIN_C2)
+        self.assertIn("el test no cubre todos los ítems del contrato: [C2]", salida)
+
+    def test_acepta_el_que_los_cubre_todos(self):
+        salida, _ = self.correr_etapa(self.TEST_COMPLETO)
+        self.assertNotIn("no cubre todos los ítems", salida)
+        self.assertIn("aceptado", salida)
+
+
 class TestElReintentoReanudaCuandoSoloFallaLaMutacion(CasoBase):
     """Medido el 2026-12-03 en T07 del piloto de catálogo: cuatro reintentos abrieron un
     worktree nuevo desde la base y tiraron un código que ya pasaba la suite y el alcance

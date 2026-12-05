@@ -508,7 +508,11 @@ for id in "$@"; do
     # método guardaba la salida (el parche) y la etiqueta (el veredicto) y no la entrada.
     # `conservar_intento` lo encuentra en `$wt/.pedido.txt` y lo copia con el mismo timestamp
     # y el mismo prefijo que el transcript, así el par se une por nombre.
-    PEDIDO_DEL_AGENTE="${MOTIVO_TESTS:+Un intento anterior falló así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto, y dice qué poner en su lugar: $(printf '%s' "$DETALLE_TESTS" | head -45 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }${AVISO_REANUDADO:-}Leé \`$(ruta_limpia "$wt/$PROYECTO/tareas/${archivo##*/}")\`. Ojo: esta corrida es la que CREA los tests, así que todavía no existen, los estás creando vos. Hacé la tarea completa: la implementación Y sus tests, las dos cosas con la herramienta write. El archivo de test es '$ruta' y su agrupador se llama '$clase'. Si el enunciado dice «Prohibido tocar: tests/», eso es para quien implementa después: en esta etapa '$ruta' es tuyo y es lo que se entrega. Las reglas de cómo escribir tests están en AGENTS.md: leelas. Al terminar corré 'bash scripts/correr-suite.sh $ruta::$clase' y mostrá su salida real."
+    # T35. Los ítems del contrato, numerados, para que cada test cite el que verifica. Vacío
+    # si el contrato no tiene viñetas: ahí el chequeo de trazabilidad no aplica.
+    ITEMS_C="$(python3 "$AQUI/_trazabilidad.py" listar "$wt/$PROYECTO/tareas/${archivo##*/}" 2>/dev/null)"
+    TRAZA="${ITEMS_C:+ El contrato tiene estos ítems: $(printf '%s' "$ITEMS_C" | tr '\n' ' ') Cada ítem tiene que tener al menos un test que lo verifique, y cada test cita en su docstring el ítem que verifica, por ejemplo [C2]. No escribas tests de algo que el contrato no pide.}"
+    PEDIDO_DEL_AGENTE="${MOTIVO_TESTS:+Un intento anterior falló así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto, y dice qué poner en su lugar: $(printf '%s' "$DETALLE_TESTS" | head -45 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }${AVISO_REANUDADO:-}Leé \`$(ruta_limpia "$wt/$PROYECTO/tareas/${archivo##*/}")\`. Ojo: esta corrida es la que CREA los tests, así que todavía no existen, los estás creando vos. Hacé la tarea completa: la implementación Y sus tests, las dos cosas con la herramienta write. El archivo de test es '$ruta' y su agrupador se llama '$clase'. Si el enunciado dice «Prohibido tocar: tests/», eso es para quien implementa después: en esta etapa '$ruta' es tuyo y es lo que se entrega. Las reglas de cómo escribir tests están en AGENTS.md: leelas. ${TRAZA:-} Al terminar corré 'bash scripts/correr-suite.sh $ruta::$clase' y mostrá su salida real."
     if [ "${AUTONOMO_LOCAL:-0}" = "1" ]; then
       PEDIDO_DEL_AGENTE="$(pedido_con_enunciado "$PEDIDO_DEL_AGENTE" "$(ruta_limpia "$wt/$PROYECTO/tareas/${archivo##*/}")")" || exit 1
     fi
@@ -724,6 +728,27 @@ for id in "$@"; do
       echo "  ⊘ no pude cruzar el contrato del test contra el enunciado y el esquema"
       printf '%s\n' "$SAL_C" | sed 's/^  /     /'
     fi
+    fi
+  fi
+
+  # T35. Cada ítem del contrato tiene un test que dice verificarlo. Va después del cruce de
+  # contrato y antes de la mutación, que es cara: un ítem sin test no genera mutantes, así que
+  # la mutación no lo ve nunca. Ver `_trazabilidad.py`.
+  paso trazabilidad
+  if [ "$fallos" -eq 0 ] && [ -f "$ruta" ] && [ -f "$archivo" ]; then
+    if [ ! -f "$AQUI/_trazabilidad.py" ]; then
+      malo "falta $AQUI/_trazabilidad.py: no se puede ver si el test cubre el contrato"
+    else
+      SAL_T="$(python3 "$AQUI/_trazabilidad.py" chequear "$archivo" "$ruta" 2>&1)"
+      RC_T=$?
+      if [ "$RC_T" = "1" ]; then
+        # Los números van en el motivo: el detector de punto muerto compara motivos, y «le
+        # faltaba C6» seguido de «le faltaba C4» es progreso, no el mismo rojo dos veces.
+        malo "el test no cubre todos los ítems del contrato: $(printf '%s\n' "$SAL_T" | grep -o '^  \[C[0-9]*\]' | tr -d ' ' | tr '\n' ' ')" "$SAL_T"
+        printf '%s\n' "$SAL_T" | sed 's/^/     /'
+      elif [ "$RC_T" != "0" ]; then
+        malo "no pude cruzar los ítems del contrato con el test" "$SAL_T"
+      fi
     fi
   fi
 
@@ -1324,8 +1349,27 @@ $LISTA_EJEC}"
         echo "     un permiso; si no, el enunciado tiene que decirle dónde buscar."
       fi
     fi
-    echo "     Reintentar vuelve a pedir lo mismo. Log: $log"
-    break
+    # T34. Fuera del worktree, la negación es del AGENTE y no de la config: el sandbox hizo lo
+    # correcto y no hay permiso que arreglar. Hasta el 2026-12-05 esto cortaba la tarea igual,
+    # sin gastar los otros intentos. Medido en la tanda 5 del banco (T04, modelos de NVIDIA):
+    # 6 de 9 corridas de tres modelos murieron así —uno listó `$AGENTES` y quiso leer el
+    # método que lo juzga; otro, la carpeta de arriba; otro, `fallidos-T04/`—, dos de ellas en
+    # el PRIMER intento. Una lectura curiosa decidía el resultado. Ahora es un intento fallido
+    # con motivo, que nombra la ruta: si la vuelve a pedir, el punto muerto lo corta igual.
+    case "$RUTA_NEGADA" in
+      "$wt"/*|"") ;;
+      *)
+        MOTIVO_TESTS="leyó fuera de su worktree: $RUTA_NEGADA"
+        DETALLE_TESTS="No vuelvas a abrir $RUTA_NEGADA ni nada fuera de $(ruta_limpia "$wt/$PROYECTO"): el arnés no te deja y no hace falta, porque el enunciado, el código y los scripts que vas a correr están ahí adentro."
+        ROJOS_DEL_INTENTO="$(printf '%s\n' "$ROJOS_DEL_INTENTO" | grep -v '^permiso denegado por el arnés')
+$MOTIVO_TESTS"
+        echo "     Es una lectura fuera del worktree: cuenta como intento fallido, con motivo."
+        ;;
+    esac
+    if [ "$MOTIVO_TESTS" != "leyó fuera de su worktree: $RUTA_NEGADA" ]; then
+      echo "     Reintentar vuelve a pedir lo mismo. Log: $log"
+      break
+    fi
   fi
   if [ "${PLATAFORMA_CORTO:-0}" = "1" ]; then
     PLATAFORMA_CORTO=0

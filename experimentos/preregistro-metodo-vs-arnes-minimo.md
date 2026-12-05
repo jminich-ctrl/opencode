@@ -106,3 +106,18 @@ siguiente.
    `OBJETIVO.md` y el plan congelado pasa a ser ese commit.
 5. **El juez reservado lo sigue escribiendo una persona,** fuera del repo y antes de la
    primera corrida. Sin eso, este pre-registro no se corre.
+
+## Desvío del 2026-12-05, segundo, antes de correr nada
+
+Las tandas 4 y 5 del banco del autor de tests encontraron tres defectos del método congelado.
+El usuario levantó el congelamiento («arreglá todo»):
+
+- **T34:** una lectura fuera del worktree pasa a ser un intento fallido con motivo; antes
+  cortaba la tarea entera.
+- **T35:** el pedido numera los ítems del contrato y el gate rechaza el test si un ítem queda
+  sin un test que lo cite.
+- **Ítem T04 del banco, v2:** el enunciado aclara el Content-Type, los campos de más y el
+  reinicio.
+
+El método que entra a esta comparación pasa a ser el commit de T34 y T35, no `82b8893`. La
+regla de los desvíos no cambia: lo que se toque después de la primera corrida se escribe acá.
