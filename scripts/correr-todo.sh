@@ -96,6 +96,17 @@ fi
 echo "══ verificando el plan antes de arrancar"
 (cd "$BASE" && PLAN=PLAN.md python3 "$AQUI/validar-plan.py") || {
   echo "✗ El plan no valida. Arreglalo antes de lanzar 27 tareas sobre él." >&2; exit 1; }
+# T32. En modo autónomo nadie firma G0, así que nadie cierra las decisiones abiertas. En el
+# piloto 8 el plan decía «indicar el slug por defecto antes de lanzar T05», el G0 automático
+# lo commiteó y T05 se lanzó igual: un modelo contestó IMPOSIBLE y los demás eligieron una
+# respuesta sin decirlo. Una decisión abierta que nombra una tarea pendiente frena acá, antes
+# del commit del G0 automático y de cualquier etapa. Sin modo autónomo la cierra quien firma.
+if [ "$AUTONOMO_LOCAL" = "1" ]; then
+  python3 "$AQUI/decisiones_abiertas.py" "$PLAN" || {
+    echo "✗ hay una decisión abierta que bloquea una tarea pendiente. No hay respuesta" >&2
+    echo "  correcta: la cierra una persona, en OBJETIVO.md, y el plan se rehace." >&2
+    exit 1; }
+fi
 # Y el cruce ENTRE tareas, que `validar-plan.py` no hace: mira una tarea a la vez.
 # Los dos defectos más caros del 2026-10-19 eran de a dos tareas — una exigía autorización sin
 # dar el medio, otra pedía un hash que el login no puede verificar— y las dos pasaban sus

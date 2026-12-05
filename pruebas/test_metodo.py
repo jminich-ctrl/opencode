@@ -3767,6 +3767,84 @@ class TestVeredictoAutonomoLocal(CasoBase):
         self.assertFalse((self.p.dir / "testigo").is_symlink())
 
 
+class TestG0FrenaSiUnaDecisionAbiertaBloqueaUnaTarea(CasoBase):
+    """T32. En modo autónomo nadie cierra las decisiones abiertas, y el G0 automático del
+    piloto 8 commiteó un plan que decía «indicar el slug por defecto antes de lanzar T05»
+    sin que nadie lo indicara. El método lanzó T05 igual: Luna contestó IMPOSIBLE y los
+    demás modelos eligieron una respuesta y siguieron, que es lo que el método existe para
+    evitar."""
+
+    def preparar(self, decisiones):
+        plan = self.p.dir / "PLAN.md"
+        texto = plan.read_text().replace("aprobado por nadie el 2026-01-01", "borrador")
+        texto = texto.replace("## Tareas", f"## Decisiones abiertas\n\n{decisiones}\n## Tareas")
+        plan.write_text(texto)
+        (self.p.dir / "OBJETIVO.md").write_text(
+            "# Encargo\n\n## Requisitos\n\n- `cosa` — que funcione\n")
+        guion = self.p.dir / "pruebas-de-uso" / "cosa.sh"
+        guion.parent.mkdir()
+        guion.write_text("exit 0\n")
+        self.assertEqual(0, self.p.git("add -A && git commit -qm encargo").returncode)
+
+    def correr_todo(self, solo_ver=1):
+        # Un `opencode` falso adelante en el PATH: si el freno no está, la corrida lanzaría
+        # un agente de verdad contra la plataforma, y este test no tiene por qué pagar eso.
+        binarios = pathlib.Path(tempfile.mkdtemp(prefix="prueba-sin-agente-"))
+        self.addCleanup(tirar_dir, binarios)
+        falso = binarios / "opencode"
+        falso.write_text("#!/usr/bin/env bash\necho 'AGENTE LANZADO'\nexit 1\n")
+        falso.chmod(0o755)
+        r = correr(f'bash "{SCRIPTS}/correr-todo.sh"', self.p.dir,
+                   AUTONOMO_LOCAL=1, SOLO_VER=solo_ver, LIMITE_AGENTE=10,
+                   PATH=f'{binarios}:{os.environ["PATH"]}')
+        salida = r.stdout + r.stderr
+        self.assertNotIn("AGENTE LANZADO", salida)
+        return r, salida
+
+    def test_una_decision_que_nombra_una_tarea_pendiente_frena(self):
+        self.preparar("- ¿`f` devuelve 42 o 43? Responderlo antes de lanzar T01.\n")
+        r, salida = self.correr_todo()
+        self.assertEqual(1, r.returncode, salida)
+        self.assertIn("decisión abierta", salida)
+        self.assertIn("T01", salida)
+        self.assertIn("devuelve 42 o 43", salida)
+        self.assertNotIn("escribiría los tests", salida)
+
+    def test_frena_antes_del_commit_del_g0_automatico(self):
+        self.preparar("- ¿`f` devuelve 42 o 43? Bloquea T01.\n")
+        (self.p.dir / "PLAN.md").write_text(
+            (self.p.dir / "PLAN.md").read_text() + "\n<!-- vuelta del arquitecto -->\n")
+        r, salida = self.correr_todo(solo_ver=0)
+        self.assertEqual(1, r.returncode, salida)
+        self.assertNotIn("G0 automático", self.p.git("log -3 --format=%s").stdout, salida)
+
+    def test_una_decision_sin_tarea_no_frena_pero_se_lista(self):
+        self.preparar("- Aprobar el alcance local sin cuentas.\n")
+        r, salida = self.correr_todo()
+        self.assertEqual(0, r.returncode, salida)
+        self.assertIn("escribiría los tests", salida)
+        self.assertIn("Aprobar el alcance local sin cuentas", salida)
+
+    def test_una_decision_sobre_una_tarea_hecha_no_frena(self):
+        self.preparar("- ¿`f` devuelve 42 o 43? Antes de lanzar T01.\n")
+        plan = self.p.dir / "PLAN.md"
+        plan.write_text(plan.read_text().replace("| pendiente |", "| ✅ hecha |"))
+        self.p.escribir_tarea("T01", "src/cosa.py", estado="✅ hecha")
+        self.p.implementar()
+        self.p.git("add -A && git commit -qm hecha")
+        r, salida = self.correr_todo()
+        self.assertNotIn("bloquea", salida)
+        self.assertEqual(0, r.returncode, salida)
+
+    def test_sin_modo_autonomo_no_cambia_nada(self):
+        """Ahí G0 lo firma una persona: el plan en borrador frena por la firma, no por esto."""
+        self.preparar("- ¿`f` devuelve 42 o 43? Antes de lanzar T01.\n")
+        r = correr(f'bash "{SCRIPTS}/correr-todo.sh"', self.p.dir, AUTONOMO_LOCAL=0)
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("borrador", r.stderr)
+        self.assertNotIn("decisión abierta", r.stdout + r.stderr)
+
+
 class TestLosTestsTambienReanudanCuandoSoloFallaLaMutacion(unittest.TestCase):
     """T27. Piloto 7, 2026-12-03: los tests de T05 pasaron de 2 mutantes vivos a 1 entre el
     intento 2 y el 3; el 4 empezó de cero y retrocedió a un error de importación. Al test del
