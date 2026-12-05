@@ -337,3 +337,12 @@ la regla de 429 y 503 se quedaba corta. El arnés ahora los cuenta en `tiempos.t
 **Predicción.** 3 o más aceptadas válidas (45 %). 1 o ninguna corrida muerta por lectura de
 afuera (70 %). Todas las válidas atrapan `reinicio_borra` (75 %). La primaria mediana de
 lightning sube de 0 a 1 o más (40 %).
+
+### Tanda 6, brazos de API (agregados el 2026-12-05, antes de lanzarlos)
+
+El usuario pidió sumar los modelos por API: mini (`openai/gpt-5.4-mini`) y Luna
+(`openai/gpt-6-luna`), con k = 3, el mismo método (`5aa7236`) y la misma base v2. Se comparan
+contra sí mismos en la tanda 4, donde cada uno pasó el gate 1 de 3 con un test inválido.
+
+**Predicción.** Luna saca 2 o más de 3 aceptadas válidas (55 %). mini saca 1 o más (45 %).
+Toda aceptada válida atrapa `reinicio_borra` (75 %, la misma predicción que la de NVIDIA).
