@@ -91,3 +91,52 @@ repite una vez; si vuelve a anularse, queda anulada y se publica.
 mini gana (60 %). El control queda con mediana entre 6 y 9 de 13: prueba los caminos
 felices y los rechazos obvios, y saltea `sin_recorte`, `ceros_largos` y `reinicio_borra`.
 El exploratorio repite el punto muerto en al menos 1 de 3 corridas (50 %).
+
+## Resultado (2026-12-04/05)
+
+Nueve corridas, ninguna anulada por la sonda. Una corrida del control (`control-k2`) se
+anuló una vez porque la sonda no contestó y se repitió, como fija la regla.
+
+| Corrida | Aceptado | Primaria (de 13) | Intentos rechazados, juzgados igual (capturas; `inv` = no pasa con la referencia) | Motivos del rechazo final |
+|---|---|---|---|---|
+| mini-k1 | no, 3 intentos | 0 | 6 · inv · 5 | mutantes vivos (404 de POST, topes, `--base`) |
+| mini-k2 | no, 3 intentos | 0 | 6 · 5 · 4 | mutantes vivos |
+| mini-k3 | no, 3 intentos | 0 | 6 · 8 · inv | mutantes vivos; el último obliga una clave que el enunciado no declara |
+| control-k1 | no | 0 | inv · inv · inv · inv · 1 | dos cortes de plataforma, un import de `datos` sin `src.`, un test que no pasa con su implementación, tres cortes por el límite de 1200 s |
+| control-k2 | no, 3 intentos | 0 | 6 · inv · 3 | un test que no pasa, un archivo de base fuera del alcance, mutantes vivos |
+| control-k3 | no, 3 intentos | 0 | 2 · 2 · 1 | un corte de plataforma, mutantes vivos, un import de `web` |
+| qwen36-k1 | no, punto muerto | 0 | inv | no escribió el archivo |
+| qwen36-k2 | no, punto muerto | 0 | (ningún archivo) | no escribió el archivo |
+| qwen36-k3 | no, punto muerto | 0 | (ningún archivo) | no escribió el archivo |
+
+### Contra la regla
+
+Medianas de la primaria: mini 0, control 0. La diferencia es menor que 2: **empate** por
+la letra de la regla. Es un empate en el piso. **Ningún modelo** consiguió que el método
+le aceptara tests de T04 en tres intentos. La regla no previó ese caso, y mini **no** gana.
+
+### Contra la predicción
+
+- mini gana (60 %): **no se cumplió**.
+- control con mediana entre 6 y 9: **no se cumplió**, dio 0. Sus intentos rechazados
+  atrapan entre 1 y 6.
+- el exploratorio repite el punto muerto en al menos 1 de 3 (50 %): **se cumplió en 3 de 3**.
+  Los logs de Qwen3.6 pesan unos 64 KB y terminan a mitad de línea: escribía el archivo como
+  texto y no con la herramienta, y se cortó cerca del tope de 16 000 tokens de salida que le
+  da `config/candidatos.json`. Es en parte la configuración del brazo, no sólo el modelo.
+
+### Qué dice y qué no
+
+- **Dice:** con lo medido, **no hay evidencia para cambiar el tester**. La ventaja de mini en
+  T05 (2 de 2 aceptadas, 5 de 5) no se repite en T04. En lo secundario —qué atrapan los
+  intentos rechazados— mini queda arriba: su mejor intento por corrida atrapa 6, 6 y 8,
+  contra 1, 6 y 2 del control. Pero ninguno llega al método.
+- **Dice, del método:** el gate rechazó con razón. Clasificados a mano, los sobrevivientes
+  son casi todos requisitos del contrato que los tests no verifican: el 404 para un POST a
+  otra ruta, los topes de largo y precio, `--base`. Una minoría son ramas que el modelo
+  inventó en su implementación descartable, como el chequeo de `Content-Type`, que el
+  enunciado no pide: es la misma pregunta de diseño que dejó abierta la criba. Coincide con
+  el piloto 8, donde los tests de T04 necesitaron una recuperación a mano.
+- **No dice:** que T04 sea imposible para un modelo chico. Dice que no lo logran en tres
+  intentos con este pedido. Si se le da más intentos, o si se parte la tarea, es otra
+  pregunta y necesita otro pre-registro.
