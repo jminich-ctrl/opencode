@@ -164,3 +164,50 @@ juez. Brazos, k = 3 cada uno: control (`f5d76140`), mini (`openai/gpt-5.4-mini`)
 
 **Predicción.** Luna 2 o más de 3 aceptadas (65 %). Con T33, mini al menos 1 de 3 (50 %).
 El control sigue en 0 de 3 (70 %).
+
+## Pre-registro de la tanda 5 (2026-12-05), escrito antes de correrla
+
+**Por qué.** ColabHive tarda hasta 25 minutos en servir un modelo y anula la mitad de las
+corridas: en la tanda 4 el control se anuló una vez en cada una de sus tres corridas. El
+usuario pidió seguir afinando el método con los modelos gratuitos de NVIDIA build, para no
+cargar ColabHive. El método sigue congelado en `82b8893`: esta tanda mide, no arregla.
+
+**La analogía, y su límite.** NVIDIA no sirve ni Qwen, ni Devstral, ni gpt-oss. El par de cada
+modelo de ColabHive se elige **por clase de tamaño**, no por pesos, así que un resultado de
+acá **no** dice nada directo sobre el `f5d76140` del equipo:
+
+| Brazo | Modelo en NVIDIA | Par en ColabHive |
+|---|---|---|
+| lightning | `nvidia/nemotron-3.5-lightning-30b-a3b` | Qwen3-Coder-30B-A3B (el control, ejecutor y tester del equipo) |
+| nano | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` | Qwen3.6 / Qwen4-35B-A3B (razonadores de la misma clase) |
+| super | `nvidia/nemotron-3.5-super-vl-120b-a12b` | Nemotron-3-Super-120B-A12B y gpt-oss-120b |
+| laguna | `poolside/laguna-xs-2.1` | Devstral-Small-2-24B (modelo chico de código) |
+
+Sondeados el 2026-12-05 con un «hola» y una llamada a herramienta: los cuatro contestan las dos
+cosas en menos de 5 s. Quedaron fuera porque no contestaron en 120 s o dieron 503: GLM-5.3-flash,
+MiniMax-M3.1-flash y Kimi-K3.1-pro. Gemma-3 dio 404. Config: `config/nvidia.json`, fuera del
+repo, con los mismos límites que `qwen-ajustado.json` (contexto 120 000, salida 16 000). La
+config global de OpenCode no se toca.
+
+**Qué no cambia.** Mismo ítem, misma base `146338b`, mismo juez, mismo instrumento
+(`82b8893`), k = 3 por brazo. Los cuatro carriles corren en paralelo.
+
+**Anulación.** La misma regla de antes, con sonda propia antes de cada corrida. Además, si el
+log de un intento muestra un 429 o un 503 de NVIDIA, la corrida se anula por plataforma: es la
+cuota gratuita, no el modelo. Se repite una vez, como siempre.
+
+**Preguntas y reglas, fijadas ahora:**
+
+1. **¿Algún modelo gratuito llega a tests aceptados y válidos?** Una aceptada cuenta sólo si
+   pasa contra la referencia, como en la tanda 4: dos aceptadas que inventaron contrato
+   contaron 0.
+2. **¿La analogía se sostiene?** lightning se compara con el control en los intentos
+   rechazados que se juzgaron en las tanda 3 y 4: válidos y capturas. Si lightning queda dentro
+   del rango del control, sirve como sustituto barato para afinar. Si no, se publica que no
+   sirve. Con el control casi todo anulado, esta comparación es débil y se dice así.
+3. **¿El tamaño importa dentro de NVIDIA?** super contra lightning, con la regla de las
+   tandas anteriores: mediana de la primaria, margen 2.
+
+**Predicción.** Los tres chicos (lightning, nano y laguna) quedan en 0 de 3 aceptadas válidas
+(60 %). super llega al menos a 1 de 3 válidas (30 %). Al menos una corrida se anula por cuota
+(50 %).
