@@ -3910,6 +3910,96 @@ class TestLosTestsTambienReanudanCuandoSoloFallaLaMutacion(unittest.TestCase):
                         "o el pedido no avisa")
 
 
+class TestElReintentoDeTestsConvergeConLaMutacion(unittest.TestCase):
+    """T33. En T04 (criba del 2026-12-04) los nueve rechazos por mutación tenían al menos un
+    mutante en una línea no ejecutada, así que el rojo salía con el titular «el test NO
+    EJECUTA…» y no se reanudaba nunca (T27 sólo miraba «sobreviven mutantes»). Cada intento
+    reescribía la implementación, el reintento citaba líneas de un archivo que ya no
+    existía, mostraba 3 de entre 8 y 17 sobrevivientes y aconsejaba «mockeá lo de abajo» a
+    tests sin un solo mock. Los sobrevivientes no bajaban: 12 → 16 → 17."""
+
+    IMPL = ("from src.datos.d1 import leer1\n\n\n"
+            "def calcular1(x=0) -> int:\n"
+            "    if x < 0:\n        return -1\n"
+            "    if x > 100:\n        return 100\n"
+            "    if x == 50:\n        return 7777\n"
+            "    if x == 60:\n        return 8888\n"
+            "    return leer1() * 10\n")
+    TEST = ("import unittest\nfrom src.servicios.s1 import calcular1\n\n\n"
+            "class TestS1(unittest.TestCase):\n"
+            "    def test_calcular1(self):\n        self.assertEqual(calcular1(), 10)\n")
+
+    def agente(self, d):
+        """Un `opencode` que anota el pedido y qué encontró, y escribe siempre lo mismo: una
+        implementación con ramas que su test no recorre, y un test sin mocks."""
+        bin_ = d / ".bin"; bin_.mkdir()
+        (bin_ / "opencode").write_text(
+            "#!/usr/bin/env bash\n"
+            'if [ "$1" = "agent" ]; then echo "tester (primary)"; exit 0; fi\n'
+            'printf "%s\\n=====\\n" "${@: -1}" >> "$PROMPTS"\n'
+            'if [ -f src/servicios/s1.py ]; then echo encontrado >> "$INICIAL"; else echo vacio >> "$INICIAL"; fi\n'
+            "mkdir -p src/servicios tests\n"
+            f"cat > src/servicios/s1.py <<'EOF'\n{self.IMPL}EOF\n"
+            f"cat > tests/test_s1.py <<'EOF'\n{self.TEST}EOF\n")
+        (bin_ / "opencode").chmod(0o755)
+        return bin_
+
+    def correr_etapa(self):
+        d = TestElRojoQueElAcusadoNoPodiaLeer.proyecto(self)
+        bin_ = self.agente(d)
+        prompts, inicial = d.parent / "prompts.txt", d.parent / "inicial.txt"
+        r = correr(f'PATH="{bin_}:$PATH" PROMPTS="{prompts}" INICIAL="{inicial}" PROYECTO=. '
+                   f'LIMITE_AGENTE=60 REINTENTOS_TESTS=2 AGENTES="{RAIZ}" '
+                   f'bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
+        salida = r.stdout + r.stderr
+        pedidos = [x for x in (prompts.read_text() if prompts.exists() else "").split("=====\n") if x.strip()]
+        self.assertIn("NO EJECUTA", salida, f"el escenario no produjo el código 3:\n{salida}")
+        self.assertGreaterEqual(len(pedidos), 2, f"no hubo reintento:\n{salida}")
+        return salida, pedidos, inicial.read_text().split()
+
+    def test_el_codigo_3_tambien_reanuda(self):
+        salida, pedidos, inicial = self.correr_etapa()
+        self.assertEqual("encontrado", inicial[1],
+                         f"el segundo intento arrancó de cero:\n{salida}")
+        self.assertIn("Tu intento anterior ya está aplicado", pedidos[1])
+
+    def test_el_reintento_recibe_todos_los_sobrevivientes(self):
+        salida, pedidos, _ = self.correr_etapa()
+        for linea in ("return -1", "return 100", "return 7777", "return 8888"):
+            self.assertIn(linea, pedidos[1], f"el reintento no nombra «{linea}»:\n{pedidos[1]}")
+        self.assertIn("NINGÚN test ejecuta", pedidos[1])
+
+    def test_sin_mocks_no_le_aconseja_mockear(self):
+        salida, _, _ = self.correr_etapa()
+        self.assertNotIn("Mockeá lo de ABAJO", salida)
+        self.assertIn("El test no usa mocks", salida)
+
+    def test_la_decision_reanuda_con_el_titular_del_codigo_3(self):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-reanudar-c3-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        correr("git init -q && git -c user.email=a@b -c user.name=c commit -q --allow-empty -m base", d)
+        (d / ".base-ref").write_text(correr("git rev-parse HEAD", d).stdout)
+        (d / "test_x.py").write_text("assert True\n")
+        r = subprocess.run(
+            ["bash", "-c", f'. "{SCRIPTS}/_comun.sh" >/dev/null 2>&1; '
+                           f'parche_de_tests_reanudable "{d}" "{d}" "$ROJOS"'],
+            capture_output=True, text=True,
+            env={**os.environ, "ROJOS": "el test NO EJECUTA las líneas de la implementación: x"})
+        ruta = r.stdout.strip()
+        if ruta:
+            self.addCleanup(lambda: pathlib.Path(ruta).unlink(missing_ok=True))
+        self.assertTrue(ruta, "el código 3 de la mutación sigue sin reanudar")
+
+    def test_el_detalle_no_se_arrastra_entre_intentos(self):
+        s = codigo_de(SCRIPTS / "escribir-tests.sh")
+        i_pedido = s.index("PEDIDO_DEL_AGENTE=\"${MOTIVO_TESTS:+")
+        i_rojos = s.index('ROJOS_DEL_INTENTO=""', i_pedido)
+        i_limpia = s.index('DETALLE_TESTS=""', i_rojos)
+        i_chequeos = s.index("malo ", i_rojos)
+        self.assertTrue(i_pedido < i_limpia < i_chequeos,
+                        "el detalle del intento anterior puede llegar con un rojo nuevo")
+
+
 class TestElReintentoReanudaCuandoSoloFallaLaMutacion(CasoBase):
     """Medido el 2026-12-03 en T07 del piloto de catálogo: cuatro reintentos abrieron un
     worktree nuevo desde la base y tiraron un código que ya pasaba la suite y el alcance

@@ -1344,7 +1344,11 @@ parche_de_tests_reanudable() {
   [ -d "$wt" ] || return 1
   n="$(printf '%s\n' "$rojos" | grep -c .)"
   [ "${n:-0}" = "1" ] || return 1
-  case "$rojos" in "sobreviven mutantes"*) ;; *) return 1 ;; esac
+  # T33: también el código 3 de la mutación («el test NO EJECUTA…»). Basta UN mutante en una
+  # línea no ejecutada para que el rojo salga con ese titular, y en T04 (2026-12-04) eso
+  # pasó en los nueve rechazos por mutación: ninguno se reanudó, cada intento reescribió la
+  # implementación y los números de línea del reintento apuntaban a código que ya no existía.
+  case "$rojos" in "sobreviven mutantes"*|"el test NO EJECUTA las líneas"*) ;; *) return 1 ;; esac
   base="$(cat "$wt/.base-ref" 2>/dev/null)"
   actual="$(git -C "$raiz" rev-parse HEAD 2>/dev/null)"
   [ -n "$base" ] && [ "$base" = "$actual" ] || return 1

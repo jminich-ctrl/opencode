@@ -455,8 +455,8 @@ for id in "$@"; do
   AVISO_REANUDADO=""
   if [ -n "${REANUDAR_TESTS:-}" ]; then
     if git -C "$wt" apply --binary "$REANUDAR_TESTS" 2>/dev/null; then
-      AVISO_REANUDADO="Tu intento anterior ya está aplicado en este worktree: su test y su implementación pasaron todo menos la mutación. Partí de ese código, no lo reescribas desde cero: agregá las aserciones que maten a los mutantes que siguen vivos. "
-      echo "  · reanudo el intento anterior: su único rojo fueron mutantes vivos"
+      AVISO_REANUDADO="Tu intento anterior ya está aplicado en este worktree: su test y su implementación pasaron todo menos la mutación. Partí de ese código, no lo reescribas desde cero: agregá los casos y las aserciones que maten a los mutantes que siguen vivos. "
+      echo "  · reanudo el intento anterior: su único rojo fue la mutación"
     else
       echo "  ⊘ no pude aplicar el parche del intento anterior: arranco de cero"
     fi
@@ -508,7 +508,7 @@ for id in "$@"; do
     # método guardaba la salida (el parche) y la etiqueta (el veredicto) y no la entrada.
     # `conservar_intento` lo encuentra en `$wt/.pedido.txt` y lo copia con el mismo timestamp
     # y el mismo prefijo que el transcript, así el par se une por nombre.
-    PEDIDO_DEL_AGENTE="${MOTIVO_TESTS:+Un intento anterior falló así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto, y dice qué poner en su lugar: $(printf '%s' "$DETALLE_TESTS" | head -12 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }${AVISO_REANUDADO:-}Leé \`$(ruta_limpia "$wt/$PROYECTO/tareas/${archivo##*/}")\`. Ojo: esta corrida es la que CREA los tests, así que todavía no existen, los estás creando vos. Hacé la tarea completa: la implementación Y sus tests, las dos cosas con la herramienta write. El archivo de test es '$ruta' y su agrupador se llama '$clase'. Si el enunciado dice «Prohibido tocar: tests/», eso es para quien implementa después: en esta etapa '$ruta' es tuyo y es lo que se entrega. Las reglas de cómo escribir tests están en AGENTS.md: leelas. Al terminar corré 'bash scripts/correr-suite.sh $ruta::$clase' y mostrá su salida real."
+    PEDIDO_DEL_AGENTE="${MOTIVO_TESTS:+Un intento anterior falló así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto, y dice qué poner en su lugar: $(printf '%s' "$DETALLE_TESTS" | head -45 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }${AVISO_REANUDADO:-}Leé \`$(ruta_limpia "$wt/$PROYECTO/tareas/${archivo##*/}")\`. Ojo: esta corrida es la que CREA los tests, así que todavía no existen, los estás creando vos. Hacé la tarea completa: la implementación Y sus tests, las dos cosas con la herramienta write. El archivo de test es '$ruta' y su agrupador se llama '$clase'. Si el enunciado dice «Prohibido tocar: tests/», eso es para quien implementa después: en esta etapa '$ruta' es tuyo y es lo que se entrega. Las reglas de cómo escribir tests están en AGENTS.md: leelas. Al terminar corré 'bash scripts/correr-suite.sh $ruta::$clase' y mostrá su salida real."
     if [ "${AUTONOMO_LOCAL:-0}" = "1" ]; then
       PEDIDO_DEL_AGENTE="$(pedido_con_enunciado "$PEDIDO_DEL_AGENTE" "$(ruta_limpia "$wt/$PROYECTO/tareas/${archivo##*/}")")" || exit 1
     fi
@@ -526,6 +526,10 @@ for id in "$@"; do
   # Los rojos de ESTE intento, vacíos al empezar: acumularlos entre intentos haría que todo
   # pareciera repetido y el ciclo cortaría en el segundo, siempre.
   ROJOS_DEL_INTENTO=""
+  # T33. El detalle tampoco: `malo` sólo lo pisa si recibe uno, así que un rojo sin detalle
+  # heredaba el del intento anterior. Medido en control-k2 de T04: un rechazo por mutación
+  # llegó al agente con el texto «HUECO del plan» de otro rojo, de otro intento.
+  DETALLE_TESTS=""
   DIMS=""
   PASO=""
   # 142 = SIGALRM: el agente no respondió en el límite. Es un intento fallido con motivo
@@ -962,7 +966,7 @@ for id in "$@"; do
         #
         # Y mutar.py muta archivos del árbol y los restaura: correrlo una vez también es más
         # seguro que correrlo dos.
-        SALIDA_MUT="$(BASE=HEAD~1 CODIGO="${CODIGO_TAREA:-$CODIGO}" SUITE="$prueba" \
+        SALIDA_MUT="$(BASE=HEAD~1 CODIGO="${CODIGO_TAREA:-$CODIGO}" SUITE="$prueba" DETALLE=todos \
                       python3 "$AQUI/mutar.py" 2>&1)"
         RC_MUT=$?
         if [ "$RC_MUT" = "0" ]; then
@@ -977,6 +981,19 @@ for id in "$@"; do
         else
           # El detalle sale de la MISMA corrida, así que no puede desaparecer ni contradecirla.
           SOBREVIVEN="$(printf '%s\n' "$SALIDA_MUT" | grep '→' | head -3 | tr '\n' ' ' | cut -c1-400)"
+          # T33. Eso de arriba es el MOTIVO, y queda igual: el detector de ciclos compara
+          # motivos. Lo que el agente necesita para arreglar va aparte, en el DETALLE, y
+          # entero: en T04 (2026-12-04) el reintento veía 3 de entre 8 y 17 sobrevivientes, y
+          # los intentos no convergían (12 → 16 → 17). Separados en las dos lecturas, porque
+          # piden cosas distintas: un caso nuevo que pase por la línea, o un assert que la note.
+          LISTA_NO_EJEC="$(printf '%s\n' "$SALIDA_MUT" | grep '→' | grep 'la línea NO se ejecuta' | sed 's/^ *//')"
+          LISTA_EJEC="$(printf '%s\n' "$SALIDA_MUT" | grep '→' | grep -v 'la línea NO se ejecuta' | sed 's/^ *//')"
+          DETALLE_MUT="${LISTA_NO_EJEC:+Líneas de tu implementación que NINGÚN test ejecuta (falta un caso que pase por ahí):
+$LISTA_NO_EJEC
+}${LISTA_EJEC:+Líneas que los tests ejecutan pero ningún assert nota si cambian (falta verificar su efecto):
+$LISTA_EJEC}"
+          USA_MOCK=0
+          grep -qE 'mock|patch\(' "$ruta" 2>/dev/null && USA_MOCK=1
           # El veredicto no es uno, son dos opuestos, y acá se afirmaba siempre el primero:
           # «cubre las líneas y no verifica su comportamiento» manda a mejorar aserciones.
           # Cuando el test NO EJECUTA la línea —un mock del propio archivo de la tarea— ese
@@ -987,11 +1004,19 @@ for id in "$@"; do
           # con un centinela y lo dice con el código 3.
           paso mutantes
           if [ "$RC_MUT" = "3" ]; then
-            malo "el test NO EJECUTA las líneas de la implementación: no las está probando.${SOBREVIVEN:+ Sobrevivió: $SOBREVIVEN}"
-            echo "     Si mockeás un símbolo que vive en un archivo de ESTA tarea, estás"
-            echo "     reemplazando lo que viniste a probar. Mockeá lo de ABAJO, no la tarea."
+            malo "el test NO EJECUTA las líneas de la implementación: no las está probando.${SOBREVIVEN:+ Sobrevivió: $SOBREVIVEN}" "$DETALLE_MUT"
+            # El consejo del mock, sólo si hay mock. En T04 los nueve tests levantaban un
+            # servidor real, sin un solo mock, y recibían «Mockeá lo de ABAJO»: el caso que
+            # faltaba era otro (un POST a otra ruta, un título de 101 caracteres).
+            if [ "$USA_MOCK" = "1" ]; then
+              echo "     Si mockeás un símbolo que vive en un archivo de ESTA tarea, estás"
+              echo "     reemplazando lo que viniste a probar. Mockeá lo de ABAJO, no la tarea."
+            else
+              echo "     El test no usa mocks: a esas líneas no llega ningún caso. Falta el caso"
+              echo "     que pase por ellas, o la línea es algo que el enunciado no pide."
+            fi
           else
-            malo "sobreviven mutantes: el test cubre las líneas y no verifica su comportamiento.${SOBREVIVEN:+ Sobrevivió: $SOBREVIVEN}"
+            malo "sobreviven mutantes: el test cubre las líneas y no verifica su comportamiento.${SOBREVIVEN:+ Sobrevivió: $SOBREVIVEN}" "$DETALLE_MUT"
           fi
           # La salida COMPLETA al log, igual que en la rama del ⊘ doce líneas más arriba.
           # Acá no se imprimía, así que cuando la extracción fallaba la evidencia no quedaba
