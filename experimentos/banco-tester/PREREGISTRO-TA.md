@@ -67,3 +67,25 @@ checkout de T04 quedó idéntico al del commit `487bda2` antes de juzgar.
 escribe en un intento oráculos tan buenos como el mejor test que el método obtuvo en seis
 tandas, y sin el sesgo del borrador. **Qué no dice:** nada sobre si Qwen implementa contra
 ellos; eso es la fase 2. Es k = 1 por ítem.
+
+# Pre-registro — fase 2a: el ejecutor de ColabHive implementa contra los tests del arquitecto
+
+Escrito el 2026-12-05, antes de lanzar. Es un paso barato antes de la fase 2 del plan (que
+necesita el juez reservado de Jose): mide si Qwen implementa T04 y T05 cuando el oráculo es
+bueno, juzgado por tests que **no ve**.
+
+- **Brazo:** `experimentos/ta_implementar.sh`, el ejecutor de la config (ColabHive), k = 3 por
+  ítem, hasta 3 intentos cada uno, con el test del arquitecto de la fase 1 visible y
+  protegido por hash.
+- **Juez (retenido, de otros autores, validado contra la referencia el 2026-12-05):**
+  T04: el test aceptado de mini-k1 y de mini-k2 (tanda 6) y el de Luna-k3 de la tanda 4
+  (rechazado por el gate, 12/13). T05: el test aceptado de mini en la tanda 1. Están en
+  `prueba-clasificados-metodo/fase2a-ta-20261205/retenidos/`. Los cuatro pasan con
+  `referencia.py`.
+- **Métrica primaria:** implementaciones verdes en el brazo que además pasan **todos** los
+  retenidos de su ítem.
+- **Referencia del método actual:** en el piloto 8, la implementación de Qwen de T05 no
+  migraba la base (`defectuosa_qwen`), con los tests que el método había aceptado.
+
+Predicción: T05 ≥ 2/3 aceptadas por el juez (60 %); T04 ≥ 1/3 (50 %). Si T04 da 0/3, el
+problema pasa a ser el implementador y no el oráculo, y la fase 2 cambia de foco.

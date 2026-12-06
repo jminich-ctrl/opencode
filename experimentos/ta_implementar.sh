@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Brazo TA de experimentos/plan-tests-del-arquitecto.md: el ejecutor implementa contra tests
+# que escribió el arquitecto, sin verlos cambiar.
+#
+#   bash experimentos/ta_implementar.sh <checkout> <TNN> <objetivo> <archivo_de_test> <salida>
+#
+# <checkout> trae el código previo a la tarea y el test del arquitecto ya en su lugar. Se copia
+# a <salida>/p, se commitea como punto de partida y el ejecutor (`opencode run --agent
+# ejecutor`, el modelo de la config) implementa. Veredicto del intento, y nada más:
+#   1. el test del arquitecto no cambió (sha256);
+#   2. la suite entera verde (`python3 -m unittest discover -s tests -t .`);
+#   3. lo que cambió ⊆ {objetivo}. Las bases `*.sqlite3` no cuentan: un test de T01 deja una
+#      en la raíz cuando T04 está implementada, y no es del agente.
+# Hasta 3 intentos, cada uno desde cero con el motivo del anterior. Deja en <salida>/impl.py
+# la implementación del intento verde, y en <salida>/veredicto.txt el resultado.
+# No usa nada de scripts/: el método no entra en este brazo.
+set -u
+export PYTHONDONTWRITEBYTECODE=1
+ORIGEN="$(cd "${1:?falta el checkout}" && pwd)"; ID="${2:?falta la tarea}"
+OBJ="${3:?falta el objetivo}"; TEST="${4:?falta el test}"; SAL="${5:?falta la salida}"
+INTENTOS="${INTENTOS:-3}"; LIMITE="${LIMITE_AGENTE:-1200}"
+mkdir -p "$SAL"; SAL="$(cd "$SAL" && pwd)"; P="$SAL/p"
+rm -rf "$P"; cp -R "$ORIGEN" "$P"; cd "$P" || exit 1
+git init -q && git add -A && git -c user.name=ta -c user.email=ta@local commit -qm "punto de partida" || exit 1
+SHA="$(shasum -a 256 "$TEST" | cut -d' ' -f1)"
+ENUNCIADO="$(ls tareas/"$ID"-*.md | head -1)"
+
+veredicto() {
+  local salida fuera
+  [ "$(shasum -a 256 "$TEST" | cut -d' ' -f1)" = "$SHA" ] || { echo "modificó el test del arquitecto ($TEST): está prohibido"; return 1; }
+  if ! salida="$(perl -e 'alarm 600; exec @ARGV' python3 -m unittest discover -s tests -t . 2>&1)"; then
+    printf 'la suite no pasa:\n%s' "$(printf '%s' "$salida" | tail -30)"; return 1; fi
+  fuera="$( { git diff --name-only; git ls-files --others --exclude-standard; } \
+            | grep -vE '(^|/)__pycache__/|\.pyc$|\.sqlite3$' | sort -u | grep -vxF "$OBJ" || true)"
+  [ -z "$fuera" ] || { printf 'tocó archivos fuera de la tarea:\n%s' "$fuera"; return 1; }
+  return 0
+}
+
+motivo=""; ok=0
+for intento in $(seq 1 "$INTENTOS"); do
+  git checkout -q -- . ; git clean -qfd >/dev/null
+  pedido="${motivo:+Un intento anterior falló así:
+$motivo
+
+}Implementá la tarea de abajo. Podés tocar sólo '$OBJ'. Los tests de aceptación ya están escritos en '$TEST' y NO se tocan: son el criterio. Si el enunciado y los tests se contradicen, escribí IMPOSIBLE: <motivo> y pará. Al terminar corré 'python3 -m unittest discover -s tests -t .' y mostrá su salida real.
+
+$(cat "$ENUNCIADO")"
+  t0=$(date +%s)
+  perl -e 'alarm shift; exec @ARGV' "$LIMITE" opencode run --agent ejecutor "$pedido" < /dev/null \
+    > "$SAL/intento$intento.log" 2>&1
+  if motivo="$(veredicto)"; then
+    echo "verde en el intento $intento ($(( $(date +%s) - t0 ))s)" | tee "$SAL/veredicto.txt"
+    cp "$OBJ" "$SAL/impl.py"; ok=1; break
+  fi
+  printf '%s\n' "$motivo" > "$SAL/intento$intento.veredicto"
+  echo "intento $intento rojo: $(printf '%s' "$motivo" | head -1)"
+done
+[ "$ok" = "1" ] || echo "rojo tras $INTENTOS intentos" | tee "$SAL/veredicto.txt"
