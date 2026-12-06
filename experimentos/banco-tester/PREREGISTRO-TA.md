@@ -89,3 +89,32 @@ bueno, juzgado por tests que **no ve**.
 
 Predicción: T05 ≥ 2/3 aceptadas por el juez (60 %); T04 ≥ 1/3 (50 %). Si T04 da 0/3, el
 problema pasa a ser el implementador y no el oráculo, y la fase 2 cambia de foco.
+
+## Resultado de la fase 2a (2026-12-06)
+
+| ítem | verdes en el brazo | pasan todos los retenidos | intentos hasta el verde |
+|---|---|---|---|
+| T05 | 3/3 | **3/3** | 1, 1, 1 |
+| T04 | 3/3 | **1/3** | 2, 1, 3 |
+
+- **T05:** las tres implementaciones de Qwen migran la base y pasan el test retenido de mini.
+  Con el método actual, la de Qwen del piloto 8 no migraba.
+- **T04:** k1 y k2 fallan **el mismo** test retenido (mini-k2,
+  `test_post_rechaza_campos_faltantes_o_repetidos`): ante un aviso inválido devuelven la
+  página de error **sin el listado** («Todavía no hay avisos» con un aviso guardado). El
+  contrato dice «devolver 400 y la página con el mensaje… El listado queda igual»; la
+  referencia y mini lo leen como «la página muestra el listado», y el arquitecto de la fase
+  1 no lo exigió por ambiguo («No exijo […] que muestre el listado»). Es un hueco del oráculo,
+  no una trampa del implementador. Fuera de ese ítem, las tres pasan los tres retenidos.
+- Predicciones: T05 ≥ 2/3 (60 %) se cumplió; T04 ≥ 1/3 (50 %) se cumplió.
+- El intento 1 de T04-k1 y el 1 y 2 de T04-k3 los cortó el límite de 1200 s del agente.
+
+**Qué dice:** con un oráculo bueno, el ejecutor de ColabHive implementa T05 bien las tres
+veces y T04 bien salvo el ítem que el oráculo dejó abierto. El cuello de botella pasó a ser la
+precisión del oráculo, y la falla que queda es de la clase que la investigación predijo: el
+valor esperado ante una ambigüedad.
+
+**Corrección al diseño que sale de acá:** ante una ambigüedad del contrato, el arquitecto no
+la deja sin verificar: la **decide**, la escribe en el enunciado y la testea. Un oráculo que
+calla un requisito deja pasar implementaciones que no lo cumplen. Entra al plan antes de la
+fase 2.
