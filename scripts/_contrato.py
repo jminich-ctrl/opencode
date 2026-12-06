@@ -67,6 +67,16 @@ def nodos_internos_del_test(arbol):
             for k in n.keywords:
                 if (k.arg in (None, "kwargs")) and isinstance(k.value, ast.Dict):
                     internos.add(id(k.value))
+            # T36. El diccionario que se codifica como formulario es lo que el test le MANDA
+            # al servidor, no una clave que la implementación tenga que devolver. Medido el
+            # 2026-12-05 en la tanda 6 del banco: el enunciado v2 de T04 dice que los campos
+            # de más se ignoran, Luna y super escribieron el test correcto
+            # —`urlencode({..., "campo_extra": "x"})` y esperar 303— y este chequeo lo rechazó
+            # tres veces como contrato inventado. Lo que se pierde, un test que manda un campo
+            # no declarado y espera un rechazo, tampoco se atrapaba antes: el de mini en la
+            # tanda 4 armó el cuerpo como texto (`extra=sobra`) y pasó.
+            if (getattr(n.func, "id", None) or getattr(n.func, "attr", "")) == "urlencode":
+                internos.update(id(a) for a in n.args if isinstance(a, ast.Dict))
     return internos
 
 

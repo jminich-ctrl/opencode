@@ -4149,6 +4149,60 @@ class TestCadaItemDelContratoTieneUnTest(unittest.TestCase):
         self.assertIn("aceptado", salida)
 
 
+class TestElFormularioQueElTestMandaNoEsContrato(unittest.TestCase):
+    """T36. En la tanda 6 del banco (2026-12-05) el enunciado v2 de T04 dice que los campos de
+    más se ignoran. Luna y super escribieron el test correcto —mandar un campo extra
+    codificado con `urlencode` y esperar 303— y el cruce de contrato lo rechazó tres veces
+    como clave inventada. Lo que el test manda no es lo que la implementación devuelve."""
+
+    def claves(self, texto):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("_contrato", SCRIPTS / "_contrato.py")
+        m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+        return m.claves_que_obliga(texto)
+
+    def test_las_claves_del_formulario_no_se_acusan(self):
+        texto = ("from urllib.parse import urlencode\nimport urllib.parse\n"
+                 "def t():\n    a = urlencode({'titulo': 'x', 'campo_extra': 'y'})\n"
+                 "    b = urllib.parse.urlencode({'otro_campo': 1})\n")
+        self.assertEqual(set(), self.claves(texto) & {"campo_extra", "otro_campo"})
+
+    def test_la_respuesta_esperada_se_sigue_acusando(self):
+        texto = ("from urllib.parse import urlencode\n"
+                 "def t(self):\n    urlencode({'campo_extra': 'y'})\n"
+                 "    self.assertEqual(r, {'clave_inventada': 1})\n    r['otra_inventada']\n")
+        self.assertLessEqual({"clave_inventada", "otra_inventada"}, self.claves(texto))
+
+
+class TestLaSuiteDeLaEtapaDeTestsTieneLimite(unittest.TestCase):
+    """T37. En la tanda 6 del banco (2026-12-05) un test de lightning levantó el servidor y no
+    lo apagó, y el paso «pasa con la implementación» esperó 75 minutos hasta que lo maté a
+    mano. La mutación ya cortaba por tiempo; los pasos que corren la suite entera, no."""
+
+    def test_un_test_que_cuelga_termina_en_rojo(self):
+        d = TestElRojoQueElAcusadoNoPodiaLeer.proyecto(self)
+        bin_ = d / ".bin"; bin_.mkdir()
+        (bin_ / "opencode").write_text(
+            "#!/usr/bin/env bash\n"
+            'if [ "$1" = "agent" ]; then echo "tester (primary)"; exit 0; fi\n'
+            "mkdir -p src/servicios tests\n"
+            "printf 'from src.datos.d1 import leer1\\n\\n\\ndef calcular1() -> int:\\n    return leer1() * 10\\n' > src/servicios/s1.py\n"
+            "printf 'import time, unittest\\nfrom src.servicios.s1 import calcular1\\n\\n\\nclass TestS1(unittest.TestCase):\\n    def test_calcular1(self):\\n        self.assertEqual(calcular1(), 10)\\n        time.sleep(600)\\n' > tests/test_s1.py\n")
+        (bin_ / "opencode").chmod(0o755)
+        t0 = time.time()
+        try:
+            r = subprocess.run(
+                f'PATH="{bin_}:$PATH" PROYECTO=. LIMITE_AGENTE=60 LIMITE_SUITE=5 REINTENTOS_TESTS=1 '
+                f'AGENTES="{RAIZ}" bash "{SCRIPTS}/escribir-tests.sh" T01b',
+                shell=True, cwd=d, capture_output=True, text=True, timeout=240)
+        except subprocess.TimeoutExpired:
+            self.fail("la etapa siguió esperando a un test colgado")
+        salida = r.stdout + r.stderr
+        self.assertLess(time.time() - t0, 240)
+        self.assertNotIn("aceptado y copiado", salida)
+        self.assertIn("no pasa ni con la implementación", salida)
+
+
 class TestElReintentoReanudaCuandoSoloFallaLaMutacion(CasoBase):
     """Medido el 2026-12-03 en T07 del piloto de catálogo: cuatro reintentos abrieron un
     worktree nuevo desde la base y tiraron un código que ya pasaba la suite y el alcance
@@ -18873,7 +18927,10 @@ class TestLaBaseSeVaciaAntesDeCadaPasada(unittest.TestCase):
         # el validador tiene TRES —me había olvidado del brazo nulo, que también corre la
         # suite—. El test lo encontró, que es para lo que está; fijar el número habría
         # convertido un hallazgo en un rojo sobre mi propia cuenta.
-        pasadas = [i for i, l in enumerate(lineas) if 'eval "$prueba" >/dev/null 2>&1; then' in l]
+        # T37 envolvió la corrida en `con_limite … bash -c "$prueba"`; la pasada es la misma.
+        pasadas = [i for i, l in enumerate(lineas)
+                   if 'eval "$prueba" >/dev/null 2>&1; then' in l
+                   or 'bash -c "$prueba" >/dev/null 2>&1; then' in l]
         self.assertGreaterEqual(len(pasadas), 2,
                                 f"esperaba al menos dos pasadas; encontré {len(pasadas)}")
         # Busca LA LLAMADA, no el nombre: mi primera versión miraba si el nombre aparecía en

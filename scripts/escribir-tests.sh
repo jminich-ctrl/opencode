@@ -936,6 +936,10 @@ for id in "$@"; do
       fallos=1
     fi
     prueba="bash scripts/correr-suite.sh \"$ruta::$clase\""
+    # T37. Con límite: el 2026-12-05, en la tanda 6 del banco, un test de lightning levantó
+    # el servidor y no lo apagó, y este paso esperó 75 minutos hasta que lo maté a mano. La
+    # mutación ya cortaba por tiempo (un colgado cuenta como muerte); estos pasos no. Un
+    # test que cuelga la suite es un test malo: el corte da el rojo que corresponde.
     # mutar.py muta Python. Para TypeScript no hay mutador: el paso se marca ⊘ y no cuenta
     # como pase (METODO.md P3).
     case "$ruta" in *.py) MUTABLE=1 ;; *) MUTABLE=0 ;; esac
@@ -954,7 +958,7 @@ for id in "$@"; do
       # insertó la primera y el veredicto se lo cobra al test: ver `limpiar_base_del_arbol`.
       limpiar_base_del_arbol "$wt"
       paso falla_sin_implementacion
-      if eval "$prueba" >/dev/null 2>&1; then
+      if con_limite "${LIMITE_SUITE:-300}" bash -c "$prueba" >/dev/null 2>&1; then
         malo "el test PASA con el código de antes: no prueba nada"
       else
         echo "  ✓ falla sin la implementación"
@@ -966,7 +970,7 @@ for id in "$@"; do
       # lo puede haber puesto otra corrida: lo puso el propio test. Es el dato que convierte
       # el ⊘ de abajo en un veredicto medido en vez de una atribución.
       limpiar_base_del_arbol "$wt" && BASE_VACIA_AL_EMPEZAR=1 || BASE_VACIA_AL_EMPEZAR=0
-      if eval "$prueba" >/dev/null 2>&1; then
+      if con_limite "${LIMITE_SUITE:-300}" bash -c "$prueba" >/dev/null 2>&1; then
         echo "  ✓ pasa con la implementación"
         dim pasa_con_implementacion ✓
         git add -A >/dev/null 2>&1
@@ -1097,7 +1101,7 @@ $LISTA_EJEC}"
             # Cada pasada arranca con la base vacía, igual que las tres de arriba.
             limpiar_base_del_arbol "$wt"
             PREGUNTADOS=$((PREGUNTADOS + 1))
-            if eval "$prueba" >/dev/null 2>&1; then
+            if con_limite "${LIMITE_SUITE:-300}" bash -c "$prueba" >/dev/null 2>&1; then
               malo "el test pasa con los cuerpos de $f VACÍOS: no prueba ese archivo"
               echo "     Un stub que devuelve None lo satisface. Dos causas posibles: falta el"
               echo "     caso positivo —un test de puros negativos no cubre un criterio que"
@@ -1123,7 +1127,7 @@ $LISTA_EJEC}"
         # Los dos formatos: pytest escribe `E  AssertionError` y `FAILED ruta::test`;
         # vitest escribe ` FAIL  tests/x.test.ts > TestX > caso` y el error sin prefijo.
         # Con el patrón de uno solo, el motivo salía vacío en todo el frontend.
-        DETALLE="$(eval "$prueba" 2>&1 \
+        DETALLE="$(con_limite "${LIMITE_SUITE:-300}" bash -c "$prueba" 2>&1 \
                    | grep -E '^E +|^(FAILED|FAIL:) |^ *(FAIL|×) |(Assertion|Type|Reference|Syntax)Error|Cannot find|^Error: ' \
                    | head -4 | tr '\n' ' ' | tr -s ' ' | cut -c1-400)"
         # ESTADO QUE QUEDÓ, no un test malo. Y el método se lo cobraba al test.
