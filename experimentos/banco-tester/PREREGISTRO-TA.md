@@ -40,3 +40,30 @@ El diagnóstico informado al usuario el 2026-12-05 decía que los mutantes sobre
 `ruta_bd = "avisos.sqlite3"` y la línea de la CLI eran «cosas que el contrato no pide». Es
 falso: el contrato de T04 pide ese valor por defecto y `--base`. La auditoría de los rechazos
 (tests válidos tirados por el gate) no depende de eso y sigue en pie.
+
+## Resultado (2026-12-05)
+
+Un subagente nuevo por ítem, un intento, sin feedback del banco. Los tests quedaron fuera del
+repo en `prueba-clasificados-metodo/fase1-ta-20261205/`. Se verificó que el `src/web.py` del
+checkout de T04 quedó idéntico al del commit `487bda2` antes de juzgar.
+
+| ítem | tests | válido | capturas | criterio |
+|---|---|---|---|---|
+| T05 | 16 | sí | **5/5**, incluida `sin_migracion` | cumple (iguala al mejor de mini) |
+| T04 | 25 | sí | **12/13** | cumple (≥ 11) |
+
+- En T04 la única variante que no atrapa es `ceros_largos`. El autor la dejó afuera a
+  propósito y lo dijo: «cadena de dígitos que representa un entero de 0 a 999999999» no fija
+  si `0000000001` es válido. Es una ambigüedad del enunciado, no un descuido del test.
+- Para validar sus tests, el autor de T04 escribió por su cuenta una implementación de
+  referencia temporal y ~40 mutantes sobre ella (los borró después). Es exactamente el paso 2
+  del plan —mutación sobre la referencia, no sobre el borrador— y salió solo.
+- Informó un defecto fuera de alcance: una vez implementado T04,
+  `tests/test_web_base.py::test_la_entrada_del_modulo_arranca_en_el_puerto_pedido` deja un
+  `avisos.sqlite3` en la raíz.
+- Predicciones: T04 ≥ 11/13 (60 %) se cumplió; T05 (70 %) se cumplió.
+
+**Qué dice:** con el enunciado y sin implementación, un modelo de la clase del arquitecto
+escribe en un intento oráculos tan buenos como el mejor test que el método obtuvo en seis
+tandas, y sin el sesgo del borrador. **Qué no dice:** nada sobre si Qwen implementa contra
+ellos; eso es la fase 2. Es k = 1 por ítem.
