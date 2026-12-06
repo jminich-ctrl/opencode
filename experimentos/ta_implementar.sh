@@ -19,6 +19,8 @@ export PYTHONDONTWRITEBYTECODE=1
 ORIGEN="$(cd "${1:?falta el checkout}" && pwd)"; ID="${2:?falta la tarea}"
 OBJ="${3:?falta el objetivo}"; TEST="${4:?falta el test}"; SAL="${5:?falta la salida}"
 INTENTOS="${INTENTOS:-3}"; LIMITE="${LIMITE_AGENTE:-1200}"
+# OBJETIVOS: todos los archivos de la tarea (coma o espacio), si son más de uno.
+PERMITIDOS="$(printf '%s' "${OBJETIVOS:-$OBJ}" | tr ', ' '\n\n' | grep -v '^$')"
 mkdir -p "$SAL"; SAL="$(cd "$SAL" && pwd)"; P="$SAL/p"
 rm -rf "$P"; cp -R "$ORIGEN" "$P"; cd "$P" || exit 1
 git init -q && git add -A && git -c user.name=ta -c user.email=ta@local commit -qm "punto de partida" || exit 1
@@ -31,7 +33,7 @@ veredicto() {
   if ! salida="$(perl -e 'alarm 600; exec @ARGV' python3 -m unittest discover -s tests -t . 2>&1)"; then
     printf 'la suite no pasa:\n%s' "$(printf '%s' "$salida" | tail -30)"; return 1; fi
   fuera="$( { git diff --name-only; git ls-files --others --exclude-standard; } \
-            | grep -vE '(^|/)__pycache__/|\.pyc$|\.sqlite3$' | sort -u | grep -vxF "$OBJ" || true)"
+            | grep -vE '(^|/)__pycache__/|\.pyc$|\.sqlite3$' | sort -u | grep -vxF -f <(printf '%s\n' "$PERMITIDOS") || true)"
   [ -z "$fuera" ] || { printf 'tocó archivos fuera de la tarea:\n%s' "$fuera"; return 1; }
   return 0
 }
@@ -42,7 +44,7 @@ for intento in $(seq 1 "$INTENTOS"); do
   pedido="${motivo:+Un intento anterior falló así:
 $motivo
 
-}Implementá la tarea de abajo. Podés tocar sólo '$OBJ'. Los tests de aceptación ya están escritos en '$TEST' y NO se tocan: son el criterio. Si el enunciado y los tests se contradicen, escribí IMPOSIBLE: <motivo> y pará. Al terminar corré 'python3 -m unittest discover -s tests -t .' y mostrá su salida real.
+}Implementá la tarea de abajo. Podés tocar sólo: $(printf '%s' "$PERMITIDOS" | tr '\n' ' '). Los tests de aceptación ya están escritos en '$TEST' y NO se tocan: son el criterio. Si el enunciado y los tests se contradicen, escribí IMPOSIBLE: <motivo> y pará. Al terminar corré 'python3 -m unittest discover -s tests -t .' y mostrá su salida real.
 
 $(cat "$ENUNCIADO")"
   t0=$(date +%s)

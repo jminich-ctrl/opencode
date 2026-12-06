@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Brazo TA de experimentos/plan-tests-del-arquitecto.md, punta a punta sobre un proyecto.
+#
+#   bash experimentos/ta_brazo.sh <proyecto>
+#   (<proyecto> es un checkout con PLAN.md y tareas/, con el plan ya congelado)
+#
+# Por cada tarea pendiente de la tabla de PLAN.md, en orden:
+#   1. ARQUITECTO (`claude -p`, Opus, por API) en una copia aislada del proyecto: lee el
+#      enunciado, DECIDE las ambigüedades y las escribe en el enunciado («## Decisiones del
+#      arquitecto»), escribe el archivo de test de la tarea y una implementación de referencia.
+#   2. VALIDACIÓN del oráculo, mecánica: la suite entera pasa con la referencia, y el test de
+#      la tarea falla con el código previo (brazo nulo). Si no, hasta 2 reintentos con motivo.
+#   3. Al tronco van SÓLO el test y el enunciado con las decisiones; la referencia no sale de
+#      la copia. El EJECUTOR (ColabHive) implementa con `ta_implementar.sh`: test protegido
+#      por hash, suite verde, alcance ⊆ archivos de la tarea, hasta 3 intentos.
+#   4. Verde → merge y la tarea se marca hecha. Rojo → queda, y se sigue con la próxima.
+# No usa nada de scripts/: el método no entra en este brazo.
+set -u
+export PYTHONDONTWRITEBYTECODE=1
+AQUI="$(cd "$(dirname "$0")" && pwd)"
+P="$(cd "${1:?falta el proyecto}" && pwd)"
+REINTENTOS_ARQ="${REINTENTOS_ARQ:-2}"; LIMITE_ARQ="${LIMITE_ARQ:-1800}"
+MODELO_ARQ="${MODELO_ARQ:-claude-opus-5-5}"
+cd "$P" || exit 1
+git diff --quiet && git diff --cached --quiet || { echo "✗ el proyecto tiene cambios sin commitear" >&2; exit 1; }
+TRONCO="$(git rev-parse --abbrev-ref HEAD)"
+LOGS="$P/../ta-logs"; mkdir -p "$LOGS"; LOGS="$(cd "$LOGS" && pwd)"
+
+tareas() {  # id<TAB>archivos<TAB>test, en el orden de la tabla, sólo las pendientes
+  python3 - "$P/PLAN.md" <<'EOF'
+import re, sys
+texto = open(sys.argv[1], encoding="utf-8").read()
+tests = dict(re.findall(r"^\|\s*(T\d+[a-z]?)\s*\|\s*(tests/\S+)\s*\|", texto, re.M))
+for fila in re.findall(r"^\|\s*(T\d+[a-z]?)\s*\|(.*)$", texto, re.M):
+    celdas = [c.strip() for c in fila[1].strip().strip("|").split("|")]
+    if len(celdas) >= 4 and "hecha" not in celdas[-1].lower() and fila[0] in tests:
+        print(f"{fila[0]}\t{celdas[-2]}\t{tests[fila[0]]}")
+EOF
+}
+
+suite() { perl -e 'alarm 600; exec @ARGV' python3 -m unittest discover -s tests -t . 2>&1; }
+
+validar_oraculo() {  # $1 copia con referencia, $2 test, $3 archivos; imprime el motivo si falla
+  local salida previo m
+  if ! salida="$(cd "$1" && suite)"; then
+    printf 'la suite no pasa con tu implementación de referencia:\n%s' "$(printf '%s' "$salida" | tail -25)"; return 1; fi
+  previo="$(mktemp -d)"; cp -R "$P/." "$previo/"; cp "$1/$2" "$previo/$2"
+  m="$(printf '%s' "${2%.py}" | tr / .)"
+  if (cd "$previo" && perl -e 'alarm 300; exec @ARGV' python3 -m unittest "$m" >/dev/null 2>&1); then
+    rm -rf "$previo"; printf 'el test %s pasa con el código previo a la tarea: no verifica nada nuevo' "$2"; return 1; fi
+  rm -rf "$previo"; return 0
+}
+
+integradas=0; fallidas=0
+while IFS=$'\t' read -r id archivos test; do
+  [ -n "$id" ] || continue
+  enunciado="$(ls tareas/"$id"-*.md 2>/dev/null | head -1)"
+  echo "══ $id ($archivos; $test)"
+  motivo=""; ok=0
+  for intento in $(seq 1 $((REINTENTOS_ARQ + 1))); do
+    copia="$(mktemp -d)/p"; cp -R "$P" "$copia"; rm -rf "$copia/.git"
+    pedido="${motivo:+Un intento anterior tuyo falló la validación así:
+$motivo
+
+}Sos el arquitecto. Escribí los TESTS DE ACEPTACIÓN de la tarea $id ($enunciado) antes de que exista su implementación: otro agente, un modelo chico, va a implementar contra tus tests sin poder cambiarlos.
+1. Leé el enunciado entero, AGENTS.md, src/ y tests/. Si el enunciado deja algo ambiguo que un implementador podría resolver de dos formas, DECIDILO: agregá al final de $enunciado una sección «## Decisiones del arquitecto» con cada decisión en una línea, y testeala. No dejes requisitos sin verificar por ambiguos.
+2. Escribí $test con la clase que pide el enunciado. Verificá cada ítem del contrato y de tus decisiones; cada test cita en su docstring el ítem. No exijas nada que ni el enunciado ni tus decisiones fijen (nombres internos, atributos, textos no dados). Tests sin cuelgues: timeouts y cierre de servidores.
+3. Escribí una implementación de referencia en $archivos que pase tus tests y la suite entera. Es sólo para validarte: no se entrega.
+4. Corré 'python3 -m unittest discover -s tests -t .' y verificá que todo pase. No toques otros archivos.
+No leas nada fuera de este directorio."
+    ( cd "$copia" && perl -e 'alarm shift; exec @ARGV' "$LIMITE_ARQ" claude -p "$pedido" \
+        --model "$MODELO_ARQ" --permission-mode acceptEdits \
+        --allowedTools "Read" "Write" "Edit" "Glob" "Grep" "Bash(python3:*)" "Bash(ls:*)" \
+        < /dev/null > "$LOGS/$id-arquitecto$intento.log" 2>&1 )
+    find "$copia" -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null
+    if [ -f "$copia/$test" ] && motivo="$(validar_oraculo "$copia" "$test" "$archivos")"; then
+      ok=1; break; fi
+    [ -f "$copia/$test" ] || motivo="no escribiste $test"
+    echo "  ✗ oráculo, intento $intento: $(printf '%s' "$motivo" | head -1)"
+  done
+  if [ "$ok" != "1" ]; then echo "  ✗ $id: el arquitecto no produjo un oráculo válido"; fallidas=$((fallidas + 1)); continue; fi
+  echo "  ✓ oráculo válido (intento $intento)"
+  git checkout -q -B "ta/$id" "$TRONCO"
+  mkdir -p "$(dirname "$test")"; cp "$copia/$test" "$test"; cp "$copia/$enunciado" "$enunciado"
+  git add "$test" "$enunciado" && git commit -qm "TA: oráculo de $id"
+  objetivo="$(printf '%s' "$archivos" | tr ', ' '\n\n' | grep -v '^$' | head -1)"
+  sal="$LOGS/$id-ejecutor"; rm -rf "$sal"
+  OBJETIVOS="$archivos" bash "$AQUI/ta_implementar.sh" "$P" "$id" "$objetivo" "$test" "$sal"
+  if grep -q '^verde' "$sal/veredicto.txt" 2>/dev/null; then
+    for f in $(printf '%s' "$archivos" | tr ',' ' '); do mkdir -p "$(dirname "$f")"; cp "$sal/p/$f" "$f"; done
+    sed -i '' "s/^\(| $id |.*| \)pendiente |/\1✅ hecha |/" PLAN.md
+    sed -i '' 's/^\*\*Estado:\*\* pendiente/**Estado:** ✅ hecha/' "$enunciado"
+    git add -A && git commit -qm "TA: $id" && git checkout -q "$TRONCO" \
+      && git merge -q --no-ff "ta/$id" -m "TA: integrar $id" && integradas=$((integradas + 1))
+    echo "  ✓ $id integrada"
+  else
+    git checkout -q -- . ; git clean -qfd >/dev/null; git checkout -q "$TRONCO"
+    fallidas=$((fallidas + 1)); echo "  ✗ $id sin integrar"
+  fi
+done < <(tareas)
+git checkout -q "$TRONCO"
+echo "brazo TA: $integradas integrada(s), $fallidas sin integrar. Logs: $LOGS"
