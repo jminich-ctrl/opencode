@@ -34,7 +34,7 @@ El plan `experimentos/plan-tests-del-arquitecto.md` (aprobado: «ok adelante con
 
 1. **Decisión de Jose:** autorizar `sync_limits.py --activa --write` (o no). Sin eso el brazo M
    no arranca y la comparación queda en A contra TA.
-2. Borrar `prueba-clasificados-metodo/fase2-20261206/ola1/` (descartada) o renombrarla a
+2. La ola 1 ya quedó renombrada a
    `ola1.descartada`.
 3. Lanzar: `bash /Users/jose/prueba-clasificados-metodo/fase2-20261206/lanzar-ola.sh 1`, después
    2 y 3 (k = 3, una corrida de cada brazo por ola). Al final de cada ola corre el juez solo.
