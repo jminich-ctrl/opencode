@@ -346,3 +346,38 @@ contra sí mismos en la tanda 4, donde cada uno pasó el gate 1 de 3 con un test
 
 **Predicción.** Luna saca 2 o más de 3 aceptadas válidas (55 %). mini saca 1 o más (45 %).
 Toda aceptada válida atrapa `reinicio_borra` (75 %, la misma predicción que la de NVIDIA).
+
+## Resultado de la tanda 6 (2026-12-06)
+
+Método en `5aa7236` (T34 y T35), enunciado v2 (`487bda2`). Capturas de 13; «acept.» es lo
+que dijo el gate y «válido» lo que dice `juzgar.py`.
+
+| brazo | k1 | k2 | k3 |
+|---|---|---|---|
+| mini (API) | acept., válido, 12 | acept., válido, 12 | acept., **inválido** (usa `servidor.ruta_bd`, que el contrato no declara) |
+| Luna (API) | rechazado | rechazado | rechazado |
+| lightning | rechazado (2 cuelgues, matados a mano) | rechazado | **anulada**: colgada 17 h |
+| nano | rechazado (lecturas fuera del worktree) | rechazado (ídem) | rechazado |
+| super | rechazado | rechazado | rechazado |
+| laguna | rechazado | rechazado | rechazado |
+
+**Auditoría de los rechazos** (cada intento conservado, juzgado contra la referencia y las 13
+variantes; script y filas en `prueba-clasificados-metodo/fase2a-ta-20261205/` (`juzgar_todo.sh`, `auditoria-rechazos.tsv`)): en esta
+tanda el gate tiró **6 intentos válidos con 10 a 13 capturas**: Luna-k2 con **13/13** y con
+12, Luna-k3 con 12, Luna-k1 con 11, y los primeros intentos de mini-k1 (12) y mini-k2 (10).
+El 13/13 de Luna cayó por el falso rojo del cruce de contrato que arregla T36. En las tandas 4
+y 5 el gate había tirado 12 intentos válidos más (uno de Luna con 12/13).
+
+Predicciones de la tanda 6:
+- NVIDIA ≥ 3/12 válidos (45 %): **no** (0).
+- ≤ 1 muerte por permiso (70 %): **no** (nano, las tres).
+- Los válidos atrapan `reinicio_borra` (75 %): **sí** (los dos de mini).
+- Mediana de lightning ≥ 1 (40 %): **no**.
+- Luna ≥ 2/3 válidos aceptados (55 %): **no** (0; sus rechazos eran válidos).
+- mini ≥ 1 (45 %): **sí** (2).
+
+**Qué dice:** el gate de la etapa de tests es el que falla, no el autor: rechazó los mejores
+tests que se midieron y aceptó uno inválido. Es el hallazgo que motivó
+`experimentos/plan-tests-del-arquitecto.md`; T36 y T37 (integrados en `6b01ba4`) arreglan
+los dos defectos puntuales que se vieron acá (el falso rojo y los cuelgues), pero no el de
+fondo, que es juzgar contra el borrador del propio agente.
