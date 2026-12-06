@@ -23,7 +23,8 @@ INTENTOS="${INTENTOS:-3}"; LIMITE="${LIMITE_AGENTE:-1200}"
 PERMITIDOS="$(printf '%s' "${OBJETIVOS:-$OBJ}" | tr ', ' '\n\n' | grep -v '^$')"
 mkdir -p "$SAL"; SAL="$(cd "$SAL" && pwd)"; P="$SAL/p"
 rm -rf "$P"; cp -R "$ORIGEN" "$P"; cd "$P" || exit 1
-git init -q && git add -A && git -c user.name=ta -c user.email=ta@local commit -qm "punto de partida" || exit 1
+# --allow-empty: si <checkout> ya es un repo limpio (ta_brazo.sh), no hay nada que commitear.
+git init -q && git add -A && git -c user.name=ta -c user.email=ta@local commit -q --allow-empty -m "punto de partida" || exit 1
 SHA="$(shasum -a 256 "$TEST" | cut -d' ' -f1)"
 ENUNCIADO="$(ls tareas/"$ID"-*.md | head -1)"
 
