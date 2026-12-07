@@ -162,3 +162,13 @@ Nota (ola 4, 15:35): `ta_extraer_fallas.py` mostraba sólo la última línea de 
 («None» en vez de «Lists differ: [None, ''] != [None, None]») y repetía los subTest. Se
 corrigió durante la ola (commit ed3f365); el archivo se lee en cada intento, así que rige desde
 los reintentos posteriores a esa hora. Arreglo de retroalimentación, no de diseño.
+
+Nota (ola 4, ~16:40): **T06a de TA roja por regresiones que Qwen descarta.** Rompió cuatro
+tests de `tests/test_vistas.py` (T03) y en los tres intentos escribió que «son de una versión
+anterior, no son parte de esta tarea»; en el 3.º no cambió nada. Nuestro reintento lo
+empujaba: decía «podés correr sólo los tests de la tarea». Es la misma clase de falla que
+frenó a M en T05 (rompió `test_sirve_la_pagina_inicial_en_utf8` dos veces). Desde la ola 5,
+TA toma una línea base antes del primer intento y el resumen separa «de la tarea» de
+«REGRESIONES … son parte del criterio»; el pedido dice que el criterio es la suite entera.
+Validado contra la salida real de T06a: clasifica las cuatro como regresiones. A no cambia
+(su arnés está pre-registrado el 2026-12-03).

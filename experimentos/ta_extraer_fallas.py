@@ -21,13 +21,40 @@ def excepcion(lineas):
     m = re.match(r'File ".*?/((?:src|tests)/[^"]+)", line (\d+), in (\S+)', donde[-1]) if donde else None
     lugar = f"{m.group(1)}:{m.group(2)} en {m.group(3)}" if m else ""
     return ((exc[-1].strip() if exc else "") + (f"  [{lugar}]" if lugar else ""))[:300]
+# Con un argumento (el módulo de los tests de la tarea, p. ej. tests.test_vistas_catalogo) separa
+# las fallas de la tarea de las REGRESIONES. Medido en la ola 4: Qwen rompió cuatro tests de
+# T03 en T06a y los descartó tres veces como «de una versión anterior, no son de esta tarea».
+# Segundo argumento opcional: la salida de la suite ANTES de la tarea. Un test que ya fallaba
+# ahí no es regresión: va en su propio grupo.
+tarea = sys.argv[1] if len(sys.argv) > 1 else None
+ya_fallaban = set()
+if len(sys.argv) > 2:
+    ya_fallaban = set(re.findall(r"^(?:FAIL|ERROR): \S+ \(([\w.]+)\)", open(sys.argv[2], encoding="utf-8", errors="replace").read(), re.M))
 impresas = set()  # los subTest repiten el mismo bloque: una línea por falla distinta
+propias, regresiones, previas = [], [], []
 for b in re.split(r"\n=+\n", t):
-    m = re.match(r"(FAIL|ERROR): (\S+)", b.strip())
+    m = re.match(r"(FAIL|ERROR): (\S+)(?: \(([\w.]+)\))?", b.strip())
     if m:
         linea = f"- {m.group(1)} {m.group(2)}: {excepcion((b.split(chr(10)+'-'*70) + [''])[1].splitlines())}"
-        if linea not in impresas:
-            impresas.add(linea); print(linea)
+        if linea in impresas: continue
+        impresas.add(linea)
+        ajena = tarea and m.group(3) and not m.group(3).startswith(tarea + ".")
+        if not ajena: propias.append(linea)
+        elif m.group(3) in ya_fallaban: previas.append(linea)
+        else: regresiones.append(linea)
+if tarea is None:
+    print("\n".join(propias))
+else:
+    if propias:
+        print("De los tests de la tarea:"); print("\n".join(propias))
+    if regresiones:
+        print("REGRESIONES — tests de tareas anteriores que pasaban antes de tu cambio y ahora fallan."
+              " Son parte del criterio aunque no sean de esta tarea: tu código tiene que dejarlos"
+              " verdes sin tocarlos. Si te parece que contradicen el enunciado, escribí IMPOSIBLE.")
+        print("\n".join(regresiones))
+    if previas:
+        print("Otros tests que ya fallaban antes de la tarea (la suite igual tiene que quedar verde):")
+        print("\n".join(previas))
 vistos = []
 for m in re.finditer(r"Exception occurred during processing of request.*?\n(.*?)\n-{40}", t, re.S):
     e = excepcion(m.group(1).splitlines())
