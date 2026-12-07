@@ -172,3 +172,23 @@ TA toma una línea base antes del primer intento y el resumen separa «de la tar
 «REGRESIONES … son parte del criterio»; el pedido dice que el criterio es la suite entera.
 Validado contra la salida real de T06a: clasifica las cuatro como regresiones. A no cambia
 (su arnés está pre-registrado el 2026-12-03).
+
+## Ola 4: resultado (2026-12-07, terminó 17:57)
+
+Límites sincronizados (ejecutor 241k), `_plataforma.sh` activo (0 fallas de plataforma en la ola).
+
+| brazo | integradas | juez | qué pasó |
+|---|---|---|---|
+| M | 0 | 5/10 | T05 en punto muerto: rompió `test_sirve_la_pagina_inicial_en_utf8` dos veces; para y pide persona |
+| A | 6 de 7 | 5/10 | sus propios tests aprueban código que no cumple: catálogo sin categorías, ficha ausente, `GET /?q=` 404 |
+| TA | 4 de 7 (T05, T06b, T08a, T08b) | 5/10 | T06a: rompe 4 tests de T03 y los descarta («no son de esta tarea»); T07a: un test de D3, «el test tiene un bug»; T07b arrastra a ambas |
+
+Juez auditado antes de leerlo: con el proyecto de TA, `GET /` da 200 y `GET /?q=x` da 404
+(T07b no integrada); el 404 que informa el juez es el de la búsqueda, y la falta de categorías
+es T06a. El juez mide lo que falta, no un desajuste de rutas.
+
+Lectura: los tres empatan en la base. A confirma lo de la ola 1 (sus verdes no valen ante el
+juez). TA pierde por **cómo Qwen lee la retroalimentación**, no por el oráculo: en los dos
+rojos tenía delante el motivo y lo descartó. La ola 5 corre con regresiones separadas, el
+assert y el ítem del contrato en el reintento. **Desde la ola 5 TA queda congelado**: la
+comparación primaria pasa a ser las olas 5, 6 y 7; las olas 1 a 4 son de ajuste.

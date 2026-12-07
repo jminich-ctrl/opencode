@@ -35,13 +35,18 @@ rm -rf "$P"; cp -R "$ORIGEN" "$P"; cd "$P" || exit 1
 # --allow-empty: si <checkout> ya es un repo limpio (ta_brazo.sh), no hay nada que commitear.
 git init -q && git add -A && git -c user.name=ta -c user.email=ta@local commit -q --allow-empty -m "punto de partida" || exit 1
 SHA="$(shasum -a 256 "$TEST" | cut -d' ' -f1)"
+MOD="$(printf '%s' "${TEST%.py}" | tr / .)"
+# Línea base: qué fallaba antes de la tarea, para que el reintento distinga una REGRESIÓN (un
+# test que andaba y el agente rompió) de lo que ya estaba rojo. Medido en la ola 4: Qwen
+# rompió cuatro tests de T03 en T06a y tres veces los descartó como «no son de esta tarea».
+perl -e 'alarm 600; exec @ARGV' python3 -m unittest discover -s tests -t . > "$SAL/linea-base.txt" 2>&1
 ENUNCIADO="$(ls tareas/"$ID"-*.md | head -1)"
 
 veredicto() {
   local salida fuera
   [ "$(shasum -a 256 "$TEST" | cut -d' ' -f1)" = "$SHA" ] || { echo "modificó el test del arquitecto ($TEST): está prohibido"; return 1; }
   if ! salida="$(perl -e 'alarm 600; exec @ARGV' python3 -m unittest discover -s tests -t . 2>&1)"; then
-    lista="$(printf '%s\n' "$salida" | python3 "$AQUI/ta_extraer_fallas.py" | head -40)"
+    lista="$(printf '%s\n' "$salida" | python3 "$AQUI/ta_extraer_fallas.py" "$MOD" "$SAL/linea-base.txt" | head -40)"
     # Sin bloques FAIL/ERROR (p. ej. un import roto en el descubrimiento): va la cola cruda.
     [ -n "$lista" ] || lista="$(printf '%s' "$salida" | tail -15)"
     printf 'la suite no pasa. Tests que fallan, con su error:\n%s\n\nResumen: %s' "$lista" "$(printf '%s' "$salida" | tail -1)"
@@ -66,9 +71,9 @@ for intento in $(seq 1 "$INTENTOS"); do
   pedido="${motivo:+Tu intento anterior YA ESTÁ APLICADO en este directorio: partí de ese código, no lo reescribas desde cero. Falló así:
 $motivo
 
-Corregí eso. Podés correr sólo los tests de la tarea con 'python3 -m unittest $(printf '%s' "${TEST%.py}" | tr / .)' para verlos con detalle.
+Corregí eso. Para ver el detalle podés correr un módulo solo ('python3 -m unittest $MOD'), pero terminaste únicamente cuando la suite ENTERA pasa.
 
-}Implementá la tarea de abajo. Podés tocar sólo: $(printf '%s' "$PERMITIDOS" | tr '\n' ' '). Los tests de aceptación ya están escritos en '$TEST' y NO se tocan: son el criterio. Si el enunciado y los tests se contradicen, escribí IMPOSIBLE: <motivo> y pará. Al terminar corré 'python3 -m unittest discover -s tests -t .' y mostrá su salida real.
+}Implementá la tarea de abajo. Podés tocar sólo: $(printf '%s' "$PERMITIDOS" | tr '\n' ' '). Los tests de aceptación ya están escritos en '$TEST' y NO se tocan. El criterio es la suite ENTERA verde: tus tests y también los de tareas anteriores, que tampoco se tocan; romper uno que andaba es una falla de tu código. Si el enunciado y los tests se contradicen, escribí IMPOSIBLE: <motivo> y pará. Al terminar corré 'python3 -m unittest discover -s tests -t .' y mostrá su salida real.
 
 $(cat "$ENUNCIADO")"
   t0=$(date +%s)
