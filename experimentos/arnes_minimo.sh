@@ -37,6 +37,8 @@ EOF
 }
 
 con_limite() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+# Una falla de ColabHive (salida degenerada, error de API) no gasta un intento del agente.
+. "$(cd "$(dirname "$0")" && pwd)/_plataforma.sh"
 
 veredicto() {  # $1 archivos permitidos (separados por coma o espacio), $2 test
   local permitidos fuera
@@ -69,8 +71,9 @@ No repitas ese camino.
 $(cat "$enunciado")"
     t0=$(date +%s)
     COMO=(--agent ejecutor); [ -n "${MODELO:-}" ] && COMO+=(--model "$MODELO")
-    con_limite "$LIMITE" opencode run "${COMO[@]}" "$pedido" < /dev/null \
-      > "$LOGS/$id-intento$intento.log" 2>&1
+    ya_verde() { veredicto "$archivos" "$test"; }
+    intento_de_agente "$LOGS/$id-intento$intento.log" ya_verde \
+      con_limite "$LIMITE" opencode run "${COMO[@]}" "$pedido" < /dev/null
     if motivo="$(veredicto "$archivos" "$test")"; then
       echo "  ✓ intento $intento verde en $(( $(date +%s) - t0 ))s"; ok=1; break
     fi

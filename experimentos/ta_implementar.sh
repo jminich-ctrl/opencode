@@ -25,6 +25,8 @@ export PYTHONDONTWRITEBYTECODE=1
 ORIGEN="$(cd "${1:?falta el checkout}" && pwd)"; ID="${2:?falta la tarea}"
 OBJ="${3:?falta el objetivo}"; TEST="${4:?falta el test}"; SAL="${5:?falta la salida}"
 AQUI="$(cd "$(dirname "$0")" && pwd)"
+# Una falla de ColabHive (salida degenerada, error de API) no gasta un intento del agente.
+. "$AQUI/_plataforma.sh"
 INTENTOS="${INTENTOS:-3}"; LIMITE="${LIMITE_AGENTE:-1200}"
 # OBJETIVOS: todos los archivos de la tarea (coma o espacio), si son más de uno.
 PERMITIDOS="$(printf '%s' "${OBJETIVOS:-$OBJ}" | tr ', ' '\n\n' | grep -v '^$')"
@@ -70,8 +72,8 @@ Corregí eso. Podés correr sólo los tests de la tarea con 'python3 -m unittest
 
 $(cat "$ENUNCIADO")"
   t0=$(date +%s)
-  perl -e 'alarm shift; exec @ARGV' "$LIMITE" opencode run --agent ejecutor "$pedido" < /dev/null \
-    > "$SAL/intento$intento.log" 2>&1
+  intento_de_agente "$SAL/intento$intento.log" veredicto \
+    perl -e 'alarm shift; exec @ARGV' "$LIMITE" opencode run --agent ejecutor "$pedido" < /dev/null
   if motivo="$(veredicto)"; then
     echo "verde en el intento $intento ($(( $(date +%s) - t0 ))s)" | tee "$SAL/veredicto.txt"
     cp "$OBJ" "$SAL/impl.py"; ok=1; break

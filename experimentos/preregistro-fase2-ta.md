@@ -143,3 +143,17 @@ con el bug del extractor de fallas. No se juzgó. Hasta el corte, con 31k de con
 
 La ola 3 arrancó al cortar: M, A y TA, límites sincronizados (ejecutor 241k) y
 `ta_extraer_fallas.py` en el reintento de TA.
+
+## Ola 3: cortada (2026-12-07 ~15:10), decisión con Jose
+
+- **M** no arrancó: el preflight encontró al revisor (Qwen3.8-27B) mandando sólo keep-alive.
+- **TA** perdió T05 entera por la plataforma (dos salidas de 4000 «!» y un error de API: Qwen
+  nunca trabajó), y con ella todo lo que depende de T05.
+- **A:** T05 verde, T06a roja; estaba en T06b.
+
+Fallas de plataforma contadas en los logs: ola 1 0, ola 2 5 (≈20 %), ola 3 5 (≈30 %).
+Desde la ola 4 los brazos A y TA usan `experimentos/_plataforma.sh`: una falla de la
+plataforma con el veredicto rojo se repite (hasta 2 veces, 60 s de espera) sin gastar un
+intento. El lanzador sincroniza los límites antes de arrancar y registra bien el código de
+salida de cada brazo (antes `rc=$?` leía el de `date`). El k = 3 de la comparación
+primaria arranca en la ola 4.
