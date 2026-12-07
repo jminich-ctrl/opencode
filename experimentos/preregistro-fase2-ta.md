@@ -62,3 +62,16 @@ deja como está: es parte del encargo congelado, y se anota si decide algo.
 - TA > M en las tres corridas: 60 %.
 
 Si TA no supera a M, el plan no se adopta y se publica igual.
+
+## Desvío del 2026-12-06
+
+- La primera ola se cortó y se descartó (`fase2-ta-ESTADO.md`): el ejecutor de TA no
+  arrancaba por un bug del script, arreglado en `b409695`.
+- **M no arranca** sin cambiar la config de OpenCode: su chequeo previo frena porque Qwen3-8B,
+  CodeScout-14B, CodeScout-1.7B y openhands declaran más contexto que el servido. **Ninguno de
+  esos modelos lo usa ningún brazo**; el ejecutor y el autor de tests (Qwen3-Coder-30B) están
+  declarados de menos, que no rompe nada. Es un rojo del método más ancho que el defecto, y se
+  anota como hallazgo. El arreglo (`sync_limits.py --activa --write`) toca la config y espera
+  la decisión de Jose.
+- Mientras tanto las olas corren con **A y TA**; M entra cuando se destrabe, con sus propias
+  tres corridas sobre la misma base. La comparación primaria TA contra M queda pendiente de eso.
