@@ -75,3 +75,22 @@ Si TA no supera a M, el plan no se adopta y se publica igual.
   la decisión de Jose.
 - Mientras tanto las olas corren con **A y TA**; M entra cuando se destrabe, con sus propias
   tres corridas sobre la misma base. La comparación primaria TA contra M queda pendiente de eso.
+
+## Ola 1 (A y TA), terminada el 2026-12-07
+
+| brazo | integradas (de 7) | juez (de 10; la base da 5) | horas |
+|---|---|---|---|
+| A | 5 (T05, T06b, T07b, T08a, T08b) | **5** | 12,3 |
+| TA | 5 (T05, T07a, T07b, T08a, T08b) | **6** | 12,5 |
+
+- **A integró 5 tareas y el juez no ve ninguna mejora sobre la base**: `GET /` con consulta
+  devuelve 404, no hay categorías, ni enlaces a fichas. Sus propios tests pasaban: es el
+  test que escribe el mismo agente aprobándose a sí mismo, medido punta a punta.
+- **TA** gana `contrato_inicio_get`. Pierde `catalogo`, `contrato_enlace_get_ficha` y `ficha`
+  en cascada porque **T06a y T06b no se integraron** (tarjetas, categoría y formulario): el
+  ejecutor repitió el mismo rojo tres veces —en T06a rompe el formato de precio de T03, en
+  T06b acepta fotos `http://` y no recorta la categoría—. `buscar` falla en una coincidencia.
+- Con reintentos desde cero y la cola de 30 líneas, Qwen no convergió. Por eso, **desde la ola
+  2, `ta_implementar.sh` reanuda** el intento anterior y le da la lista de tests que fallan
+  con su error (desvío de diseño, fijado antes de lanzar la ola 2). La ola 1 queda medida con
+  la versión vieja.

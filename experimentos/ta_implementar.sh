@@ -11,7 +11,12 @@
 #   2. la suite entera verde (`python3 -m unittest discover -s tests -t .`);
 #   3. lo que cambió ⊆ {objetivo}. Las bases `*.sqlite3` no cuentan: un test de T01 deja una
 #      en la raíz cuando T04 está implementada, y no es del agente.
-# Hasta 3 intentos, cada uno desde cero con el motivo del anterior. Deja en <salida>/impl.py
+# Hasta 3 intentos. Desde el 2026-12-07 el reintento REANUDA: parte del código del intento
+# anterior (se restauran sólo el test protegido y lo que tocó fuera de alcance) y recibe la
+# lista completa de tests que fallan con su error. Medido en la ola 1 de la fase 2: con
+# reintentos desde cero y la cola de 30 líneas, Qwen repitió el mismo rojo tres veces en T06a
+# y T06b. La evidencia externa (Mathews y Nagappan 2024) dice que casi todo se arregla en la
+# 1.ª o 2.ª corrección cuando el modelo ve qué falló. Deja en <salida>/impl.py
 # la implementación del intento verde, y en <salida>/veredicto.txt el resultado.
 # No usa nada de scripts/: el método no entra en este brazo.
 set -u
@@ -32,7 +37,17 @@ veredicto() {
   local salida fuera
   [ "$(shasum -a 256 "$TEST" | cut -d' ' -f1)" = "$SHA" ] || { echo "modificó el test del arquitecto ($TEST): está prohibido"; return 1; }
   if ! salida="$(perl -e 'alarm 600; exec @ARGV' python3 -m unittest discover -s tests -t . 2>&1)"; then
-    printf 'la suite no pasa:\n%s' "$(printf '%s' "$salida" | tail -30)"; return 1; fi
+    printf 'la suite no pasa. Tests que fallan, con su error:\n%s\n\nResumen: %s' \
+      "$(printf '%s\n' "$salida" | python3 -c '
+import re, sys
+t = sys.stdin.read()
+bloques = re.split(r"\n=+\n", t)
+for b in bloques:
+    m = re.match(r"(FAIL|ERROR): (\S+)", b.strip())
+    if not m: continue
+    err = [l for l in b.splitlines() if re.match(r"\s*\w*(Error|Exception)\b", l)]
+    print(f"- {m.group(1)} {m.group(2)}: {(err[-1].strip() if err else "")[:300]}")
+' | head -40)" "$(printf '%s' "$salida" | tail -1)"; return 1; fi
   fuera="$( { git diff --name-only; git ls-files --others --exclude-standard; } \
             | grep -vE '(^|/)__pycache__/|\.pyc$|\.sqlite3$' | sort -u | grep -vxF -f <(printf '%s\n' "$PERMITIDOS") || true)"
   [ -z "$fuera" ] || { printf 'tocó archivos fuera de la tarea:\n%s' "$fuera"; return 1; }
@@ -41,9 +56,19 @@ veredicto() {
 
 motivo=""; ok=0
 for intento in $(seq 1 "$INTENTOS"); do
-  git checkout -q -- . ; git clean -qfd >/dev/null
-  pedido="${motivo:+Un intento anterior falló así:
+  if [ "$intento" = "1" ]; then
+    git checkout -q -- . ; git clean -qfd >/dev/null
+  else
+    # Reanudar: queda el código del intento anterior. Se restaura sólo lo que no es suyo.
+    git checkout -q -- "$TEST"
+    { git diff --name-only; git ls-files --others --exclude-standard; } \
+      | grep -vxF -f <(printf '%s\n' "$PERMITIDOS") | grep -vE '\.sqlite3$' \
+      | while IFS= read -r f; do git checkout -q -- "$f" 2>/dev/null || rm -f "$f"; done
+  fi
+  pedido="${motivo:+Tu intento anterior YA ESTÁ APLICADO en este directorio: partí de ese código, no lo reescribas desde cero. Falló así:
 $motivo
+
+Corregí eso. Podés correr sólo los tests de la tarea con 'python3 -m unittest $(printf '%s' "${TEST%.py}" | tr / .)' para verlos con detalle.
 
 }Implementá la tarea de abajo. Podés tocar sólo: $(printf '%s' "$PERMITIDOS" | tr '\n' ' '). Los tests de aceptación ya están escritos en '$TEST' y NO se tocan: son el criterio. Si el enunciado y los tests se contradicen, escribí IMPOSIBLE: <motivo> y pará. Al terminar corré 'python3 -m unittest discover -s tests -t .' y mostrá su salida real.
 
