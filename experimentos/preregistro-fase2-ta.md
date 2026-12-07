@@ -94,3 +94,25 @@ Si TA no supera a M, el plan no se adopta y se publica igual.
   2, `ta_implementar.sh` reanuda** el intento anterior y le da la lista de tests que fallan
   con su error (desvío de diseño, fijado antes de lanzar la ola 2). La ola 1 queda medida con
   la versión vieja.
+
+## Desvío 2 (2026-12-07, durante la ola 2): M se destraba sin tocar a A ni a TA
+
+Decidido con Jose. El preflight de M frenaba por cuatro modelos que ningún brazo usa
+(Qwen3-8B, CodeScout-14B, CodeScout-1.7B, openhands-lm-32b), declarados ~1000 tokens por
+encima del `max_model_len` real. Se bajaron **sólo esos cuatro** en
+`colabhive-opencode/config/opencode.json` (respaldo: `opencode.json.respaldo-20261207`, la
+config no está en git). Verificado: `contexto_de_mas` sobre la salida de
+`sync_limits.py --activa` queda vacío, y con la línea vieja la sigue detectando.
+
+**Lo que NO se cambió, a propósito:** el ejecutor (Qwen3-Coder-30B-A3B) está declarado con
+`limit.context` 31000 y ColabHive sirve 262144. Subirlo entre olas haría la ola 3 no
+comparable con la 1 y la 2. Se mide después, como experimento propio (mismos brazos, sólo
+cambia el contexto). Es la sospecha más fuerte de por qué Qwen falla en tareas largas en
+todos los brazos.
+
+**Arreglo del brazo TA desde la ola 3:** el resumen de fallas del reintento salía vacío para
+excepciones sin sufijo `Error` (p. ej. `http.client.RemoteDisconnected`) y no mostraba las
+excepciones del servidor HTTP. En T06b de la ola 2 el error real era
+`TypeError: crear_aviso() takes 4 positional arguments but 6 were given` en `src/web.py:91`
+y Qwen nunca lo vio. Pasa a `experimentos/ta_extraer_fallas.py`. Es un bug de la
+retroalimentación, no un cambio de diseño; la ola 3 de TA corre con él.
