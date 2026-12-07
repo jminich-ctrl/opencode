@@ -129,3 +129,17 @@ olas 1 y 2 (A y TA) quedan como el dato con 31k. **Desde la ola 3 se corre un k 
 los tres brazos, M, A y TA, con los límites sincronizados**, y la comparación primaria es
 entre los tres en esas olas. Contraste secundario, sin pre-registrar diferencia: A y TA con
 31k (olas 1–2) contra A y TA con 241k (olas 3–5).
+
+## Ola 2: cortada (2026-12-07 13:03), decisión con Jose
+
+Cortada a las 3 h 10 min porque ya no medía la comparación primaria (desvío 3) y su TA corría
+con el bug del extractor de fallas. No se juzgó. Hasta el corte, con 31k de contexto:
+
+- **A:** T05, T06a y T06b rojas tras 3 intentos; estaba en T07a. 0 integradas.
+- **TA:** T05 roja (3.er intento por alcance: dejó `test.db`), **T06a verde en el 2.º intento**
+  (el reintento que reanuda: en la ola 1 había fallado 3 veces desde cero), T06b roja (arrastra
+  T05: `crear_aviso` con la firma vieja; el `TypeError` del servidor no le llegó a Qwen),
+  T07a integrada; estaba en T07b.
+
+La ola 3 arrancó al cortar: M, A y TA, límites sincronizados (ejecutor 241k) y
+`ta_extraer_fallas.py` en el reintento de TA.

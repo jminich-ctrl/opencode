@@ -16,13 +16,15 @@
 # lista completa de tests que fallan con su error. Medido en la ola 1 de la fase 2: con
 # reintentos desde cero y la cola de 30 líneas, Qwen repitió el mismo rojo tres veces en T06a
 # y T06b. La evidencia externa (Mathews y Nagappan 2024) dice que casi todo se arregla en la
-# 1.ª o 2.ª corrección cuando el modelo ve qué falló. Deja en <salida>/impl.py
+# 1.ª o 2.ª corrección cuando el modelo ve qué falló. Desde la ola 3 (2026-12-07) el resumen
+# de fallas lo hace ta_extraer_fallas.py, que incluye las excepciones del servidor. Deja en <salida>/impl.py
 # la implementación del intento verde, y en <salida>/veredicto.txt el resultado.
 # No usa nada de scripts/: el método no entra en este brazo.
 set -u
 export PYTHONDONTWRITEBYTECODE=1
 ORIGEN="$(cd "${1:?falta el checkout}" && pwd)"; ID="${2:?falta la tarea}"
 OBJ="${3:?falta el objetivo}"; TEST="${4:?falta el test}"; SAL="${5:?falta la salida}"
+AQUI="$(cd "$(dirname "$0")" && pwd)"
 INTENTOS="${INTENTOS:-3}"; LIMITE="${LIMITE_AGENTE:-1200}"
 # OBJETIVOS: todos los archivos de la tarea (coma o espacio), si son más de uno.
 PERMITIDOS="$(printf '%s' "${OBJETIVOS:-$OBJ}" | tr ', ' '\n\n' | grep -v '^$')"
@@ -37,17 +39,11 @@ veredicto() {
   local salida fuera
   [ "$(shasum -a 256 "$TEST" | cut -d' ' -f1)" = "$SHA" ] || { echo "modificó el test del arquitecto ($TEST): está prohibido"; return 1; }
   if ! salida="$(perl -e 'alarm 600; exec @ARGV' python3 -m unittest discover -s tests -t . 2>&1)"; then
-    printf 'la suite no pasa. Tests que fallan, con su error:\n%s\n\nResumen: %s' \
-      "$(printf '%s\n' "$salida" | python3 -c '
-import re, sys
-t = sys.stdin.read()
-bloques = re.split(r"\n=+\n", t)
-for b in bloques:
-    m = re.match(r"(FAIL|ERROR): (\S+)", b.strip())
-    if not m: continue
-    err = [l for l in b.splitlines() if re.match(r"\s*\w*(Error|Exception)\b", l)]
-    print(f"- {m.group(1)} {m.group(2)}: {(err[-1].strip() if err else "")[:300]}")
-' | head -40)" "$(printf '%s' "$salida" | tail -1)"; return 1; fi
+    lista="$(printf '%s\n' "$salida" | python3 "$AQUI/ta_extraer_fallas.py" | head -40)"
+    # Sin bloques FAIL/ERROR (p. ej. un import roto en el descubrimiento): va la cola cruda.
+    [ -n "$lista" ] || lista="$(printf '%s' "$salida" | tail -15)"
+    printf 'la suite no pasa. Tests que fallan, con su error:\n%s\n\nResumen: %s' "$lista" "$(printf '%s' "$salida" | tail -1)"
+    return 1; fi
   fuera="$( { git diff --name-only; git ls-files --others --exclude-standard; } \
             | grep -vE '(^|/)__pycache__/|\.pyc$|\.sqlite3$' | sort -u | grep -vxF -f <(printf '%s\n' "$PERMITIDOS") || true)"
   [ -z "$fuera" ] || { printf 'tocó archivos fuera de la tarea:\n%s' "$fuera"; return 1; }
