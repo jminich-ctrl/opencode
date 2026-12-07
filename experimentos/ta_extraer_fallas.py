@@ -30,6 +30,32 @@ tarea = sys.argv[1] if len(sys.argv) > 1 else None
 ya_fallaban = set()
 if len(sys.argv) > 2:
     ya_fallaban = set(re.findall(r"^(?:FAIL|ERROR): \S+ \(([\w.]+)\)", open(sys.argv[2], encoding="utf-8", errors="replace").read(), re.M))
+
+import ast, functools
+@functools.lru_cache(maxsize=None)
+def _arbol(ruta):
+    try:
+        return ast.parse(open(ruta, encoding="utf-8").read())
+    except Exception:
+        return None
+
+def contexto(nombre, lugar):
+    """La línea del assert que falló y el docstring del test, que cita el ítem del contrato."""
+    m = re.match(r"(tests/[^:]+):(\d+)", lugar or "")
+    if not m: return ""
+    ruta, n = m.group(1), int(m.group(2))
+    partes = []
+    try:
+        partes.append("assert: " + open(ruta, encoding="utf-8").read().splitlines()[n - 1].strip())
+    except Exception:
+        pass
+    arbol = _arbol(ruta)
+    if arbol:
+        for f in ast.walk(arbol):
+            if isinstance(f, ast.FunctionDef) and f.name == nombre and ast.get_docstring(f):
+                partes.append("verifica: " + " ".join(ast.get_docstring(f).split())[:250]); break
+    return ("\n    " + "\n    ".join(partes)) if partes else ""
+
 impresas = set()  # los subTest repiten el mismo bloque: una línea por falla distinta
 propias, regresiones, previas = [], [], []
 for b in re.split(r"\n=+\n", t):
@@ -38,6 +64,8 @@ for b in re.split(r"\n=+\n", t):
         linea = f"- {m.group(1)} {m.group(2)}: {excepcion((b.split(chr(10)+'-'*70) + [''])[1].splitlines())}"
         if linea in impresas: continue
         impresas.add(linea)
+        if tarea:  # con argumentos (desde la ola 5): qué assert y qué ítem del contrato
+            linea += contexto(m.group(2), (re.search(r"\[(tests/[^\]]+)\]", linea) or [None, ""])[1])
         ajena = tarea and m.group(3) and not m.group(3).startswith(tarea + ".")
         if not ajena: propias.append(linea)
         elif m.group(3) in ya_fallaban: previas.append(linea)
