@@ -157,3 +157,8 @@ plataforma con el veredicto rojo se repite (hasta 2 veces, 60 s de espera) sin g
 intento. El lanzador sincroniza los límites antes de arrancar y registra bien el código de
 salida de cada brazo (antes `rc=$?` leía el de `date`). El k = 3 de la comparación
 primaria arranca en la ola 4.
+
+Nota (ola 4, 15:35): `ta_extraer_fallas.py` mostraba sólo la última línea de un assert
+(«None» en vez de «Lists differ: [None, ''] != [None, None]») y repetía los subTest. Se
+corrigió durante la ola (commit ed3f365); el archivo se lee en cada intento, así que rige desde
+los reintentos posteriores a esa hora. Arreglo de retroalimentación, no de diseño.
