@@ -2750,6 +2750,14 @@ class TestLaCuraEstaConectadaAlProceso(unittest.TestCase):
         self.assertIn("contexto_de_mas", tramo,
                       "correr-todo frena por cualquier diferencia, también por declarar de menos")
 
+    def test_correr_todo_sincroniza_solo(self):
+        """2026-12-07, decisión de Jose: los límites se sincronizan solos. El ejecutor corrió
+        semanas declarado con 31000 y servido con 262144 porque el preflight sólo avisaba."""
+        texto = codigo_de(SCRIPTS / "correr-todo.sh")
+        ejecuta = [l for l in texto.splitlines()
+                   if "sync_limits.py" in l and "--write" in l and "echo" not in l]
+        self.assertTrue(ejecuta, "correr-todo.sh no corre sync_limits.py --write: sólo lo sugiere")
+
     def test_el_400_de_contexto_se_atribuye_a_la_plataforma(self):
         d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-ctx-"))
         self.addCleanup(tirar_dir, d)

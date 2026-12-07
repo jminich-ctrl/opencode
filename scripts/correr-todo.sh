@@ -237,18 +237,25 @@ fi
 # `sync_limits.py` existía desde hacía semanas y hasta estaba nombrado en INFRAESTRUCTURA.md
 # como la respuesta exacta a ese 400, pero era un paso manual de un runbook. Una cura que
 # depende de que alguien se acuerde no es parte del método: es documentación.
+# Desde el 2026-12-07 se sincroniza SOLO, en las dos direcciones (decisión de Jose): los
+# límites declarados tienen que ser los que la plataforma sirve. Declarar de menos no da un
+# 400, pero le recorta la memoria al agente: el ejecutor corrió semanas declarado con 31000
+# y servido con 262144, y OpenCode compactaba la conversación a 1/8 de lo que tenía.
 if [ "$SOLO_VER" != "1" ] && [ -f "$AQUI/../colabhive/scripts/sync_limits.py" ]; then
   DRIFT_TODO="$(python3 "$AQUI/../colabhive/scripts/sync_limits.py" --activa 2>/dev/null | grep -E '^  →' || true)"
-  # Sólo frena el contexto declarado DE MÁS (T23): de menos no produce ningún 400.
-  DRIFT="$(printf '%s\n' "$DRIFT_TODO" | contexto_de_mas)"
-  if [ -n "$DRIFT_TODO" ] && [ -z "$DRIFT" ]; then
-    echo "  · aviso: la plataforma sirve más contexto que el declarado; no rompe nada:"
-    printf '%s\n' "$DRIFT_TODO" | head -6 | sed 's/^/    /'
+  if [ -n "$DRIFT_TODO" ]; then
+    echo "  · sincronizo los limit.context con lo que sirve la plataforma:"
+    printf '%s\n' "$DRIFT_TODO" | head -12 | sed 's/^/    /'
+    python3 "$AQUI/../colabhive/scripts/sync_limits.py" --activa --write >/dev/null 2>&1 \
+      || echo "  ⊘ sync_limits.py --write falló: los límites NO se sincronizaron" >&2
+    DRIFT_TODO="$(python3 "$AQUI/../colabhive/scripts/sync_limits.py" --activa 2>/dev/null | grep -E '^  →' || true)"
   fi
+  # Lo que quede DE MÁS después de escribir sí frena: cada tarea moriría con un 400 (T23).
+  DRIFT="$(printf '%s\n' "$DRIFT_TODO" | contexto_de_mas)"
   if [ -n "$DRIFT" ]; then
-    echo "✗ hay contextos declarados MAYORES que los que sirve la plataforma:" >&2
+    echo "✗ quedaron contextos declarados MAYORES que los que sirve la plataforma, aun después de sincronizar:" >&2
     echo "$DRIFT" | head -6 | sed 's/^/  /' >&2
-    echo "  Cada tarea moriría con un 400 que no se parece a su causa. Corregilo con:" >&2
+    echo "  Cada tarea moriría con un 400 que no se parece a su causa. Mirá la salida de:" >&2
     echo "    python3 $AQUI/../colabhive/scripts/sync_limits.py --activa --write" >&2
     exit 1
   fi

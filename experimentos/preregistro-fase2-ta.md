@@ -116,3 +116,16 @@ excepciones del servidor HTTP. En T06b de la ola 2 el error real era
 `TypeError: crear_aviso() takes 4 positional arguments but 6 were given` en `src/web.py:91`
 y Qwen nunca lo vio. Pasa a `experimentos/ta_extraer_fallas.py`. Es un bug de la
 retroalimentación, no un cambio de diseño; la ola 3 de TA corre con él.
+
+## Desvío 3 (2026-12-07): los límites se sincronizan solos — reemplaza parte del desvío 2
+
+Jose decidió: «tenemos que usar los límites declarados, sincronizarlos automáticamente».
+`correr-todo.sh` ya no sólo avisa: corre `sync_limits.py --activa --write` en el preflight y
+frena únicamente si después de escribir queda algo declarado de más. Para las olas, el
+lanzador corre el mismo sync antes de arrancar, así A y TA también lo reciben.
+
+Consecuencia para el diseño: el ejecutor pasa de 31000 a 241000 de contexto declarado. Las
+olas 1 y 2 (A y TA) quedan como el dato con 31k. **Desde la ola 3 se corre un k = 3 nuevo de
+los tres brazos, M, A y TA, con los límites sincronizados**, y la comparación primaria es
+entre los tres en esas olas. Contraste secundario, sin pre-registrar diferencia: A y TA con
+31k (olas 1–2) contra A y TA con 241k (olas 3–5).
