@@ -216,3 +216,14 @@ Ola 6, M (22:20 aprox.): T05 roja en el intento 1 y, al reintentar, el preflight
 revisor (Qwen3.8-27B) sin responder: «no se lanza el plan». Corte de la plataforma → según
 la regla del pre-registro esta corrida de M se anula y se repite una vez, después de la ola 7
 (en `ola6M/`), con el mismo método.
+
+## Ola 6: resultado (2026-12-08, terminó 01:03) — segunda de la comparación primaria
+
+| brazo | integradas | juez | qué pasó |
+|---|---|---|---|
+| M | — | (5/10, anulada) | el revisor dejó de responder al reintentar T05; se repite en `ola6M/` |
+| A | 5 de 7 | 5/10 | igual que la base, por cuarta ola |
+| **TA** | 5 de 7 (T05, T06b, T07a, T07b, T08a) | **7/10** | mismas dos rojas que en la ola 5: T06a y T08b |
+
+Dos fallas de plataforma (salida degenerada), las dos repetidas por `_plataforma.sh` sin
+gastar intentos. Sin suspensiones de la máquina.
