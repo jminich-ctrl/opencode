@@ -250,8 +250,8 @@ T08a y T08b (5,4 h de reloj), todos repetidos sin gastar intentos.
 | A | 5 | 5 | 5 | 5/10 (= base) |
 
 - **TA supera a A en las tres corridas**, por 2 requisitos cada vez. A integra más tareas
-  (5–6 de 7) y no suma ni un requisito sobre la base en ninguna de las cuatro olas medidas
-  (1, 4, 5, 6, 7 contando la ola 1): sus tests propios aprueban código que no cumple.
+  (5–6 de 7) y no suma ni un requisito sobre la base en ninguna de las cinco olas juzgadas
+  (1, 4, 5, 6 y 7): sus tests propios aprueban código que no cumple.
 - TA es estable: las mismas cinco tareas integradas y los mismos tres requisitos perdidos
   (`catalogo`, `contrato_enlace_get_ficha`, `ficha`) en las tres olas. Los tres salen de las
   dos tareas que Qwen no logra: **T06a** (un test viejo de T03 fija `<li>` y la tarjeta nueva
