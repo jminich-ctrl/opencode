@@ -261,3 +261,7 @@ T08a y T08b (5,4 h de reloj), todos repetidos sin gastar intentos.
 
 M: la ola 5 es válida (5/10, punto muerto en T05 por `debug_test.py` fuera de alcance); las
 olas 6 y 7 se anularon por la plataforma y se repiten ahora (`ola6M/`, `ola7M/`).
+
+M, repetición de la ola 6 (`ola6M/`, 06:30–06:47): el preflight volvió a encontrar al
+revisor (Qwen3.8-27B) sin responder; no lanzó ninguna tarea. Agotada la única repetición que
+permite la regla, la corrida queda sin dato.
