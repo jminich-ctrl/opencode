@@ -14,13 +14,23 @@
 #      la copia. El EJECUTOR (ColabHive) implementa con `ta_implementar.sh`: test protegido
 #      por hash, suite verde, alcance ⊆ archivos de la tarea, hasta 3 intentos.
 #   4. Verde → merge y la tarea se marca hecha. Rojo → queda, y se sigue con la próxima.
+# Desde el 2026-12-08 (tanda 3, experimentos/preregistro-tanda3-ta.md):
+#   - el arquitecto puede corregir un test de una tarea ANTERIOR que el enunciado nuevo vuelve
+#     obsoleto (T06a: un test de T03 fija `<li>` y la tarea pide tarjetas `<article>`). Lo
+#     anota en sus decisiones; ese test viaja al tronco con el suyo y no puede perder métodos;
+#   - la validación exige que la referencia no toque nada fuera de la tarea: si la necesita,
+#     el oráculo pide algo que el ejecutor no puede hacer (T08b);
+#   - ARQ_MOTOR=opencode corre el arquitecto con `opencode run --model $MODELO_ARQ` (p. ej. un
+#     modelo de NVIDIA con ARQ_OPENCODE_CONFIG, que vale sólo para el arquitecto); por
+#     omisión, `claude -p`. Esa config debe poner `"external_directory": "deny"`: con `ask`,
+#     `opencode run` rechaza el permiso y CORTA la sesión (Nemotron Ultra en el piloto).
 # No usa nada de scripts/: el método no entra en este brazo.
 set -u
 export PYTHONDONTWRITEBYTECODE=1
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 P="$(cd "${1:?falta el proyecto}" && pwd)"
 REINTENTOS_ARQ="${REINTENTOS_ARQ:-2}"; LIMITE_ARQ="${LIMITE_ARQ:-1800}"
-MODELO_ARQ="${MODELO_ARQ:-claude-opus-5-5}"
+ARQ_MOTOR="${ARQ_MOTOR:-claude}"; MODELO_ARQ="${MODELO_ARQ:-claude-opus-5-5}"
 cd "$P" || exit 1
 git diff --quiet && git diff --cached --quiet || { echo "✗ el proyecto tiene cambios sin commitear" >&2; exit 1; }
 TRONCO="$(git rev-parse --abbrev-ref HEAD)"
@@ -40,8 +50,28 @@ EOF
 
 suite() { perl -e 'alarm 600; exec @ARGV' python3 -m unittest discover -s tests -t . 2>&1; }
 
+cambios_de() {  # $1 copia: archivos que difieren del tronco (cambiados o nuevos), sin generados
+  { git --git-dir="$P/.git" --work-tree="$1" diff --name-only HEAD
+    git --git-dir="$P/.git" --work-tree="$1" ls-files --others --exclude-standard; } \
+    | grep -vE '(^|/)__pycache__/|\.pyc$|\.sqlite3$' | sort -u
+}
+
+tests_tocados() {  # $1 copia, $2 test de la tarea: tests ANTERIORES que el arquitecto cambió
+  cambios_de "$1" | grep '^tests/.*\.py$' | grep -vxF "$2"
+}
+
 validar_oraculo() {  # $1 copia con referencia, $2 test, $3 archivos; imprime el motivo si falla
-  local salida previo m
+  local salida previo m fuera f
+  # Alcance de la referencia: lo que el ejecutor no puede tocar, la referencia tampoco.
+  fuera="$(cambios_de "$1" | grep -vxF -e "$2" -e "$enunciado" $(printf '%s' "$3" | tr ', ' '\n\n' | grep -v '^$' | sed 's/^/-e /') \
+          | grep -v '^tests/' || true)"
+  [ -z "$fuera" ] || { printf 'tu referencia toca %s, fuera de la tarea (sólo puede cambiar %s): el ejecutor no puede tocarlo, así que tus tests no pueden necesitarlo' "$(printf '%s' "$fuera" | tr '\n' ' ')" "$3"; return 1; }
+  for f in $(tests_tocados "$1" "$2"); do
+    [ -f "$P/$f" ] || { printf 'agregaste %s: sólo podés escribir %s y corregir tests existentes' "$f" "$2"; return 1; }
+    [ "$(grep -c '^ *def test' "$1/$f")" -ge "$(grep -c '^ *def test' "$P/$f")" ] \
+      || { printf 'el test anterior %s perdió métodos: se corrige lo que el enunciado nuevo contradice, no se borra' "$f"; return 1; }
+    grep -q "$f" "$1/$enunciado" || { printf 'cambiaste %s sin anotarlo en «## Decisiones del arquitecto» de %s' "$f" "$enunciado"; return 1; }
+  done
   if ! salida="$(cd "$1" && suite)"; then
     printf 'la suite no pasa con tu implementación de referencia:\n%s' "$(printf '%s' "$salida" | tail -25)"; return 1; fi
   previo="$(mktemp -d)"; cp -R "$P/." "$previo/"; cp "$1/$2" "$previo/$2"
@@ -66,12 +96,29 @@ $motivo
 1. Leé el enunciado entero, AGENTS.md, src/ y tests/. Si el enunciado deja algo ambiguo que un implementador podría resolver de dos formas, DECIDILO: agregá al final de $enunciado una sección «## Decisiones del arquitecto» con cada decisión en una línea, y testeala. No dejes requisitos sin verificar por ambiguos.
 2. Escribí $test con la clase que pide el enunciado. Verificá cada ítem del contrato y de tus decisiones; cada test cita en su docstring el ítem. No exijas nada que ni el enunciado ni tus decisiones fijen (nombres internos, atributos, textos no dados). Tests sin cuelgues: timeouts y cierre de servidores.
 3. Escribí una implementación de referencia en $archivos que pase tus tests y la suite entera. Es sólo para validarte: no se entrega.
-4. Corré 'python3 -m unittest discover -s tests -t .' y verificá que todo pase. No toques otros archivos.
+4. Si un test de una tarea ANTERIOR contradice este enunciado (fija algo que esta tarea cambia a propósito), corregí ese assert en su archivo, sin borrar métodos, y anotá en tus decisiones el archivo y por qué. Nunca para tapar un bug de tu referencia. El implementador va a seguir tus DECISIONES, no tu referencia: un assert viejo que exige una estructura que tus decisiones reemplazan (p. ej. «<li>» cuando las tarjetas pasan a ser «<article>») también es obsoleto aunque tu referencia lo cumpla, así que corregilo igual.
+5. Corré 'python3 -m unittest discover -s tests -t .' y verificá que todo pase. No toques otros archivos: tu referencia sólo puede cambiar $archivos.
 No leas nada fuera de este directorio."
-    ( cd "$copia" && perl -e 'alarm shift; exec @ARGV' "$LIMITE_ARQ" claude -p "$pedido" \
-        --model "$MODELO_ARQ" --permission-mode acceptEdits \
-        --allowedTools "Read" "Write" "Edit" "Glob" "Grep" "Bash(python3:*)" "Bash(ls:*)" \
-        < /dev/null > "$LOGS/$id-arquitecto$intento.log" 2>&1 )
+    # Una caída de la API (sobrecarga, 429, error de API) no gasta un intento del arquitecto:
+    # se repite hasta ARQ_PLATAFORMA_REPITE veces si no llegó a escribir el test. Medido en el
+    # piloto del 2026-12-08: Kimi por NVIDIA cortó con «Service temporarily overloaded».
+    for rep in $(seq 0 "${ARQ_PLATAFORMA_REPITE:-3}"); do
+      [ "$rep" = 0 ] || { rm -rf "${copia:?}"; cp -R "$P" "$copia"; rm -rf "$copia/.git"; }
+      if [ "$ARQ_MOTOR" = "opencode" ]; then
+        # ARQ_OPENCODE_CONFIG vale sólo para el arquitecto: el ejecutor sigue con su config.
+        ( cd "$copia" && env ${ARQ_OPENCODE_CONFIG:+OPENCODE_CONFIG="$ARQ_OPENCODE_CONFIG"} \
+            perl -e 'alarm shift; exec @ARGV' "$LIMITE_ARQ" opencode run --agent build \
+            --model "$MODELO_ARQ" "$pedido" < /dev/null > "$LOGS/$id-arquitecto$intento.log" 2>&1 )
+      else
+        ( cd "$copia" && perl -e 'alarm shift; exec @ARGV' "$LIMITE_ARQ" claude -p "$pedido" \
+            --model "$MODELO_ARQ" --permission-mode acceptEdits \
+            --allowedTools "Read" "Write" "Edit" "Glob" "Grep" "Bash(python3:*)" "Bash(ls:*)" \
+            < /dev/null > "$LOGS/$id-arquitecto$intento.log" 2>&1 )
+      fi
+      [ ! -f "$copia/$test" ] && grep -qE 'Service Unavailable|overloaded|Too Many Requests|rate limit|"type":"api_error"|ECONNRESET|socket hang up' "$LOGS/$id-arquitecto$intento.log" || break
+      mv "$LOGS/$id-arquitecto$intento.log" "$LOGS/$id-arquitecto$intento.plataforma$rep.log"
+      echo "  ⟳ arquitecto, intento $intento: falla de la plataforma, se repite sin contarlo"; sleep "${ARQ_PLATAFORMA_ESPERA:-60}"
+    done
     find "$copia" -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null
     if [ -f "$copia/$test" ] && motivo="$(validar_oraculo "$copia" "$test" "$archivos")"; then
       ok=1; break; fi
@@ -82,7 +129,9 @@ No leas nada fuera de este directorio."
   echo "  ✓ oráculo válido (intento $intento)"
   git checkout -q -B "ta/$id" "$TRONCO"
   mkdir -p "$(dirname "$test")"; cp "$copia/$test" "$test"; cp "$copia/$enunciado" "$enunciado"
-  git add "$test" "$enunciado" && git commit -qm "TA: oráculo de $id"
+  viejos="$(tests_tocados "$copia" "$test")"
+  for f in $viejos; do cp "$copia/$f" "$f"; echo "  ↻ el arquitecto corrigió $f"; done
+  git add "$test" "$enunciado" $viejos && git commit -qm "TA: oráculo de $id"
   objetivo="$(printf '%s' "$archivos" | tr ', ' '\n\n' | grep -v '^$' | head -1)"
   sal="$LOGS/$id-ejecutor"; rm -rf "$sal"
   OBJETIVOS="$archivos" bash "$AQUI/ta_implementar.sh" "$P" "$id" "$objetivo" "$test" "$sal"

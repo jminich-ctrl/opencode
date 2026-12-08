@@ -81,7 +81,12 @@ else:
               " verdes sin tocarlos. Si te parece que contradicen el enunciado, escribí IMPOSIBLE.")
         print("\n".join(regresiones))
     if previas:
-        print("Otros tests que ya fallaban antes de la tarea (la suite igual tiene que quedar verde):")
+        # En TA el tronco siempre está verde: un test anterior que falla en la línea base es uno
+        # que el arquitecto ajustó a ESTA tarea. Medido en el piloto del 2026-12-08: con la
+        # etiqueta «ya fallaban» Qwen ignoró dos veces el `<li>` que pedía el test corregido.
+        print("Tests de tareas anteriores AJUSTADOS A ESTA TAREA (fallaban antes de tu cambio porque"
+              " ya piden lo nuevo): son parte del criterio de esta tarea, tu código tiene que"
+              " dejarlos verdes sin tocarlos.")
         print("\n".join(previas))
 vistos = []
 for m in re.finditer(r"Exception occurred during processing of request.*?\n(.*?)\n-{40}", t, re.S):

@@ -1,0 +1,142 @@
+# Pre-registro — tanda 3 de TA: los arreglos pendientes y un arquitecto de NVIDIA
+
+Escrito el 2026-12-08, **antes** de lanzar la tanda. El piloto de abajo es exploratorio: sirve
+para elegir el modelo de NVIDIA y no cuenta como resultado. Lo que cambie después del commit
+que fija este documento con el modelo elegido es desvío.
+
+Lo pidió Jose el 2026-12-08: «resolver temas pendientes y lanzar otra tanda; usar un
+planificador de NVIDIA y un codificador open de ColabHive para ver si mejora la cosa».
+
+## De dónde se parte
+
+Fase 2 (`preregistro-fase2-ta.md`): TA, con Opus de arquitecto y `ta_brazo.sh` en `0c7c5ea`,
+integró 7 de 10 en las olas 5, 6 y 7. En las tres falló lo mismo:
+
+- **T06a**: el enunciado pide tarjetas `<article>`, y un test de T03 (`tests/test_vistas.py`)
+  exige `<li>`. Las dos cosas no pueden pasar a la vez. El ejecutor lo ve como una regresión
+  suya y no lo puede arreglar sin tocar un test.
+- **T08b**: es una **cascada de T06a**, no un problema propio. Las tarjetas con su enlace a la
+  ficha las arma T06a. Como T06a no entra, el test de T08b sólo pasa tocando `src/vistas.py`,
+  que está fuera del alcance de T08b. En la ola 7 el ejecutor tocó `src/vistas.py` en los tres
+  intentos. La referencia del arquitecto sí lo había tocado, y la validación del oráculo no lo
+  notó, porque no miraba qué archivos cambiaba la referencia.
+
+## Cambios a `ta_brazo.sh` (los dos pendientes)
+
+1. **El arquitecto puede corregir un test anterior que su tarea vuelve obsoleto.** Para que
+   la validación lo acepte se tienen que cumplir tres cosas:
+   - lo anota en «## Decisiones del arquitecto»;
+   - el test no pierde métodos;
+   - no agrega archivos de test nuevos fuera del suyo.
+
+   El test corregido viaja al tronco junto con el de la tarea. El ejecutor sigue sin poder
+   tocar ningún test, porque su alcance es sólo `src/`.
+2. **La referencia no puede tocar nada fuera de la tarea.** Si la necesita, el oráculo exige
+   algo que el ejecutor no puede hacer, así que la validación lo rechaza con el motivo y el
+   arquitecto reintenta.
+3. **El motor del arquitecto se elige**: `ARQ_MOTOR=opencode` con `MODELO_ARQ`, para un
+   modelo de NVIDIA que corre a través de `OPENCODE_CONFIG`. Por omisión sigue `claude -p`.
+
+Probado antes de lanzar con un proyecto de juguete y cuatro escenarios que tienen que dar
+veredictos opuestos:
+
+| escenario | resultado |
+|---|---|
+| la referencia toca un archivo fuera de la tarea | rechazada |
+| corrige el test viejo y lo anota | aceptada; el test corregido llega al tronco y la suite queda verde |
+| corrige el test viejo borrando un método | rechazada |
+| corrige el test viejo sin anotarlo | rechazada |
+
+Riesgo que queda: el arquitecto podría **debilitar** un test viejo sin borrar métodos. El juez
+no lo ve como un pase, porque es independiente (Codex) y no lee los tests. Cada corrección se
+lista en la corrida («↻ el arquitecto corrigió …») y se revisa a mano en el resultado.
+
+## Brazos
+
+| | arquitecto | ejecutor | script |
+|---|---|---|---|
+| **TA2** | Opus 5.5 (`claude -p`) | ColabHive, el de la config | `ta_brazo.sh` con los cambios de arriba |
+| **TAN** | Nemotron 3 Ultra por NVIDIA (OpenCode, `ARQ_OPENCODE_CONFIG`) | ColabHive, el mismo | ídem, `ARQ_MOTOR=opencode` |
+
+- **TA2 contra el TA de la fase 2** mide los arreglos.
+- **TAN contra TA2** mide el cambio de planificador, con todo lo demás igual.
+
+Mismo punto de partida que la fase 2 (`fase2-20261206/base`, rama `fase2`). Mismo juez
+reservado (`juez-reservado-20261206/juez.py`, 10 tests de Codex; la base da 5/10).
+
+## Reglas
+
+- **Repeticiones:** k = 3 olas, con los dos brazos en paralelo en cada una.
+- **Anulaciones:** como en la fase 2. Una corrida que corta la plataforma (ColabHive o NVIDIA
+  caído) se anula y se repite una vez. Si el arquitecto de NVIDIA falla por la API (no por
+  el contenido), cuenta como plataforma.
+- **Métrica:** tests del juez que pasan (de 10), más las tareas integradas (de 7).
+
+## Predicciones
+
+- **TA2:** 9/10 o más en al menos 2 de 3 olas. T06a entra porque el arquitecto corrige el
+  test de T03, y T08b entra detrás. Si TA2 no supera los 7/10, los arreglos no alcanzan y el
+  diagnóstico de la cascada estaba mal.
+- **TAN:** igual a TA2 o como mucho 1 punto debajo en la mediana. Si queda 2 o más puntos por
+  debajo, el planificador de NVIDIA no reemplaza a Opus.
+
+## Reglas de decisión
+
+- **Los arreglos** se quedan en TA si la mediana de TA2 es mayor que 7.
+- **El planificador de NVIDIA** puede reemplazar a Opus si:
+  - la mediana de TAN es mayor o igual que la de TA2 menos 1;
+  - y no tiene más anulaciones de plataforma que TA2.
+
+## Piloto (exploratorio, no cuenta), 2026-12-08 10:55–14:30
+
+Parte del estado final de la ola 7 de TA, con T06a y T08b pendientes. El ejecutor es siempre
+el mismo, el de ColabHive. Carpeta: `prueba-clasificados-metodo/tanda3-20261208/piloto/`.
+
+| piloto | arquitecto | T06a | T08b | juez |
+|---|---|---|---|---|
+| `opus` | Opus, prompt de la primera versión | oráculo ✓, ejecutor ✗ ×3 | oráculo ✓, ejecutor ✗ ×3 | — |
+| `opus2` | Opus, prompt corregido (abajo) | oráculo ✓, **ejecutor ✓ al 1.º** | oráculo ✓, ejecutor ✗ ×3 | **8/10** |
+| `ultra` | Nemotron 3 Ultra, primera versión | sin oráculo válido (3 intentos) | oráculo ✓ al 3.º, **ejecutor ✓** | 7/10 |
+| `kimi` | Kimi K3.1 Pro | la API de NVIDIA cortó las 4 sesiones a los ~20 min | — | — |
+| `minimax` | MiniMax M3.1 Flash | sin oráculo válido (3 intentos) | no escribió el test | — |
+
+Mistral Large 4, GLM 5.3 Flash y Step-5 no respondieron en 170 s a un pedido trivial.
+
+Lo que el piloto cambió del diseño (todo antes de este commit):
+
+1. **El prompt del arquitecto.** En `opus`, Opus corrigió el precio del test de T03 pero le
+   dejó el `<li>`, porque su referencia usaba `<li><article>`. Sus decisiones decían sólo
+   `<article>`, Qwen siguió las decisiones y quedó rojo tres veces. El prompt agrega que el
+   implementador sigue las DECISIONES y no la referencia: un assert viejo que exige una
+   estructura que las decisiones reemplazan también se corrige. Con ese prompt, en `opus2`,
+   Opus cambió el `<li>` por `<article>` y T06a entró al primer intento.
+2. **La etiqueta de `ta_extraer_fallas.py`.** En TA el tronco siempre está verde. Entonces un
+   test anterior que falla en la línea base es uno que el arquitecto ajustó a esta tarea. Se
+   listaba como «ya fallaban antes de la tarea» y Qwen lo ignoró dos veces. Ahora la etiqueta
+   dice que es parte del criterio de la tarea.
+3. **El arquitecto por OpenCode** corre con su propia config (`ARQ_OPENCODE_CONFIG`), que
+   pone `"external_directory": "deny"`. Con `ask`, `opencode run` rechaza el permiso y corta
+   la sesión: le pasó a Ultra, que inventó una ruta absoluta. El ejecutor no cambia de config.
+4. **Las caídas de la API del arquitecto** (sobrecarga, 429, error de API) se repiten hasta 3
+   veces desde una copia limpia y no gastan intento.
+5. **El mensaje de rechazo por alcance** nombra el archivo que sobra, no el permitido. Ultra
+   leyó el primero al revés.
+
+**Lo que no resolvió el piloto: T08b.** Con T06a adentro, el oráculo de Opus es válido, pero
+Qwen quedó en las mismas 5 fallas en los tres intentos. Son todas del mismo tipo: los enlaces
+a la ficha. El plan pone la tarjeta en `vistas.py` (T06a) y la ruta en `web.py` (T08b), y T08b
+sólo puede tocar `web.py`. Eso obliga a inyectar los enlaces en el HTML de la vista desde
+`web.py`, y a Qwen eso no le sale. Es un problema de cómo está partido el plan, no de los
+tests. Se anota y no se toca en esta tanda.
+
+**Modelo de NVIDIA elegido: Nemotron 3 Ultra** (`nvidia/nemotron-3-ultra-550b-a55b`). Es el
+único de los tres con oráculos válidos que la API dejó trabajar: respondió rápido y sin
+cortes, y su oráculo de T08b lo integró el ejecutor. Kimi se descarta por disponibilidad, no
+por calidad: sus decisiones de T06a eran buenas.
+
+### Predicciones corregidas por el piloto (reemplazan a las de arriba)
+
+- **TA2:** 8/10 en al menos 2 de 3 olas (T06a entra, T08b no). Con 9 o más, T08b también
+  entró.
+- **TAN:** por debajo de TA2. Ultra no sacó T06a con el prompt viejo: si con el nuevo tampoco
+  la saca, queda en 7/10, igual que el TA de la fase 2.
