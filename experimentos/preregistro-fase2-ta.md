@@ -208,5 +208,6 @@ actualizar ese test como parte del oráculo.
 
 Anomalía: la máquina se suspendió por tapa cerrada (Clamshell Sleep, con 8 % de batería)
 seis veces entre 19:41 y 20:45. Explica el intento de 4910 s de A en T08b (que igual dio
-verde). Un intento cortado por tiempo durante una suspensión sería un rojo de la plataforma;
-no se vio ninguno en los logs de la ola.
+verde) y el intento 1 de TA en T07b (19:38 → 21:03, cortado por tiempo y rojo). T07b igual
+terminó verde en el intento 3, así que la suspensión no cambió ninguna tarea ni el juez, pero
+le costó un intento a TA.
