@@ -230,3 +230,34 @@ gastar intentos. Sin suspensiones de la máquina.
 
 Ola 7, M (01:31): igual que en la ola 6, el revisor (Qwen3.8-27B) no respondió en el preflight
 del reintento de T05. Anulada; se repite en `ola7M/` después de la repetición de la ola 6.
+
+## Ola 7: resultado (2026-12-08, terminó 06:30) — tercera de la comparación primaria
+
+| brazo | integradas | juez |
+|---|---|---|
+| M | — | anulada (revisor caído); se repite en `ola7M/` |
+| A | 6 de 7 | 5/10 |
+| **TA** | 5 de 7 (las mismas cinco) | **7/10** |
+
+ColabHive inestable en la madrugada: TA perdió ~2 h en reintentos de plataforma en T07b,
+T08a y T08b (5,4 h de reloj), todos repetidos sin gastar intentos.
+
+## Comparación primaria A contra TA (olas 5, 6 y 7, TA congelado en 0c7c5ea)
+
+| | ola 5 | ola 6 | ola 7 | mediana |
+|---|---|---|---|---|
+| **TA** | 7 | 7 | 7 | **7/10** |
+| A | 5 | 5 | 5 | 5/10 (= base) |
+
+- **TA supera a A en las tres corridas**, por 2 requisitos cada vez. A integra más tareas
+  (5–6 de 7) y no suma ni un requisito sobre la base en ninguna de las cuatro olas medidas
+  (1, 4, 5, 6, 7 contando la ola 1): sus tests propios aprueban código que no cumple.
+- TA es estable: las mismas cinco tareas integradas y los mismos tres requisitos perdidos
+  (`catalogo`, `contrato_enlace_get_ficha`, `ficha`) en las tres olas. Los tres salen de las
+  dos tareas que Qwen no logra: **T06a** (un test viejo de T03 fija `<li>` y la tarjeta nueva
+  es `<article>`; Qwen lo deja en 1 regresión y no lo cierra) y **T08b** (la ficha).
+- Predicciones: «TA, mediana ≥ 9/10» (55 %) **falló**: 7. «A, mediana entre 6 y 8» (50 %)
+  **falló**: 5. Las de M esperan sus corridas repetidas.
+
+M: la ola 5 es válida (5/10, punto muerto en T05 por `debug_test.py` fuera de alcance); las
+olas 6 y 7 se anularon por la plataforma y se repiten ahora (`ola6M/`, `ola7M/`).
