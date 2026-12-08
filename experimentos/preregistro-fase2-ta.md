@@ -211,3 +211,8 @@ seis veces entre 19:41 y 20:45. Explica el intento de 4910 s de A en T08b (que i
 verde) y el intento 1 de TA en T07b (19:38 → 21:03, cortado por tiempo y rojo). T07b igual
 terminó verde en el intento 3, así que la suspensión no cambió ninguna tarea ni el juez, pero
 le costó un intento a TA.
+
+Ola 6, M (22:20 aprox.): T05 roja en el intento 1 y, al reintentar, el preflight encontró al
+revisor (Qwen3.8-27B) sin responder: «no se lanza el plan». Corte de la plataforma → según
+la regla del pre-registro esta corrida de M se anula y se repite una vez, después de la ola 7
+(en `ola6M/`), con el mismo método.
