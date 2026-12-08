@@ -1,6 +1,21 @@
 # Experimentos
 
-Lo que todavía no sabemos y cómo pensamos averiguarlo. **Ninguno de los dos diseños está
+## Ejecutado: los tests los escribe el arquitecto (2026-12-05 → 2026-12-08)
+
+| Archivo | Qué es |
+|---|---|
+| [plan-tests-del-arquitecto.md](plan-tests-del-arquitecto.md) | El plan: por qué el gate de tests chico era circular, el diseño nuevo (TA) y sus fases |
+| [banco-tester/PREREGISTRO-TA.md](banco-tester/PREREGISTRO-TA.md) | Fases 1 y 2a: calidad del oráculo del arquitecto (T04 12/13, T05 5/5) y Qwen implementando contra él |
+| [preregistro-fase2-ta.md](preregistro-fase2-ta.md) | Fase 2, punta a punta: M (método) contra A (arnés mínimo) contra TA, con juez independiente; desvíos, olas 1–7 y conclusión |
+| [fase2-ta-ESTADO.md](fase2-ta-ESTADO.md) | Estado actual y próximos pasos (fase 3) |
+| `ta_brazo.sh`, `ta_implementar.sh`, `ta_extraer_fallas.py`, `_plataforma.sh`, `arnes_minimo.sh` | Los brazos A y TA tal como se midieron (TA congelado en `0c7c5ea`) |
+
+**Resultado:** TA 7/10 en sus tres corridas válidas; A 5/10 y M 5/10, lo mismo que la base.
+El plan se adopta. Detalle y predicciones contrastadas en `preregistro-fase2-ta.md`.
+
+## Pendientes
+
+Lo que todavía no sabemos y cómo pensamos averiguarlo. **Ninguno de estos dos diseños está
 ejecutado, y los dos están bloqueados a propósito.** Lo que sí corrió —y está medido en
 [`../MEDICION.md`](../MEDICION.md)— es la validación del instrumento, que es lo que la compuerta
 de abajo exige antes de ejecutar nada.

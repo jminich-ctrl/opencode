@@ -100,7 +100,7 @@ the tasks pass on the first attempt, the problem is the plan, not the model.
 | [HUMANO.md](HUMANO.md) | The human role: what we decide, approve and judge — and how to intervene little |
 | [PIPELINE.md](PIPELINE.md) | The other half: architect, pre-deploy (G4) and deploy (G5) |
 | [INVESTIGACION.md](INVESTIGACION.md) | What the published record says, what to steal, and where this method is exposed |
-| [experimentos/](experimentos/) | What we still do not know and how we plan to find out: complete designs, none of them run yet |
+| [experimentos/](experimentos/) | What we measured and what we still do not know. Run: architect-written tests (TA) beat the method and a minimal harness, 7/10 vs 5/10 (2026-12-08). Pending: two blocked designs |
 | [INFRAESTRUCTURA.md](INFRAESTRUCTURA.md) | Models, context windows, prefix caching, parallelism, traps |
 | [OPENCODE.md](OPENCODE.md) | The OpenCode configuration, field by field, and cold starts |
 | [colabhive/](colabhive/) | Config, prompts, setup and measurement scripts, dated measurements |

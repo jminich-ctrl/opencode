@@ -1,8 +1,16 @@
 # Plan — los tests de aceptación los escribe el arquitecto
 
-Escrito el 2026-12-05. Borrador para aprobar: no se tocó código. Reemplaza la línea de
-arreglos sobre `escribir-tests.sh` (T01…T37) por un cambio de diseño, y fija de antemano
-cómo se mide si funciona.
+Escrito el 2026-12-05. Reemplaza la línea de arreglos sobre `escribir-tests.sh` (T01…T37)
+por un cambio de diseño, y fija de antemano cómo se mide si funciona.
+
+> **Estado al 2026-12-08.** Aprobado por Jose el 2026-12-05. Fases 1 y 2 hechas; **TA ganó
+> la fase 2 y el plan se adopta**: TA 7/10 en sus tres corridas válidas contra 5/10 de A y de
+> M (la base da 5). Resultado completo y desvíos en `preregistro-fase2-ta.md`; estado y
+> próximos pasos en `fase2-ta-ESTADO.md`. Lo que se hizo distinto de lo escrito abajo: los
+> tests retenidos, la mutación sobre la referencia y las 3 implementaciones independientes
+> no entraron en la versión medida (TA = tests visibles + referencia + brazo nulo + test
+> protegido por hash + suite entera + alcance); el juez lo escribió Codex por delegación
+> de Jose («tu tiene que hacer de mi»). Sigue la fase 3.
 
 ## Por qué
 
@@ -105,11 +113,11 @@ el pre-registro.
 alcance, imports, brazo nulo, mutación sobre la referencia) y lo demás se borra, con sus
 tests. Si no gana, se publica el resultado y se decide con números.
 
-## Lo que hace falta de Jose
+## Lo que hacía falta de Jose (resuelto)
 
-- **Aprobar este plan.**
-- **El juez reservado** (6–10 tests HTTP del catálogo, fuera del repo). Sin él la fase 2 no
-  tiene juez independiente; la fase 1 sí se puede correr sin él.
+- Aprobar este plan: aprobado el 2026-12-05 («ok adelante con todo»).
+- El juez reservado: lo escribió Codex (GPT, fuera de todos los brazos) desde `OBJETIVO.md`,
+  por delegación de Jose; validado 10/10 contra una referencia y 5/10 contra la base.
 
 ## Riesgos
 
