@@ -227,3 +227,6 @@ la regla del pre-registro esta corrida de M se anula y se repite una vez, despu�
 
 Dos fallas de plataforma (salida degenerada), las dos repetidas por `_plataforma.sh` sin
 gastar intentos. Sin suspensiones de la máquina.
+
+Ola 7, M (01:31): igual que en la ola 6, el revisor (Qwen3.8-27B) no respondió en el preflight
+del reintento de T05. Anulada; se repite en `ola7M/` después de la repetición de la ola 6.
