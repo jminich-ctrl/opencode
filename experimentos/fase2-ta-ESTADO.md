@@ -1,4 +1,27 @@
-# Estado al cortar — 2026-12-06
+# Estado — 2026-12-08: fase 2 terminada, el plan se adopta
+
+**Resultado** (`experimentos/preregistro-fase2-ta.md`, «Conclusión de la fase 2», `de884e7`):
+TA 7/10 en las tres olas válidas (5, 6, 7); A 5/10 en las tres; M 5/10 en las dos medibles
+(la ola 6 quedó sin dato: el revisor de ColabHive estuvo caído dos veces). La base da 5/10.
+TA supera a M y a A en todas las corridas medibles → **se pasa a la fase 3**.
+
+Versión de TA medida: `0c7c5ea` (`ta_brazo.sh`, `ta_implementar.sh`, `ta_extraer_fallas.py`,
+`_plataforma.sh`). Datos: `prueba-clasificados-metodo/fase2-20261206/ola{5,6,7,6M,7M}/`.
+
+## Lo que sigue
+
+1. **Fase 3** del plan: reducir `escribir-tests.sh` a lo que TA usa y llevar el arquitecto
+   que escribe tests al método (`correr-todo.sh`). Hacerlo con tareas y gate, como siempre.
+2. Mejoras de TA a medir aparte, con su propio pre-registro: que el arquitecto actualice
+   tests viejos que su tarea vuelve obsoletos (T06a, el `<li>` de T03) y muestras
+   independientes del ejecutor cuando el reintento se estanca (T08b).
+3. Config de OpenCode: los `limit.context` se sincronizan solos desde `cf06e57`. Respaldo de
+   la config anterior: `colabhive-opencode/config/opencode.json.respaldo-20261207`.
+
+---
+
+## Historia (estado al cortar el 2026-12-06)
+
 
 Documento para retomar. Jose pidió cortar («se va a cortar, cortalo y dejá todo documentado»).
 Todo lo que corría se detuvo a mano; no queda ningún proceso del experimento vivo.
