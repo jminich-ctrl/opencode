@@ -265,3 +265,40 @@ olas 6 y 7 se anularon por la plataforma y se repiten ahora (`ola6M/`, `ola7M/`)
 M, repetición de la ola 6 (`ola6M/`, 06:30–06:47): el preflight volvió a encontrar al
 revisor (Qwen3.8-27B) sin responder; no lanzó ninguna tarea. Agotada la única repetición que
 permite la regla, la corrida queda sin dato.
+
+M, repetición de la ola 7 (`ola7M/`, 06:47–07:42): arrancó (el revisor respondió). Pasó la
+etapa de tests de T05 y en la implementación quedó en punto muerto: los tests de T05 siguieron
+rojos dos veces por lo mismo. Juez: **5/10**. Corrida válida.
+
+## Conclusión de la fase 2 (2026-12-08)
+
+| | ola 5 | ola 6 | ola 7 | mediana |
+|---|---|---|---|---|
+| **TA** | 7 | 7 | 7 | **7/10** |
+| A | 5 | 5 | 5 | 5/10 |
+| M | 5 | sin dato (revisor caído dos veces) | 5 | 5/10 |
+
+**TA supera a M y a A en todas las corridas medibles** (3 de 3 contra A, 2 de 2 contra M),
+por 2 requisitos cada vez. Según la regla del pre-registro («si TA no supera a M, el plan no
+se adopta»), **el plan se adopta**: se pasa a la fase 3.
+
+Predicciones:
+- TA, mediana ≥ 9/10 (55 %): **falló** (7).
+- M, mediana ≤ 6/10 (65 %): **acertó** (5; frena en T05 en sus dos corridas válidas).
+- A, mediana entre 6 y 8 (50 %): **falló** (5).
+- TA > M en las tres corridas (60 %): **acertó en las dos medibles**; la tercera no tiene dato.
+
+Lo que se aprendió, más allá del número:
+1. Qwen con tests propios (A) o con el autor de tests chico del método (M) no suma nada sobre
+   la base ante un juez independiente. Con los tests del arquitecto (TA) suma 2 requisitos,
+   estable.
+2. El techo actual de TA no es el oráculo: son dos tareas que Qwen no cierra. T06a choca con
+   un test viejo que fija marcado (`<li>`); T08b es la ficha. Las mejoras candidatas, a medir
+   aparte: que el arquitecto pueda actualizar tests viejos que su tarea vuelve obsoletos, y
+   muestras independientes del ejecutor cuando el reintento lineal se estanca.
+3. Lo que más movió el resultado en el camino no fue de diseño sino de retroalimentación y
+   plataforma: límites de contexto reales, fallas de ColabHive separadas de las del agente,
+   y un reintento que muestra la excepción real, el assert, el ítem del contrato y las
+   regresiones separadas.
+4. M depende de un segundo modelo de ColabHive (el revisor) que esta noche estuvo caído en
+   tres de cuatro arranques; A y TA no lo usan.
