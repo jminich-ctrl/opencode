@@ -192,3 +192,21 @@ juez). TA pierde por **cómo Qwen lee la retroalimentación**, no por el orácul
 rojos tenía delante el motivo y lo descartó. La ola 5 corre con regresiones separadas, el
 assert y el ítem del contrato en el reintento. **Desde la ola 5 TA queda congelado**: la
 comparación primaria pasa a ser las olas 5, 6 y 7; las olas 1 a 4 son de ajuste.
+
+## Ola 5: resultado (2026-12-07, terminó 21:41) — primera de la comparación primaria (TA congelado en 0c7c5ea)
+
+| brazo | integradas | juez | qué pasó |
+|---|---|---|---|
+| M | 0 | 5/10 | T05: tocó `debug_test.py` fuera de alcance; punto muerto |
+| A | 6 de 7 | 5/10 | otra vez: sus verdes no suman nada ante el juez |
+| **TA** | 5 de 7 (T05, T06b, T07a, T07b, T08a) | **7/10** | suma `buscar` y `contrato_inicio_get`; T06a roja (regresiones 4 → 2 → 1: ahora las ataca, queda un `<li>` que fija un test de T03) y T08b roja |
+
+Lo que le falta a TA ante el juez es lo de T06a (categorías en el catálogo, enlace a la ficha)
+y T08b (la ficha). Hallazgo para después de la comparación, sin tocar TA: cuando una tarea
+cambia algo que un test viejo fija de más (el `<li>` de T03), el arquitecto debería poder
+actualizar ese test como parte del oráculo.
+
+Anomalía: la máquina se suspendió por tapa cerrada (Clamshell Sleep, con 8 % de batería)
+seis veces entre 19:41 y 20:45. Explica el intento de 4910 s de A en T08b (que igual dio
+verde). Un intento cortado por tiempo durante una suspensión sería un rojo de la plataforma;
+no se vio ninguno en los logs de la ola.
