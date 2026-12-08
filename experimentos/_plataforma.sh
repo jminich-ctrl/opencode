@@ -17,6 +17,13 @@ falla_de_plataforma() {  # $1 log; imprime el motivo y sale 0 si la falla es de 
   [ -f "$1" ] || return 1
   if grep -q '!\{200\}' "$1"; then echo "salida degenerada (≥200 «!» seguidos)"; return 0; fi
   if grep -q '"type":"api_error"' "$1"; then echo "error de la API: $(grep -o '"message":"[^"]*"' "$1" | head -1)"; return 0; fi
+  # La base local de OpenCode bloqueada por otra instancia (los brazos corren en paralelo).
+  if grep -q 'database is locked' "$1"; then echo "la base local de OpenCode estaba bloqueada"; return 0; fi
+  # Sin una sola línea del modelo: sólo el encabezado de `opencode run` («> ejecutor · id»).
+  # Medido en la tanda 3 (2026-12-08): el modelo del ejecutor quedó frío («cached») desde las
+  # 16:59 y cada intento esperó los 20 min del tope sin recibir nada. Se contaban como rojos.
+  if ! sed 's/\x1b\[[0-9;]*m//g' "$1" | grep -v '^> ' | grep -q '[^[:space:]]'; then
+    echo "el modelo no respondió nada (¿frío en la plataforma?)"; return 0; fi
   return 1
 }
 
@@ -30,6 +37,9 @@ intento_de_agente() {
     mv "$log" "$log.plataforma$n"
     echo "  ⊘ falla de la plataforma ($motivo): repito sin contar el intento" >&2
     sleep "${PLATAFORMA_ESPERA:-60}"
+    # Un modelo frío no se despierta solo con el pedido de opencode: se calienta antes.
+    case "$motivo" in "el modelo no respondió"*)
+      perl -e 'alarm 1800; exec @ARGV' bash "$(dirname "${BASH_SOURCE[0]}")/../colabhive/scripts/warm.sh" >&2 2>&1 || true ;; esac
     "$@" > "$log" 2>&1
   done
   return 0

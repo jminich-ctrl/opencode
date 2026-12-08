@@ -140,3 +140,38 @@ por calidad: sus decisiones de T06a eran buenas.
   entró.
 - **TAN:** por debajo de TA2. Ultra no sacó T06a con el prompt viejo: si con el nuevo tampoco
   la saca, queda en 7/10, igual que el TA de la fase 2.
+
+## Desvío 1 (2026-12-08 ~20:00): la ola 1 se anula porque ColabHive dejó de servir al ejecutor
+
+La ola 1 arrancó a las 14:35 con `f6236e2`. A las 16:59 el modelo del ejecutor
+(Qwen3-Coder-30B) quedó en «cached», es decir frío, mientras los otros dos modelos del
+equipo seguían en «warm». Desde ahí, cada intento del ejecutor esperó los 20 min del tope y
+terminó sin una sola línea de respuesta: el log de 61 bytes trae sólo el encabezado de
+`opencode run`. `_plataforma.sh` no lo reconocía como falla de plataforma, porque sólo
+buscaba salida degenerada o un error de la API, así que esos intentos contaron como rojos:
+
+- **TA2:** los intentos 2 y 3 de T08a y los tres de T08b.
+- **TAN:** los tres de T07b, de T08a y de T08b. Uno de T07b falló además con «database is
+  locked», la base local de OpenCode bloqueada por el otro brazo.
+
+Por la regla de anulación, la ola se anula y se repite. Al frenarla se colaron los arranques
+de las olas 2 y 3; también se anulan, porque no llegaron a correr nada válido. Las tres
+quedan en `tanda3-20261208/ola{1,2,3}.anulada/`.
+
+El juez sobre la ola 1, sólo como registro y sin que cuente: **TA2 8/10, TAN 5/10**. TA2
+integró T05, T06a, T06b, T07a y T07b. TAN perdió T06a porque Ultra no anotó la corrección del
+test viejo en los tres intentos, que es un rechazo legítimo y revisado. Perdió también T07b,
+T08a y T08b, con la plataforma caída.
+
+Cambios antes de repetir, ninguno a la lógica de TA:
+
+1. `_plataforma.sh` también cuenta como falla de plataforma un intento en el que el modelo no
+   escribió nada, y la base de OpenCode bloqueada. Ante el primer caso calienta los modelos
+   (`colabhive/scripts/warm.sh`) antes de repetir. Comparada con la regla anterior sobre los
+   247 logs de intentos de la fase 2 y de esta tanda, la regla nueva sólo agrega los 15 de la
+   tarde de hoy: ningún intento real de la fase 2 cambia de clase.
+2. `lanzar-ola.sh` calienta los modelos del equipo al empezar cada ola.
+
+Me corrijo: en el momento atribuí el rojo de T08a en TA2 a la variación del ejecutor
+(«la misma falla tres veces») y lo tomé como evidencia para las muestras independientes. Era
+la plataforma: el código no cambió porque los intentos 2 y 3 no corrieron.
