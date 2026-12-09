@@ -238,3 +238,34 @@ ColabHive. Las dos configs de NVIDIA (`ejecutor-nvidia.json`, `arquitecto-nvidia
 a llevar los 15 agentes y el modelo por omisión a Lightning, no sólo los que la tanda usa.
 No cambia ningún modelo que la tanda use: los logs de la ola 1 ya mostraban
 `ejecutor · nvidia/nemotron-3.5-lightning-30b-a3b` y ninguna mención a ColabHive.
+
+## Ola 1 con ejecutor Lightning (2026-12-09)
+
+| brazo | arquitecto | integradas | juez |
+|---|---|---|---|
+| TA2 | Opus | 7/7 | **10/10** |
+| TAN | Nemotron Ultra | 7/7 | **8/10** |
+
+Es el primer 10/10 del banco y la primera vez que T08b se integra en los dos brazos. Con
+esto ya falló la predicción «T08b no se integra en ningún brazo».
+
+Los dos requisitos que pierde TAN (`contrato_enlace_get_ficha` y `ficha`) son una sola
+falla, y es del arquitecto. En T08b, Nemotron anotó como decisión que «los enlaces en las
+tarjetas son responsabilidad de la vista (fuera de alcance de esta tarea)». El oráculo quedó
+más débil que el contrato: el ejecutor lo cumplió y el juez lo reprobó. Opus, en cambio, puso
+el enlace en las tarjetas desde T06a, que sí podía tocarlas.
+
+Entre las olas 1 y 2 se perdieron unas 2 h: el script que esperaba el fin de la ola 1 se
+encontraba a sí mismo con `pgrep -f`. No afecta lo medido.
+
+### Arreglo pendiente (v5, no se usa en esta tanda)
+
+`validar_oraculo` rechaza un oráculo cuyas decisiones recortan el contrato. La regla busca
+las fórmulas «fuera de(l) alcance», «no se puede cumplir» y «no se verifica en esta tarea».
+
+- Medida sobre las 88 tareas con decisiones (fase 2 y tanda 3) acusa exactamente 2, y las
+  dos son este defecto en T08b: Opus en la ola 1 de la fase 2 y Nemotron acá.
+- Probada con un par discriminante en el escenario de juguete: el oráculo válido pasa y el
+  que recorta se rechaza con el motivo.
+- El parche está en `tanda3-20261208/ta_brazo-v5.patch`. Se promueve cuando termine la
+  tanda.
