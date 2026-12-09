@@ -24,6 +24,10 @@
 #     modelo de NVIDIA con ARQ_OPENCODE_CONFIG, que vale sólo para el arquitecto); por
 #     omisión, `claude -p`. Esa config debe poner `"external_directory": "deny"`: con `ask`,
 #     `opencode run` rechaza el permiso y CORTA la sesión (Nemotron Ultra en el piloto).
+# Desde el 2026-12-09 (tras la tanda 3):
+#   - la validación rechaza una decisión que recorta el contrato («fuera de alcance», «no se
+#     verifica en esta tarea»): Opus y Nemotron dejaron así sin verificar el enlace de T08b;
+#   - si la plataforma no responde en ninguna repetición, la tarea queda ⊘ «sin medir», no ✗.
 # No usa nada de scripts/: el método no entra en este brazo.
 set -u
 export PYTHONDONTWRITEBYTECODE=1
@@ -72,6 +76,13 @@ validar_oraculo() {  # $1 copia con referencia, $2 test, $3 archivos; imprime el
       || { printf 'el test anterior %s perdió métodos: se corrige lo que el enunciado nuevo contradice, no se borra' "$f"; return 1; }
     grep -q "$f" "$1/$enunciado" || { printf 'cambiaste %s sin anotarlo en «## Decisiones del arquitecto» de %s' "$f" "$enunciado"; return 1; }
   done
+  # Una decisión precisa el contrato, no lo recorta. Medido el 2026-12-09 sobre las 88 tareas con
+  # decisiones de la fase 2 y la tanda 3: dos declaran fuera de alcance «cada tarjeta enlaza a
+  # GET /avisos/<id>» (T08b, Opus en la fase 2 y Nemotron Ultra en la tanda 3); el oráculo quedó
+  # más débil que la tarea y el juez lo reprobó. Ninguna otra decisión usa estas fórmulas.
+  m="$(sed -n '/^## Decisiones del arquitecto/,$p' "$1/$enunciado" \
+        | grep -iE 'fuera de(l)? alcance|no se puede cumplir|no se verifica en esta tarea' | head -1 | cut -c1-200)"
+  [ -z "$m" ] || { printf 'una decisión tuya deja parte del contrato sin cumplir («%s»). Las decisiones precisan el contrato, no lo recortan: si una cláusula parece necesitar un archivo que no podés tocar, mirá si el código que ya existe la cumple (y testeala) o cumplila desde %s; verificala igual' "$m" "$3"; return 1; }
   if ! salida="$(cd "$1" && suite)"; then
     printf 'la suite no pasa con tu implementación de referencia:\n%s' "$(printf '%s' "$salida" | tail -25)"; return 1; fi
   previo="$(mktemp -d)"; cp -R "$P/." "$previo/"; cp "$1/$2" "$previo/$2"
@@ -81,7 +92,7 @@ validar_oraculo() {  # $1 copia con referencia, $2 test, $3 archivos; imprime el
   rm -rf "$previo"; return 0
 }
 
-integradas=0; fallidas=0
+integradas=0; fallidas=0; anuladas=0
 while IFS=$'\t' read -r id archivos test; do
   [ -n "$id" ] || continue
   enunciado="$(ls tareas/"$id"-*.md 2>/dev/null | head -1)"
@@ -119,12 +130,20 @@ No leas nada fuera de este directorio."
       mv "$LOGS/$id-arquitecto$intento.log" "$LOGS/$id-arquitecto$intento.plataforma$rep.log"
       echo "  ⟳ arquitecto, intento $intento: falla de la plataforma, se repite sin contarlo"; sleep "${ARQ_PLATAFORMA_ESPERA:-60}"
     done
+    # Si la última repetición también fue de la plataforma, el arquitecto no llegó a trabajar:
+    # «no pude medir» (⊘), no «el arquitecto falló» (✗). Medido en la tanda 3 (ola 2, TAN, T08a):
+    # ocho 503 seguidos de NVIDIA se contaban como dos intentos del arquitecto.
+    if [ ! -f "$copia/$test" ] && [ -f "$LOGS/$id-arquitecto$intento.plataforma${ARQ_PLATAFORMA_REPITE:-3}.log" ]; then
+      ok=plataforma; break; fi
     find "$copia" -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null
     if [ -f "$copia/$test" ] && motivo="$(validar_oraculo "$copia" "$test" "$archivos")"; then
       ok=1; break; fi
     [ -f "$copia/$test" ] || motivo="no escribiste $test"
     echo "  ✗ oráculo, intento $intento: $(printf '%s' "$motivo" | head -1)"
   done
+  if [ "$ok" = plataforma ]; then
+    echo "  ⊘ $id: la plataforma no respondió en $(( ${ARQ_PLATAFORMA_REPITE:-3} + 1 )) repeticiones; sin medir"
+    anuladas=$((anuladas + 1)); continue; fi
   if [ "$ok" != "1" ]; then echo "  ✗ $id: el arquitecto no produjo un oráculo válido"; fallidas=$((fallidas + 1)); continue; fi
   echo "  ✓ oráculo válido (intento $intento)"
   git checkout -q -B "ta/$id" "$TRONCO"
@@ -148,4 +167,4 @@ No leas nada fuera de este directorio."
   fi
 done < <(tareas)
 git checkout -q "$TRONCO"
-echo "brazo TA: $integradas integrada(s), $fallidas sin integrar. Logs: $LOGS"
+echo "brazo TA: $integradas integrada(s), $fallidas sin integrar, $anuladas sin medir por la plataforma. Logs: $LOGS"

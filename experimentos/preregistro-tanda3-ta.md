@@ -269,3 +269,55 @@ las fórmulas «fuera de(l) alcance», «no se puede cumplir» y «no se verific
   que recorta se rechaza con el motivo.
 - El parche está en `tanda3-20261208/ta_brazo-v5.patch`. Se promueve cuando termine la
   tanda.
+
+## Resultados (2026-12-09 17:10): tres olas con ejecutor Lightning
+
+| ola | TA2 (Opus) | TAN (Nemotron Ultra) |
+|---|---|---|
+| 1 | 7/7 tareas, **10/10** | 7/7 tareas, **8/10** |
+| 2 | 7/7 tareas, **10/10** | 5/7 tareas, **8/10** |
+| 3 | 6/7 tareas, **9/10** | 7/7 tareas, **10/10** |
+| **mediana** | **10** | **8** |
+
+Qué pasó en cada falla:
+
+- **TAN, ola 1:** el arquitecto recortó el contrato de T08b (ver la ola 1). Pierde
+  `contrato_enlace_get_ficha` y `ficha`.
+- **TAN, ola 2:** T08a quedó sin oráculo. En el intento 1 el arquitecto agotó el tope de
+  tiempo. En los intentos 2 y 3, NVIDIA respondió 503 («no JetStream ack within 5000 ms»)
+  en las 8 repeticiones. El script v4 contó eso como 2 intentos fallidos del arquitecto: es
+  una anulación de plataforma, no un error suyo. T08b dependía de T08a y tampoco se
+  integró. Pierde los mismos 2 requisitos.
+- **TA2, ola 3:** el ejecutor no logró T06a en 3 intentos. Quedaron 14 tests rojos:
+  categorías, etiquetas del formulario y el enlace «#publicar». Es una falla legítima del
+  ejecutor, con un oráculo válido. Pierde `catalogo`.
+
+Contra las predicciones:
+
+- **TA2 llega a 7/10 o más en al menos 2 de 3 olas:** se cumple, lo logra en las 3.
+- **TAN queda por debajo de TA2 en al menos 2 de 3 olas:** se cumple en las olas 1 y 2.
+- **T08b no se integra en ningún brazo:** falla. Se integró en 5 de 6 corridas.
+
+Contra las reglas de decisión:
+
+- **Los arreglos se quedan:** la mediana de TA2 es 10, mayor que 7.
+- **El planificador de NVIDIA NO reemplaza a Opus**, porque no cumple ninguna de las dos
+  condiciones:
+  - su mediana es 8, y hacía falta 9 o más (la de TA2 menos 1);
+  - tiene 1 anulación de plataforma (ola 2) y TA2 ninguna.
+  - Aun sin contar la ola 2, el defecto de la ola 1 es del arquitecto y no de la plataforma.
+
+Qué no se puede concluir:
+
+- **El salto respecto de la fase 2 no tiene una causa única.** En la fase 2, TA dio entre
+  5 y 7. Ahora TA2 da 10, pero cambiaron a la vez los arreglos del brazo y el ejecutor
+  (Lightning en lugar de Qwen3-Coder). Para atribuirlo hace falta una tanda con los arreglos
+  y el Qwen, cuando ColabHive vuelva, o una con Lightning y el brazo de la fase 2.
+
+Arreglos promovidos tras la tanda: `ta_brazo.sh` v5. Los dos se probaron con un par
+discriminante en el escenario de juguete.
+
+- **Las decisiones que recortan el contrato se rechazan.**
+- **Una caída de la plataforma se informa como ⊘ «sin medir»**, ya no como ✗ del
+  arquitecto. La versión v4 sobre la misma caída daba «✗ el arquitecto no produjo un
+  oráculo válido».
