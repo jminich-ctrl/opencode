@@ -232,3 +232,9 @@ Predicciones, escritas antes de correr:
 - TA2 llega a 7/10 o más en al menos 2 de 3 olas.
 - TAN queda por debajo de TA2 en al menos 2 de 3 olas.
 - T08b no se integra en ningún brazo: el problema de partición del plan sigue sin tocar.
+
+Ajuste del mismo día, ya con la ola 1 en curso: por pedido de Jose, ningún modelo de
+ColabHive. Las dos configs de NVIDIA (`ejecutor-nvidia.json`, `arquitecto-nvidia.json`) pasan
+a llevar los 15 agentes y el modelo por omisión a Lightning, no sólo los que la tanda usa.
+No cambia ningún modelo que la tanda use: los logs de la ola 1 ya mostraban
+`ejecutor · nvidia/nemotron-3.5-lightning-30b-a3b` y ninguna mención a ColabHive.
