@@ -175,3 +175,19 @@ Cambios antes de repetir, ninguno a la lógica de TA:
 Me corrijo: en el momento atribuí el rojo de T08a en TA2 a la variación del ejecutor
 («la misma falla tres veces») y lo tomé como evidencia para las muestras independientes. Era
 la plataforma: el código no cambió porque los intentos 2 y 3 no corrieron.
+
+## Pausa (2026-12-08 23:51): ColabHive no carga el ejecutor
+
+`tanda3-20261208/esperar-y-lanzar.sh` intentó calentar el modelo del ejecutor
+(Qwen3-Coder-30B) en 8 rondas, de 20:20 a 23:51. En todas, `warm.sh` esperó unos 20 min y
+recibió «HTTP 200 sin ningún token». El modelo sigue en «cached» desde las 16:59, mientras
+los otros dos modelos del equipo están en «warm». La tanda no se relanzó, y nada de esto
+cuenta como resultado.
+
+Para retomar, de las tres opciones la primera es la recomendada:
+
+1. Esperar a que ColabHive se recupere y correr de nuevo `esperar-y-lanzar.sh`. Mantiene
+   la comparación con la fase 2.
+2. Anclar el modelo con `colabhive/scripts/anclar.sh`. Cambia la config de la cuenta, así
+   que la decide Jose.
+3. Cambiar el ejecutor. Rompe la comparación con la fase 2 y pide otro pre-registro.
