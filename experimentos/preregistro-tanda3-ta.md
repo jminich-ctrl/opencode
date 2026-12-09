@@ -199,3 +199,36 @@ terminaron dieron otra vez «HTTP 200 sin ningún token» tras unos 20 min; las 
 las cortó la alarma de 30 min. El ejecutor lleva más de 14 h en «cached». La tanda no se
 lanzó. Esperar no alcanza: para seguir hace falta la opción 2 o la 3, y las dos las decide
 Jose.
+
+## Desvío 2 (2026-12-09): el ejecutor pasa a NVIDIA
+
+Por qué: el 2026-12-09 ColabHive no sirve ningún modelo. Los 104 de la lista están en 0
+nodos «warm», incluido el del arquitecto del equipo. Anclar ya no se puede: la API
+contesta «replica floors are not supported» y no cambió nada en la cuenta.
+
+Qué cambia:
+
+- **Ejecutor:** `nemotron-3.5-lightning-30b-a3b` (NVIDIA build) en los dos brazos, en lugar
+  de Qwen3-Coder-30B. Es la misma clase de tamaño (30B, 3B activos). En el banco del tester
+  fue el único de NVIDIA que se comportó como el Qwen.
+- **Config:** va por `OPENCODE_CONFIG`
+  (`tanda3-20261208/config/ejecutor-nvidia.json`), que sólo cambia el modelo. El agente
+  `ejecutor` conserva su prompt y sus permisos, y la config global no se toca.
+- **Los agentes de títulos y resúmenes** también pasan a Lightning, para que ninguna sesión
+  dependa de ColabHive.
+- **Fallas de plataforma:** `_plataforma.sh` también cuenta como tal el «Error: Service
+  Unavailable / Too Many Requests / rate limit» con que opencode corta cuando la cola de
+  NVIDIA se llena. Contra los 247 logs previos no cambia ninguna clasificación nueva.
+- **Resultados:** van a `tanda3-20261208/lightning/ola{1,2,3}`.
+
+Qué se puede comparar:
+
+- **Se mantiene:** TA2 (Opus) contra TAN (Nemotron Ultra) dentro de esta tanda, con el
+  mismo ejecutor, la misma base y el mismo juez.
+- **Se pierde:** la comparación con la fase 2 y con la piloto, porque el ejecutor es otro.
+
+Predicciones, escritas antes de correr:
+
+- TA2 llega a 7/10 o más en al menos 2 de 3 olas.
+- TAN queda por debajo de TA2 en al menos 2 de 3 olas.
+- T08b no se integra en ningún brazo: el problema de partición del plan sigue sin tocar.

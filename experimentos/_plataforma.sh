@@ -17,6 +17,11 @@ falla_de_plataforma() {  # $1 log; imprime el motivo y sale 0 si la falla es de 
   [ -f "$1" ] || return 1
   if grep -q '!\{200\}' "$1"; then echo "salida degenerada (≥200 «!» seguidos)"; return 0; fi
   if grep -q '"type":"api_error"' "$1"; then echo "error de la API: $(grep -o '"message":"[^"]*"' "$1" | head -1)"; return 0; fi
+  # Error del proveedor que `opencode run` imprime como «Error: …» y corta la sesión. Medido
+  # con NVIDIA en el piloto de la tanda 3 (Kimi): «Service Unavailable: router policy … queue
+  # max_wait_ms limit reached». Sólo la línea de error de opencode, no texto del modelo.
+  if sed 's/\x1b\[[0-9;]*m//g' "$1" | grep -qE '^Error: .*(Service Unavailable|Too Many Requests|rate limit|overloaded|ECONNRESET|socket hang up)'; then
+    echo "el proveedor cortó: $(sed 's/\x1b\[[0-9;]*m//g' "$1" | grep -E '^Error: ' | head -1 | cut -c1-120)"; return 0; fi
   # La base local de OpenCode bloqueada por otra instancia (los brazos corren en paralelo).
   if grep -q 'database is locked' "$1"; then echo "la base local de OpenCode estaba bloqueada"; return 0; fi
   # Sin una sola línea del modelo: sólo el encabezado de `opencode run` («> ejecutor · id»).
@@ -38,7 +43,8 @@ intento_de_agente() {
     echo "  ⊘ falla de la plataforma ($motivo): repito sin contar el intento" >&2
     sleep "${PLATAFORMA_ESPERA:-60}"
     # Un modelo frío no se despierta solo con el pedido de opencode: se calienta antes.
-    case "$motivo" in "el modelo no respondió"*)
+    # PLATAFORMA_CALENTAR=0 cuando el modelo no es de ColabHive (warm.sh sólo sabe de ColabHive).
+    [ "${PLATAFORMA_CALENTAR:-1}" = 0 ] || case "$motivo" in "el modelo no respondió"*)
       perl -e 'alarm 1800; exec @ARGV' bash "$(dirname "${BASH_SOURCE[0]}")/../colabhive/scripts/warm.sh" >&2 2>&1 || true ;; esac
     "$@" > "$log" 2>&1
   done
