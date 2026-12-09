@@ -191,3 +191,11 @@ Para retomar, de las tres opciones la primera es la recomendada:
 2. Anclar el modelo con `colabhive/scripts/anclar.sh`. Cambia la config de la cuenta, así
    que la decide Jose.
 3. Cambiar el ejecutor. Rompe la comparación con la fase 2 y pide otro pre-registro.
+
+## Segundo intento (2026-12-09 03:17–07:18): sigue frío
+
+Se corrió `esperar-y-lanzar.sh` otra vez: 8 rondas más, de 03:17 a 07:18. Las que
+terminaron dieron otra vez «HTTP 200 sin ningún token» tras unos 20 min; las rondas 5 a 8
+las cortó la alarma de 30 min. El ejecutor lleva más de 14 h en «cached». La tanda no se
+lanzó. Esperar no alcanza: para seguir hace falta la opción 2 o la 3, y las dos las decide
+Jose.
