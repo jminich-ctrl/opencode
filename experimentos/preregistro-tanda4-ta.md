@@ -41,3 +41,25 @@ Esta tanda deja fijo el ejecutor y vuelve al brazo de la fase 2.
   falta para Lightning, aunque se quedan porque no empeoran nada.
 - **Mediana de TAV de 8 o menos:** los arreglos del brazo explican al menos una parte del
   salto.
+
+## Durante la corrida (2026-12-10 11:20)
+
+**La Mac se durmió de noche.**
+
+- Los topes de tiempo, hechos con `alarm`, no corren mientras duerme. Hubo procesos de
+  1h50 con un tope de 30 min, y la ola 1 tardó 8,5 h.
+- Desde las 11:20, `caffeinate` la mantiene despierta hasta que termine la tanda.
+
+**Hubo 3 intentos del ejecutor cortados por falta de red** («Cannot connect to API»):
+
+- ola2 T07b, intento 2;
+- ola2 T08b, intento 1;
+- ola3 T07a, intento 3.
+
+El `_plataforma.sh` que usa esta tanda no reconoce ese error, así que los contó como
+intentos rojos del modelo. Al cerrar la tanda, toda tarea que haya quedado sin integrar
+con uno de esos intentos se cuenta como afectada por la plataforma, y se informa aparte.
+
+**El `_plataforma.sh` del repo ya reconoce ese error.** Sobre los 297 logs, además de
+estos 3 reclasifica uno de la tanda 3 (ola1/TAN, T06a, intento 1), en una tarea que de
+todos modos se integró.

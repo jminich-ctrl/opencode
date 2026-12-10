@@ -19,8 +19,9 @@ falla_de_plataforma() {  # $1 log; imprime el motivo y sale 0 si la falla es de 
   if grep -q '"type":"api_error"' "$1"; then echo "error de la API: $(grep -o '"message":"[^"]*"' "$1" | head -1)"; return 0; fi
   # Error del proveedor que `opencode run` imprime como «Error: …» y corta la sesión. Medido
   # con NVIDIA en el piloto de la tanda 3 (Kimi): «Service Unavailable: router policy … queue
-  # max_wait_ms limit reached». Sólo la línea de error de opencode, no texto del modelo.
-  if sed 's/\x1b\[[0-9;]*m//g' "$1" | grep -qE '^Error: .*(Service Unavailable|Too Many Requests|rate limit|overloaded|ECONNRESET|socket hang up)'; then
+  # max_wait_ms limit reached». Y la red caída (tanda 4, 2026-12-10, la Mac dormida): «Cannot
+  # connect to API». Sólo la línea de error de opencode, no texto del modelo.
+  if sed 's/\x1b\[[0-9;]*m//g' "$1" | grep -qE '^Error: .*(Service Unavailable|Too Many Requests|rate limit|overloaded|ECONNRESET|socket hang up|Cannot connect to API|Unable to connect)'; then
     echo "el proveedor cortó: $(sed 's/\x1b\[[0-9;]*m//g' "$1" | grep -E '^Error: ' | head -1 | cut -c1-120)"; return 0; fi
   # La base local de OpenCode bloqueada por otra instancia (los brazos corren en paralelo).
   if grep -q 'database is locked' "$1"; then echo "la base local de OpenCode estaba bloqueada"; return 0; fi
