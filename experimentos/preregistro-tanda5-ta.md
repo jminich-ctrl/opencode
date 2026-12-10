@@ -77,3 +77,34 @@ con las olas 2 y 3 (`tanda5-20261210/seguir-sin-tam.sh`). Si la ola 1 de TAM da 
 por la regla pre-registrada y sus olas 2 y 3 no se corren; si da más, se corren después.
 
 Ola 1 juzgada: TAU 10/10, TAS 10/10.
+
+## Resultados (2026-12-10, 19:30)
+
+| brazo | arquitecto | ola 1 | ola 2 | ola 3 | mediana | ⊘ |
+|---|---|---|---|---|---|---|
+| TAU | Nemotron 3 Ultra 550B (55B activos) | 10 | 8 | 10 | **10** | 0 |
+| TAS | Nemotron 3.5 Super VL 120B (12B activos) | 10 | 8 | 8 | 8 | 0 |
+| TAM | Mistral Large 4 1T (52B activos) | 6 | — | — | — | 0 |
+
+Predicciones: TAU ≥9 ✓; TAM 7–9 ✗ (6); TAS ≤8 ✓ (mediana 8, aunque empató a TAU en la ola 1);
+«al menos un abierto ≥9» ✓.
+
+**Regla aplicada:** califica sólo TAU (mediana 10, sin ⊘, ninguna ola ≤6). TAS no llega a 9; TAM queda
+descalificado por la ola 1 (6/10) y sus olas 2 y 3 no se corrieron (desvío 1). **Ultra reemplaza a Opus
+como arquitecto del brazo TA.** Referencia con el mismo ejecutor: Opus 10/10/9 (tanda 3) y 10/10/10
+(tanda 4). Ultra queda al nivel de Opus, no por encima.
+
+**Las tres olas perdidas de TAU y TAS caen en el mismo lugar: T08b y el enlace del catálogo a la ficha**
+(requisitos `contrato_enlace_get_ficha` y `ficha` del juez). El contrato de T08b dice que cada tarjeta
+enlaza a `GET /avisos/<id>`, pero T08b sólo puede tocar `src/web.py` y la tarjeta se arma en `vistas.py`.
+Los tres casos:
+- ola 2 TAU: la guarda v5 atajó el recorte («Enlace en tarjetas fuera de alcance»); el reintento dio un
+  oráculo válido y el ejecutor no lo integró.
+- ola 3 TAS: el recorte se escapó de la guarda: «(T06a/T07a, fuera de este alcance)» no casa con
+  `fuera de(l)? alcance`.
+- ola 2 TAS: ninguna decisión lo menciona; el test simplemente no cubre el enlace.
+
+La guarda por frases es más angosta que el defecto: atrapa un recorte cuando el arquitecto lo confiesa
+y no cuando lo calla. El arreglo de fondo no es ensanchar la regex sino el plan: la cláusula del enlace
+le pertenece a la tarea de las vistas (T07a), o T08b tiene que poder tocar `vistas.py`. Queda pendiente
+junto con el cierre de las decisiones del OBJETIVO; no se aplica retroactivamente.
