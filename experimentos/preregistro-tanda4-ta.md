@@ -63,3 +63,45 @@ con uno de esos intentos se cuenta como afectada por la plataforma, y se informa
 **El `_plataforma.sh` del repo ya reconoce ese error.** Sobre los 297 logs, además de
 estos 3 reclasifica uno de la tanda 3 (ola1/TAN, T06a, intento 1), en una tarea que de
 todos modos se integró.
+
+## Resultados (2026-12-10 11:25)
+
+| ola | TAV: brazo de la fase 2, Opus y Lightning | juez |
+|---|---|---|
+| 1 | 7/7 tareas | **10/10** |
+| 2 | 7/7 tareas | **10/10** |
+| 3 | 6/7 tareas (T07a sin integrar) | **10/10** |
+| **mediana** | | **10** |
+
+Como comparación, TA2 de la tanda 3 (brazo v4, Opus y Lightning) sacó 10, 10 y 9, con
+mediana 10.
+
+**T07a de la ola 3:** falló en los intentos 1 y 2 por un test real
+(`test_busqueda_antes_de_las_tarjetas_y_del_estado_vacio`). El intento 3 se cortó por la
+red, así que la tarea queda «afectada por la plataforma» por un intento. Aun así el juez da
+10/10: T07b, que se construye encima, completó la búsqueda que el juez mira.
+
+**Contra las predicciones, las tres fallaron:**
+
+- La mediana iba a quedar entre 7 y 8; dio 10.
+- T06a iba a fallar en al menos 2 de 3 olas; se integró en las 3.
+- T08b no iba a integrarse en al menos 2 de 3 olas; se integró en 2 de 3. En la ola 3 la
+  tarea que faltó fue T07a, no T08b.
+
+**Según la regla de decisión** (mediana de 9 o más), **el salto de la fase 2 a la tanda 3
+es del ejecutor.** Con Lightning, el brazo de la fase 2 rinde igual que el v4. El cuello de
+botella de la fase 2 era Qwen3-Coder-30B, y no el brazo.
+
+**Los arreglos v4 y v5 se quedan,** porque no empeoran nada y cubren defectos que se
+midieron:
+
+- la decisión que recorta el contrato;
+- la caída de la plataforma contada como «✗».
+
+Lo que esta tanda no puede decir:
+
+- **Si el v4 ayuda con un ejecutor más débil.** Con Qwen no se pudo medir, porque ColabHive
+  está caído.
+- **Por qué Lightning anda mejor que Qwen.** Puede ser el modelo, el proveedor o la
+  ausencia de las caídas de ColabHive. En la fase 2, las fallas de plataforma ya se
+  descontaban, así que el modelo es lo más probable, pero no está medido.
