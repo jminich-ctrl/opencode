@@ -321,3 +321,41 @@ discriminante en el escenario de juguete.
 - **Una caída de la plataforma se informa como ⊘ «sin medir»**, ya no como ✗ del
   arquitecto. La versión v4 sobre la misma caída daba «✗ el arquitecto no produjo un
   oráculo válido».
+
+## El entregable más allá del juez (revisión del 2026-12-09)
+
+Usé los 6 sitios como un usuario, con `experimentos/revisar_entregable.sh`: publicar,
+listar, buscar, filtrar, abrir la ficha, reiniciar, y cargar datos malos y HTML hostil.
+
+**Lo que anda en los 6:**
+
+- Publicar responde 303. Los datos malos (precio negativo o no numérico, título vacío, foto
+  `http://`) dan 400.
+- Listado del más nuevo al más antiguo, búsqueda por texto y filtro por categoría.
+- `GET /avisos/<id>` muestra la ficha y un id inexistente da 404.
+- Los avisos sobreviven al reinicio.
+- Todo el texto del usuario se escapa: `<script>` llega como `&lt;script&gt;`.
+- La suite pasa en verde: 170 tests en el de ola1/TA2.
+
+**Lo que no cumple el OBJETIVO** («diseño coherente», «fácil de usar desde el teléfono»,
+«precios en pesos», «el formulario conserva título y descripción»), y que el juez no mide:
+
+| defecto | proyectos |
+|---|---|
+| sin CSS: HTML crudo, sólo con `meta viewport` | 6 de 6 |
+| precio como `15000.00`, sin formato de pesos (`$ 15.000,00`) | 6 de 6 (uno pone «$ 15000.00») |
+| tras un error, el formulario vuelve vacío y el mensaje es genérico | 6 de 6 |
+| HTML mal formado: `<a href="#publicar">` sin cerrar y sin texto, envuelve el formulario | 1 de 6 (ola1/TA2, 10/10) |
+
+Por qué pasa:
+
+- **Los arquitectos leyeron «conserva título y descripción» como «tiene esos campos».**
+  Kimi lo dejó explícito en la piloto (su D6).
+- **Ningún oráculo pide estilos ni formato de precio,** y el juez tampoco.
+- **El 10/10 del juez mide los 10 requisitos funcionales, no la calidad del producto.**
+
+El entregable es un prototipo funcional y seguro, pero no un sitio terminado.
+
+**Qué se hace con esto:** el juez reservado necesita una versión 2, con estos requisitos,
+escrita por alguien que no vea los proyectos. Después se puntúan otra vez, de caja negra,
+las fases 2, 3 y 4. El OBJETIVO tiene que decir qué significa «conserva».
