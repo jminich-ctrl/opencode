@@ -65,3 +65,15 @@ condiciones:
 - ninguna ola con 6/10 o menos.
 
 Si cumplen varios, gana el más chico.
+
+## Desvío 1 (2026-12-10, 16:20): TAM sale de las olas en serie
+
+TAM (Mistral Large 4) tarda ~1 h por tarea y, con las olas en serie, frenaba a TAU y TAS (que habían
+terminado la ola 1 a los 84 y 54 min). En la ola 1, TAM no produjo oráculo para T05 en 3 intentos: el 1.º
+se pasó de los 30 min del arquitecto, el 2.º escribió las decisiones pero no el test, el 3.º terminó con
+`Error: Bad Request: Invalid request` (respuesta del proveedor a un pedido del modelo; no lo cuento como
+⊘ porque no es caída ni cola). Desde ahí: TAM termina sólo su ola 1, que se juzga igual; TAU y TAS siguen
+con las olas 2 y 3 (`tanda5-20261210/seguir-sin-tam.sh`). Si la ola 1 de TAM da ≤6/10 queda descalificado
+por la regla pre-registrada y sus olas 2 y 3 no se corren; si da más, se corren después.
+
+Ola 1 juzgada: TAU 10/10, TAS 10/10.
