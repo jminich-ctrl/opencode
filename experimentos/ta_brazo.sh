@@ -126,7 +126,7 @@ No leas nada fuera de este directorio."
             --allowedTools "Read" "Write" "Edit" "Glob" "Grep" "Bash(python3:*)" "Bash(ls:*)" \
             < /dev/null > "$LOGS/$id-arquitecto$intento.log" 2>&1 )
       fi
-      [ ! -f "$copia/$test" ] && grep -qE 'Service Unavailable|overloaded|Too Many Requests|rate limit|"type":"api_error"|ECONNRESET|socket hang up' "$LOGS/$id-arquitecto$intento.log" || break
+      [ ! -f "$copia/$test" ] && grep -qE 'Service Unavailable|overloaded|Too Many Requests|rate limit|"type":"api_error"|ECONNRESET|socket hang up|Cannot connect to API|Unable to connect|database is locked' "$LOGS/$id-arquitecto$intento.log" || break
       mv "$LOGS/$id-arquitecto$intento.log" "$LOGS/$id-arquitecto$intento.plataforma$rep.log"
       echo "  ⟳ arquitecto, intento $intento: falla de la plataforma, se repite sin contarlo"; sleep "${ARQ_PLATAFORMA_ESPERA:-60}"
     done
