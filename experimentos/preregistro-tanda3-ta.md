@@ -356,6 +356,17 @@ Por qué pasa:
 
 El entregable es un prototipo funcional y seguro, pero no un sitio terminado.
 
-**Qué se hace con esto:** el juez reservado necesita una versión 2, con estos requisitos,
-escrita por alguien que no vea los proyectos. Después se puntúan otra vez, de caja negra,
-las fases 2, 3 y 4. El OBJETIVO tiene que decir qué significa «conserva».
+**Qué se hace con esto (corregido tras leer las NOTAS del juez):**
+
+- **No se puntúa otra vez con un juez más exigente.** El juez dejó afuera a propósito el
+  aspecto, el formato de precio y los mensajes de error: el OBJETIVO no los fija, y un juez
+  que exige de más castiga implementaciones correctas. Medir los proyectos contra
+  requisitos que los agentes nunca recibieron sería injusto.
+- **Lo que falta es cerrar el OBJETIVO.** Su sección «Decisiones cerradas» sigue diciendo
+  «Pendientes de la revisión de G0». Para la próxima iteración del producto, esa revisión
+  tiene que fijar tres cosas:
+  - qué significa «conserva título y descripción»: lo tipeado vuelve tras un error;
+  - el formato de los precios: `$ 15.000,00`;
+  - un mínimo de diseño medible: hoja de estilos y un acceso a «Publicar» con texto.
+- **Después, una versión 2 del juez sobre ese OBJETIVO,** escrita sin ver los proyectos.
+  No se cambia la base de las tandas en curso.
