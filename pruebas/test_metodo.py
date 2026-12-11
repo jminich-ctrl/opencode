@@ -3963,7 +3963,7 @@ class TestElReintentoDeTestsConvergeConLaMutacion(unittest.TestCase):
         prompts, inicial = d.parent / "prompts.txt", d.parent / "inicial.txt"
         r = correr(f'PATH="{bin_}:$PATH" PROMPTS="{prompts}" INICIAL="{inicial}" PROYECTO=. '
                    f'LIMITE_AGENTE=60 REINTENTOS_TESTS=2 AGENTES="{RAIZ}" '
-                   f'bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
+                   f'AUTOR_TESTS=chico bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
         salida = r.stdout + r.stderr
         pedidos = [x for x in (prompts.read_text() if prompts.exists() else "").split("=====\n") if x.strip()]
         self.assertIn("NO EJECUTA", salida, f"el escenario no produjo el código 3:\n{salida}")
@@ -4044,7 +4044,7 @@ class TestLaLecturaFueraDelWorktreeEsUnIntentoFallido(unittest.TestCase):
         bin_ = self.agente(d, ruta_pedida)
         prompts = d.parent / "prompts.txt"
         r = correr(f'PATH="{bin_}:$PATH" PROMPTS="{prompts}" PROYECTO=. LIMITE_AGENTE=60 '
-                   f'REINTENTOS_TESTS=2 AGENTES="{RAIZ}" bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
+                   f'REINTENTOS_TESTS=2 AGENTES="{RAIZ}" AUTOR_TESTS=chico bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
         pedidos = [x for x in (prompts.read_text() if prompts.exists() else "").split("=====\n") if x.strip()]
         return r.stdout + r.stderr, pedidos
 
@@ -4074,7 +4074,7 @@ class TestLaLecturaFueraDelWorktreeEsUnIntentoFallido(unittest.TestCase):
         (bin_ / "opencode").chmod(0o755)
         prompts = d.parent / "prompts.txt"
         r = correr(f'PATH="{bin_}:$PATH" PROMPTS="{prompts}" PROYECTO=. LIMITE_AGENTE=60 '
-                   f'REINTENTOS_TESTS=2 AGENTES="{RAIZ}" bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
+                   f'REINTENTOS_TESTS=2 AGENTES="{RAIZ}" AUTOR_TESTS=chico bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
         pedidos = [x for x in prompts.read_text().split("=====\n") if x.strip()]
         self.assertEqual(1, len(pedidos), r.stdout + r.stderr)
         self.assertIn("Reintentar vuelve a pedir lo mismo", r.stdout + r.stderr)
@@ -4135,7 +4135,7 @@ class TestCadaItemDelContratoTieneUnTest(unittest.TestCase):
         (bin_ / "opencode").chmod(0o755)
         prompts = d.parent / "prompts.txt"
         r = correr(f'PATH="{bin_}:$PATH" PROMPTS="{prompts}" PROYECTO=. LIMITE_AGENTE=60 '
-                   f'REINTENTOS_TESTS=1 AGENTES="{RAIZ}" bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
+                   f'REINTENTOS_TESTS=1 AGENTES="{RAIZ}" AUTOR_TESTS=chico bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
         pedidos = [x for x in prompts.read_text().split("=====\n") if x.strip()]
         return r.stdout + r.stderr, pedidos
 
@@ -4206,7 +4206,7 @@ class TestLaSuiteDeLaEtapaDeTestsTieneLimite(unittest.TestCase):
         try:
             r = subprocess.run(
                 f'PATH="{bin_}:$PATH" PROYECTO=. LIMITE_AGENTE=60 LIMITE_SUITE=5 REINTENTOS_TESTS=1 '
-                f'AGENTES="{RAIZ}" bash "{SCRIPTS}/escribir-tests.sh" T01b',
+                f'AGENTES="{RAIZ}" AUTOR_TESTS=chico bash "{SCRIPTS}/escribir-tests.sh" T01b',
                 shell=True, cwd=d, capture_output=True, text=True, timeout=240)
         except subprocess.TimeoutExpired:
             self.fail("la etapa siguió esperando a un test colgado")
@@ -21896,7 +21896,7 @@ class TestElRojoQueElAcusadoNoPodiaLeer(unittest.TestCase):
             'printf "%s\\n" "$PWD" "${@: -1}" > "$CAPTURA"\n')
         opencode.chmod(0o755)
         captura = d.parent.parent / "pedido"
-        r = correr(f'bash "{SCRIPTS}/escribir-tests.sh" T01b', d,
+        r = correr(f'AUTOR_TESTS=chico bash "{SCRIPTS}/escribir-tests.sh" T01b', d,
                    PATH=f'{bin_}:{os.environ["PATH"]}', CAPTURA=captura,
                    PROYECTO=d.name, REINTENTOS_TESTS=1, LIMITE_AGENTE=10)
 
@@ -21926,7 +21926,7 @@ class TestElRojoQueElAcusadoNoPodiaLeer(unittest.TestCase):
             "    pathlib.Path(os.environ['AUTOR_EFECTIVO']).write_text(sys.argv[3])\n")
         opencode.chmod(0o755)
         autor = d.parent / "autor"
-        r = correr(f'bash "{SCRIPTS}/escribir-tests.sh" T01b', d,
+        r = correr(f'AUTOR_TESTS=chico bash "{SCRIPTS}/escribir-tests.sh" T01b', d,
                    PATH=f'{bin_}:{os.environ["PATH"]}', AUTOR_EFECTIVO=autor,
                    AGENTE="autor_tests", PROYECTO=".", REINTENTOS_TESTS=1, LIMITE_AGENTE=10)
         self.assertTrue(autor.is_file(), r.stdout + r.stderr)
@@ -21945,7 +21945,7 @@ class TestElRojoQueElAcusadoNoPodiaLeer(unittest.TestCase):
             "if [ \"$1\" = agent ]; then echo 'build (primary)'; else touch \"$LANZADO\"; fi\n")
         opencode.chmod(0o755)
         lanzado = d.parent / "lanzado"
-        r = correr(f'bash "{SCRIPTS}/escribir-tests.sh" T01b', d,
+        r = correr(f'AUTOR_TESTS=chico bash "{SCRIPTS}/escribir-tests.sh" T01b', d,
                    PATH=f'{bin_}:{os.environ["PATH"]}', CONFIG_OC=config,
                    AGENTE="autor_tests", PROYECTO=".", LANZADO=lanzado)
         self.assertEqual(1, r.returncode, r.stdout + r.stderr)
@@ -21973,7 +21973,7 @@ class TestElRojoQueElAcusadoNoPodiaLeer(unittest.TestCase):
         configuracion = proyecto.parent / "opencode.json"
         configuracion.write_text('{"agent":{"autor_tests":{"mode":"primary"}}}')
         resultado = correr(
-            f'bash "{SCRIPTS}/escribir-tests.sh" T01b', proyecto,
+            f'AUTOR_TESTS=chico bash "{SCRIPTS}/escribir-tests.sh" T01b', proyecto,
             PATH=f'{herramientas}:{os.environ["PATH"]}', CONFIG_OC=configuracion,
             AUTOR_EFECTIVO=autor, AGENTE="autor_tests", PROYECTO=".",
             REINTENTOS_TESTS=1, LIMITE_AGENTE=10,
@@ -22049,7 +22049,7 @@ class TestElRojoQueElAcusadoNoPodiaLeer(unittest.TestCase):
         bin_ = self.agente_con_asercion_vacua(d)
         prompts = d.parent / "prompts.txt"
         r = correr(f'PATH="{bin_}:$PATH" PROMPTS="{prompts}" PROYECTO=. LIMITE_AGENTE=60 '
-                   f'AGENTES="{RAIZ}" bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
+                   f'AGENTES="{RAIZ}" AUTOR_TESTS=chico bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
         texto = prompts.read_text() if prompts.exists() else ""
         self.assertIn("no pueden fallar", r.stdout + r.stderr,
                       f"el chequeo de aserciones no reprobó: este test no mide nada\n"
@@ -22062,7 +22062,7 @@ class TestElRojoQueElAcusadoNoPodiaLeer(unittest.TestCase):
     def correr_puerta(self, d, bin_, prompts, **env):
         entorno = " ".join(f'{k}={v}' for k, v in env.items())
         return correr(f'PATH="{bin_}:$PATH" PROMPTS="{prompts}" PROYECTO=. LIMITE_AGENTE=60 '
-                      f'{entorno} AGENTES="{RAIZ}" bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
+                      f'{entorno} AGENTES="{RAIZ}" AUTOR_TESTS=chico bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
 
     def test_con_la_bandera_prendida_el_patch_no_llega_al_reintento(self):
         """Lo que hace `CORREGIR_PATCH=1`: el defecto del patch se arregla en el primer
@@ -22256,7 +22256,7 @@ class TestElRojoQueElAcusadoNoPodiaLeer(unittest.TestCase):
         bin_ = self.agente_que_insiste(d)
         prompts = d.parent / "prompts.txt"
         correr(f'PATH="{bin_}:$PATH" PROMPTS="{prompts}" PROYECTO=. LIMITE_AGENTE=60 '
-               f'AGENTES="{RAIZ}" bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
+               f'AGENTES="{RAIZ}" AUTOR_TESTS=chico bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
         primero = (prompts.read_text().split("\n")[0] if prompts.exists() else "")
         self.assertNotIn("Un intento anterior falló", primero,
                          f"el primer prompt no puede reprochar nada:\n{primero[:300]}")

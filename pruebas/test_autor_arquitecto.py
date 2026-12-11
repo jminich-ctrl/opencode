@@ -1,0 +1,219 @@
+"""U02 del plan de unificación: escribir-tests.sh con el arquitecto como autor.
+
+Proyecto de juguete del andamio de `test_metodo.py` (el de T01b: `calcular1()` devuelve
+`leer1() * 10`) y un `claude` FALSO en PATH que, según `CASO`, escribe el test, la referencia y
+las decisiones en su directorio de trabajo, como lo haría el arquitecto. Un `opencode` falso
+anota si lo llamaron: sólo el caso de `ARQ_MOTOR=opencode` lo usa. Ningún agente real se lanza.
+"""
+import os
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_metodo as tm  # noqa: E402  — el andamio compartido, no sus clases
+
+REFERENCIA = ("from src.datos.d1 import leer1\n\n\n"
+              "def calcular1() -> int:\n    return leer1() * 10\n")
+TEST_BUENO = ("import unittest\nfrom src.servicios.s1 import calcular1\n\n\n"
+              "class TestS1(unittest.TestCase):\n"
+              "    def test_calcular1(self):\n        self.assertEqual(calcular1(), 10)\n")
+# Pasa con el código de hoy: no toca nada de la tarea.
+TEST_VACUO = ("import unittest\nfrom src.datos.d1 import leer1\n\n\n"
+              "class TestS1(unittest.TestCase):\n"
+              "    def test_calcular1(self):\n        self.assertEqual(leer1() * 10, 10)\n")
+REFERENCIA_2 = ("from src.datos.d1 import leer1\n\n\n"
+                "def calcular2() -> int:\n    return leer1() * 20\n")
+TEST_2 = ("import unittest\nfrom src.servicios.s2 import calcular2\n\n\n"
+          "class TestS2(unittest.TestCase):\n"
+          "    def test_calcular2(self):\n        self.assertEqual(calcular2(), 20)\n")
+VIEJO = ("import unittest\nfrom src.datos.d1 import leer1\n\n\n"
+         "class TestViejo(unittest.TestCase):\n"
+         "    def test_leer1(self):\n        self.assertEqual(leer1(), 1)\n")
+
+# El arquitecto falso. `$2` es el pedido (va después de `-p`); la tarea sale de él.
+CLAUDE = r'''#!/usr/bin/env bash
+printf '%s\n' "$PWD" "$@" > "$ARGS"
+pedido="$2"
+id="$(printf '%s' "$pedido" | grep -o 'tarea T0[0-9]b' | head -1 | cut -d' ' -f2)"
+[ -f tests/test_s1.py ] && echo "$id con-test-s1" >> "$INICIAL" || echo "$id sin-test-s1" >> "$INICIAL"
+mkdir -p src/servicios tests
+enun="$(ls tareas/${id}-*.md)"
+if [ "$id" = "T02b" ]; then
+  printf '%s' "$REFERENCIA_2" > src/servicios/s2.py
+  printf '%s' "$TEST_2" > tests/test_s2.py
+  printf '\n## Decisiones del arquitecto\n\n- calcular2 no recibe argumentos.\n' >> "$enun"
+  exit 0
+fi
+printf '%s' "$REFERENCIA" > src/servicios/s1.py
+printf '%s' "$TEST_BUENO" > tests/test_s1.py
+dec='- calcular1 no recibe argumentos.'
+case "$CASO" in
+  recorte) dec="$dec
+- El caso de leer1 negativo queda fuera de alcance." ;;
+  reescrito) sed -i.bak 's/devuelva lo que su test espera/devuelva diez veces leer1/' "$enun"; rm -f "$enun.bak" ;;
+  cabecera) dec="$dec
+**Estado:** hecha" ;;
+  vacuo) printf '%s' "$TEST_VACUO" > tests/test_s1.py ;;
+  viejo_sin_anotar) sed -i.bak 's/def test_leer1/def test_leer1_vale_uno/' tests/test_viejo.py; rm -f tests/test_viejo.py.bak ;;
+  viejo_anotado) sed -i.bak 's/def test_leer1/def test_leer1_vale_uno/' tests/test_viejo.py; rm -f tests/test_viejo.py.bak
+                 dec="$dec
+- tests/test_viejo.py: el método se renombra para nombrar el valor." ;;
+  rompe) sed -i.bak 's/assertEqual(leer1(), 1)/assertEqual(leer1(), 2)/' tests/test_viejo.py; rm -f tests/test_viejo.py.bak
+         dec="$dec
+- tests/test_viejo.py: se ajusta el valor esperado." ;;
+esac
+printf '\n## Decisiones del arquitecto\n\n%s\n' "$dec" >> "$enun"
+'''
+
+OPENCODE = r'''#!/usr/bin/env bash
+echo "$*" >> "$OPENCODE_LLAMADO"
+[ "$1" = agent ] && exit 0
+# Con ARQ_MOTOR=opencode el arquitecto es `opencode run --agent build --model M "<pedido>"`.
+if [ "$1" = run ] && [ "$2" = "--agent" ] && [ "$3" = build ] && [ "$4" = "--model" ]; then
+  exec bash "$CLAUDE_FALSO" -p "${@: -1}"
+fi
+exit 0
+'''
+
+
+class TestAutorArquitecto(unittest.TestCase):
+    """[C1]–[C6] de tareas/U02: quién escribe, cómo se lanza, qué se valida y qué llega."""
+
+    def setUp(self):
+        self.d = tm.TestElRojoQueElAcusadoNoPodiaLeer.proyecto(self)
+        self.tmp = self.d.parent
+        (self.d / "tests" / "test_viejo.py").write_text(VIEJO)
+        tm.correr("git add -A && git commit -qm 'test de una tarea anterior'", self.d)
+        self.bin = self.tmp / ".bin"
+        self.bin.mkdir()
+        (self.bin / "claude").write_text(CLAUDE)
+        (self.bin / "opencode").write_text(OPENCODE)
+        for n in ("claude", "opencode"):
+            (self.bin / n).chmod(0o755)
+        self.args = self.tmp / "args"
+        self.inicial = self.tmp / "inicial"
+        self.opencode = self.tmp / "opencode-llamado"
+
+    def correr(self, *tareas, **env):
+        base = dict(PATH=f'{self.bin}:{os.environ["PATH"]}', PROYECTO=".", AGENTES=tm.RAIZ,
+                    ARGS=self.args, INICIAL=self.inicial, OPENCODE_LLAMADO=self.opencode,
+                    CLAUDE_FALSO=self.bin / "claude", REFERENCIA=REFERENCIA,
+                    TEST_BUENO=TEST_BUENO, TEST_VACUO=TEST_VACUO, REFERENCIA_2=REFERENCIA_2,
+                    TEST_2=TEST_2, REINTENTOS_TESTS=1, LIMITE_ARQ=120, LIMITE_AGENTE=60,
+                    PYTHONDONTWRITEBYTECODE=1)
+        base.update(env)
+        r = tm.correr(f'bash "{tm.SCRIPTS}/escribir-tests.sh" {" ".join(tareas or ("T01b",))}',
+                      self.d, **base)
+        return r, r.stdout + r.stderr
+
+    def tronco(self, ruta):
+        return tm.correr(f"git show HEAD:./{ruta}", self.d)
+
+    def assertRechazado(self, salida, motivo):
+        marcadas = [l for l in salida.splitlines() if l.startswith("  ✗ ")]
+        self.assertTrue(any(motivo in l for l in marcadas),
+                        f"«{motivo}» no está en ninguna línea ✗:\n{salida[-2500:]}")
+        self.assertNotIn("aceptado y copiado", salida)
+        self.assertFalse((self.d / "tests" / "test_s1.py").exists(),
+                         "un oráculo rechazado llegó al tronco")
+
+    def test_oraculo_valido_llega_al_tronco_sin_la_referencia(self):
+        """[C1][C2][C4e][C5] Por omisión escribe el arquitecto (`claude -p`, Opus, en el
+        worktree); al tronco van el test y el enunciado con decisiones, la referencia no."""
+        r, salida = self.correr(CASO="valido")
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        texto = self.args.read_text()
+        cwd, opcion, pedido = texto.split("\n", 2)
+        self.assertTrue(cwd.endswith("tests-T01b"), f"no corrió en el worktree de la tarea: {cwd}")
+        self.assertEqual("-p", opcion)
+        self.assertIn("\n--model\nclaude-opus-5-5\n", texto)
+        self.assertIn("\n--permission-mode\nacceptEdits\n", texto)
+        self.assertIn("## Decisiones del arquitecto", pedido)
+        self.assertIn("bash scripts/correr-suite.sh tests/test_s1.py::TestS1", pedido)
+        self.assertFalse(self.opencode.exists() and "run" in self.opencode.read_text(),
+                         "con el arquitecto por omisión no se lanza opencode")
+        self.assertEqual(TEST_BUENO, self.tronco("tests/test_s1.py").stdout)
+        self.assertIn("- calcular1 no recibe argumentos.",
+                      self.tronco("tareas/T01b-cosa.md").stdout)
+        self.assertNotEqual(0, self.tronco("src/servicios/s1.py").returncode,
+                            "la referencia llegó al tronco")
+        self.assertFalse((self.d / "src" / "servicios" / "s1.py").exists())
+
+    def test_motor_opencode(self):
+        """[C2] ARQ_MOTOR=opencode: `opencode run --agent build --model $MODELO_ARQ`."""
+        r, salida = self.correr(CASO="valido", ARQ_MOTOR="opencode", MODELO_ARQ="prov/modelo-x")
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        self.assertIn("run --agent build --model prov/modelo-x", self.opencode.read_text())
+
+    def test_decision_que_recorta_es_rechazada(self):
+        """[C4c] «fuera de alcance» en una decisión recorta el contrato: rojo."""
+        r, salida = self.correr(CASO="recorte")
+        self.assertRechazado(salida, "una decisión deja parte del contrato sin cumplir")
+
+    def test_enunciado_reescrito_es_rechazado(self):
+        """[C4b] El texto original del enunciado tiene que ser prefijo del nuevo."""
+        r, salida = self.correr(CASO="reescrito")
+        self.assertRechazado(salida, "cambiaste el texto de tareas/T01b-cosa.md")
+
+    def test_decision_con_cabecera_del_enunciado_es_rechazada(self):
+        """[C4g] Repetir `**Estado:**` en lo agregado duplicaría el enunciado para el gate."""
+        r, salida = self.correr(CASO="cabecera")
+        self.assertRechazado(salida, "repite una cabecera")
+
+    def test_test_anterior_corregido_sin_anotar_es_rechazado(self):
+        """[C4d] Corregir un test de otra tarea exige nombrarlo en las decisiones."""
+        r, salida = self.correr(CASO="viejo_sin_anotar")
+        self.assertRechazado(salida, "cambiaste tests/test_viejo.py sin anotarlo")
+
+    def test_test_anterior_corregido_y_anotado_viaja_al_tronco(self):
+        """[C4a][C4d][C5] Anotado, el test anterior corregido no es alcance y va al tronco."""
+        r, salida = self.correr(CASO="viejo_anotado")
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        self.assertIn("def test_leer1_vale_uno", self.tronco("tests/test_viejo.py").stdout)
+
+    def test_referencia_con_fallas_nuevas_es_rechazada(self):
+        """[C4e] Con la referencia, una falla que no estaba en la línea base es rojo."""
+        r, salida = self.correr(CASO="rompe")
+        self.assertRechazado(salida, "fallas NUEVAS")
+
+    def test_test_que_pasa_sin_la_referencia_es_rechazado(self):
+        """[C4] El test tiene que fallar con el código de hoy."""
+        r, salida = self.correr(CASO="vacuo")
+        self.assertRechazado(salida, "el test PASA con el código de antes")
+
+    def test_hermano_rojo_no_impide_aceptar_y_se_commitea_antes(self):
+        """[C4bis][C4e] En serie: el oráculo de T01b se commitea antes del worktree de T02b,
+        que lo ve rojo en su línea base y se acepta igual."""
+        (self.d / "tareas" / "T02b-cosa.md").write_text(
+            "# T02b — calcular del grupo 2\n\n**Estado:** pendiente\n**Depende de:** —\n"
+            "**Archivos que podés tocar:** src/servicios/s2.py\n**Prohibido tocar:** tests/\n\n"
+            "## Objetivo\n\nQue `calcular2()` devuelva `leer1() * 20`.\n\n"
+            "## Tests\n\nArchivo: `tests/test_s2.py`, clase `TestS2`\n")
+        plan = self.d / "PLAN.md"
+        texto = plan.read_text().replace(
+            "| T01b | calcular | — | `src/servicios/s1.py` | pendiente |\n",
+            "| T01b | calcular | — | `src/servicios/s1.py` | pendiente |\n"
+            "| T02b | calcular2 | — | `src/servicios/s2.py` | pendiente |\n").replace(
+            "| T01b | tests/test_s1.py | TestS1 |\n",
+            "| T01b | tests/test_s1.py | TestS1 |\n| T02b | tests/test_s2.py | TestS2 |\n")
+        plan.write_text(texto)
+        tm.correr("git add -A && git commit -qm 'T02b'", self.d)
+        r, salida = self.correr("T01b", "T02b", CASO="valido")
+        self.assertIn("T02b con-test-s1", self.inicial.read_text().split("\n"),
+                      f"el worktree de T02b no traía el oráculo de T01b:\n{salida[-2500:]}")
+        self.assertEqual(2, salida.count("aceptado y copiado"), salida[-3000:])
+        log = tm.correr("git log --format=%s", self.d).stdout
+        self.assertIn("tests de T01b (arquitecto)", log)
+        self.assertIn("tests de T02b (arquitecto)", log)
+
+    def test_autor_desconocido_es_error(self):
+        """[C1] Otro valor de AUTOR_TESTS: error y salida 1, sin lanzar a nadie."""
+        r, salida = self.correr(CASO="valido", AUTOR_TESTS="raro")
+        self.assertEqual(1, r.returncode, salida)
+        self.assertIn("AUTOR_TESTS=raro", r.stderr)
+        self.assertFalse(self.args.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

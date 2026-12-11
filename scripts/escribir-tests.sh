@@ -30,6 +30,31 @@ ubicar_proyecto
 cargar_entorno_colabhive
 [ $# -ge 1 ] || { echo "uso: $0 TNN [TNN ...]" >&2; exit 1; }
 
+# ── QUIÉN escribe los tests (U02 del plan de unificación, 2026-12-11).
+#
+# `arquitecto` (por omisión): el modelo grande escribe el test, decide las ambigüedades al final
+# del enunciado y deja una referencia que se tira. Es el autor medido (tandas 3–5,
+# experimentos/preregistro-tanda3-ta.md); su pedido y sus reglas vienen de `ta-tarea.sh`, y lo
+# que se gana al traerlos acá es la maquinaria de este script: worktree con entorno y base
+# propios, línea base de fallas y la suite del proyecto (`scripts/correr-suite.sh`), no
+# `unittest` clavado.
+#
+# `chico`: el camino de antes, byte a byte. `METODO_TESTS=autor-chico` —el modo de
+# `correr-todo.sh` que reproduce mediciones viejas— lo elige si AUTOR_TESTS no está puesto.
+if [ -z "${AUTOR_TESTS:-}" ]; then
+  AUTOR_TESTS=arquitecto
+  [ "${METODO_TESTS:-}" = "autor-chico" ] && AUTOR_TESTS=chico
+fi
+case "$AUTOR_TESTS" in
+  arquitecto|chico) ;;
+  *) echo "✗ AUTOR_TESTS=$AUTOR_TESTS: vale «arquitecto» o «chico»" >&2; exit 1 ;;
+esac
+ARQ_MOTOR="${ARQ_MOTOR:-claude}"; MODELO_ARQ="${MODELO_ARQ:-claude-opus-5-5}"
+case "$ARQ_MOTOR" in
+  claude|opencode) ;;
+  *) echo "✗ ARQ_MOTOR=$ARQ_MOTOR: vale «claude» u «opencode»" >&2; exit 1 ;;
+esac
+
 AGENTE="${AGENTE:-tester}"
 # Cuántas veces se reintenta la escritura de un test que no pasa su validación. Sin
 # esto, una generación inconsistente —el test del agente contra la implementación del
@@ -177,7 +202,9 @@ declinado() {
 # `MODELO=` hace con el arquitecto (T21). El registro tiene que nombrar al modelo que corrió, no
 # al de la config: si no, comparar dos testers da dos filas con el mismo nombre.
 modelo_del_tester() {
-  if [ -n "${MODELO_TESTS:-}" ]; then
+  if [ "$AUTOR_TESTS" = "arquitecto" ]; then
+    printf '%s' "${MODELO_ARQ##*/}"
+  elif [ -n "${MODELO_TESTS:-}" ]; then
     printf '%s' "${MODELO_TESTS##*/}"
   else
     modelo_del_agente "$AGENTE" 2>/dev/null
@@ -232,9 +259,13 @@ CODIGO="${CODIGO:-src}"
 PATRON_CODIGO="^($(echo "$CODIGO" | tr ',' '|'))/"
 
 EN_CONFIG=0
-agente_primario_en_config "$AGENTE" || EN_CONFIG=$?
 RECONOCIDO=0
-for consulta in 1 2 3; do
+# El arquitecto no es un agente de OpenCode (o es `build`, con ARQ_MOTOR=opencode): la consulta
+# del primario es sólo del autor chico.
+if [ "$AUTOR_TESTS" = "arquitecto" ]; then RECONOCIDO=1; else
+agente_primario_en_config "$AGENTE" || EN_CONFIG=$?
+fi
+[ "$RECONOCIDO" = "1" ] || for consulta in 1 2 3; do
   LISTA_AGENTES="$(primarios_opencode)" || LISTA_AGENTES=""
   if grep -qxF "$AGENTE" <<< "$LISTA_AGENTES"; then
     RECONOCIDO=1
@@ -495,7 +526,11 @@ for id in "$@"; do
   # not found» y no con un rechazo de permisos. Y no depender de cómo OpenCode resuelve una
   # ruta relativa es lo correcto además por otra razón: el 2026-10-21 el mismo prompt anduvo
   # en un intento y falló en el siguiente, así que esa resolución no es estable.
+  if [ "$AUTOR_TESTS" = "arquitecto" ]; then
+    echo "▶ $id · arquitecto ($ARQ_MOTOR, $MODELO_ARQ) escribe $ruta::$clase"
+  else
   echo "▶ $id · $AGENTE escribe $ruta::$clase"
+  fi
   # El reloj del intento. Va al registro porque sin segundos no hay forma de distinguir «el
   # modelo no pudo» de «la herramienta se colgó», y es además la columna que decide si una
   # fila sirve para medir tiempo (junto con la concurrencia).
@@ -515,6 +550,43 @@ for id in "$@"; do
     PEDIDO_DEL_AGENTE="${MOTIVO_TESTS:+Un intento anterior falló así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto, y dice qué poner en su lugar: $(printf '%s' "$DETALLE_TESTS" | head -45 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }${AVISO_REANUDADO:-}Leé \`$(ruta_limpia "$wt/$PROYECTO/tareas/${archivo##*/}")\`. Ojo: esta corrida es la que CREA los tests, así que todavía no existen, los estás creando vos. Hacé la tarea completa: la implementación Y sus tests, las dos cosas con la herramienta write. El archivo de test es '$ruta' y su agrupador se llama '$clase'. Si el enunciado dice «Prohibido tocar: tests/», eso es para quien implementa después: en esta etapa '$ruta' es tuyo y es lo que se entrega. Las reglas de cómo escribir tests están en AGENTS.md: leelas. ${TRAZA:-} Al terminar corré 'bash scripts/correr-suite.sh $ruta::$clase' y mostrá su salida real."
     if [ "${AUTONOMO_LOCAL:-0}" = "1" ]; then
       PEDIDO_DEL_AGENTE="$(pedido_con_enunciado "$PEDIDO_DEL_AGENTE" "$(ruta_limpia "$wt/$PROYECTO/tareas/${archivo##*/}")")" || exit 1
+    fi
+    if [ "$AUTOR_TESTS" = "arquitecto" ]; then
+      # [C3] El pedido de `ta-tarea.sh`, adaptado: la suite es la del proyecto y el motivo del
+      # rechazo anterior viaja con su detalle, como en el pedido del autor chico. La frase
+      # «esta corrida es la que CREA los tests» es la que el ensayo usa para reconocer la fase.
+      ENUNCIADO_WT="$(ruta_limpia "$wt/$PROYECTO/tareas/${archivo##*/}")"
+      ARCHIVOS_TAREA="$(sed -n 's/^\*\*Archivos que podés tocar:\*\* *//p' "tareas/${archivo##*/}" | head -1)"
+      PEDIDO_DEL_AGENTE="${MOTIVO_TESTS:+Un intento anterior tuyo falló la validación así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto: $(printf '%s' "$DETALLE_TESTS" | head -45 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }Sos el arquitecto. Escribí los TESTS DE ACEPTACIÓN de la tarea $id (\`$ENUNCIADO_WT\`) antes de que exista su implementación: esta corrida es la que CREA los tests, y otro agente, un modelo chico, va a implementar contra tus tests sin poder cambiarlos.
+1. Leé el enunciado entero, AGENTS.md, el código y los tests. Si el enunciado deja algo ambiguo que un implementador podría resolver de dos formas, DECIDILO: agregá al final de \`$ENUNCIADO_WT\` una sección «## Decisiones del arquitecto» con cada decisión en una línea, y testeala. No cambies el texto que ya tiene el enunciado: sólo agregás al final. No repitas ahí cabeceras del enunciado (\`# T…\`, \`**Estado:**\`, \`**Depende de:**\`, \`**Archivos que podés tocar:**\`, \`## Tests\`). Una decisión precisa el contrato, no lo recorta: nada de «fuera de alcance» ni «no se verifica en esta tarea». No dejes requisitos sin verificar por ambiguos.
+2. Escribí $ruta con el agrupador $clase (en .py, \`class $clase\`; en .test.ts, un describe con ese nombre). Verificá cada ítem del contrato y de tus decisiones; cada test cita en su docstring el ítem. No exijas nada que ni el enunciado ni tus decisiones fijen (nombres internos, atributos, textos no dados). Tests sin cuelgues: timeouts y cierre de servidores. Tu test tiene que FALLAR con el código de hoy.
+3. Escribí una implementación de referencia en $ARCHIVOS_TAREA que pase tus tests. Es sólo para validarte: no se entrega. No toques otros archivos.
+4. Si un test de una tarea ANTERIOR contradice este enunciado (fija algo que esta tarea cambia a propósito), corregí ese assert en su archivo, sin borrar métodos, y anotá en tus decisiones el archivo y por qué. Nunca para tapar un bug de tu referencia. El implementador va a seguir tus DECISIONES, no tu referencia: un assert viejo que exige una estructura que tus decisiones reemplazan también es obsoleto aunque tu referencia lo cumpla, así que corregilo igual.
+5. Corré 'bash scripts/correr-suite.sh $ruta::$clase' y 'bash scripts/correr-suite.sh'. Los tests de otras tareas de esta etapa pueden estar rojos porque su implementación todavía no existe; lo que no puede aparecer con tu referencia es una falla NUEVA.
+No leas nada fuera de este directorio.${ITEMS_C:+
+El contrato tiene estos ítems, numerados:
+$ITEMS_C
+Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada test cita en su docstring el ítem que verifica, por ejemplo [C2]. Ningún ítem queda sin test: si uno parece necesitar un archivo que no podés tocar, mirá si el código que ya existe lo cumple y testealo igual.}"
+      if [ "${AUTONOMO_LOCAL:-0}" = "1" ]; then
+        PEDIDO_DEL_AGENTE="$(pedido_con_enunciado "$PEDIDO_DEL_AGENTE" "$ENUNCIADO_WT")" || exit 1
+      fi
+      printf '%s' "$PEDIDO_DEL_AGENTE" > "$wt/.pedido.txt" 2>/dev/null || true
+      # [C2] Como en `ta-tarea.sh`: sólo el límite total. `claude -p` no escribe nada hasta
+      # terminar, así que el vigilante de inactividad lo cortaría pensando.
+      unset LOG_VIGILADO
+      if [ "$ARQ_MOTOR" = "opencode" ]; then
+        con_limite "${LIMITE_ARQ:-1800}" \
+          env ${ARQ_OPENCODE_CONFIG:+OPENCODE_CONFIG="$ARQ_OPENCODE_CONFIG"} opencode run --agent build \
+          --model "$MODELO_ARQ" "$PEDIDO_DEL_AGENTE" 2>&1 < /dev/null
+      else
+        # Las herramientas de `ta-tarea.sh` y además la suite del proyecto, que el pedido manda
+        # correr: con sólo `Bash(python3:*)` el modo no interactivo le negaría ese comando.
+        con_limite "${LIMITE_ARQ:-1800}" claude -p "$PEDIDO_DEL_AGENTE" \
+          --model "$MODELO_ARQ" --permission-mode acceptEdits \
+          --allowedTools "Read" "Write" "Edit" "Glob" "Grep" "Bash(python3:*)" "Bash(ls:*)" \
+          "Bash(bash scripts/correr-suite.sh:*)" 2>&1 < /dev/null
+      fi
+      exit $?
     fi
     printf '%s' "$PEDIDO_DEL_AGENTE" > "$wt/.pedido.txt" 2>/dev/null || true
     COMO=(--agent "$AGENTE")
@@ -556,6 +628,11 @@ for id in "$@"; do
   # —no una lista de mensajes— justo por eso. Séptima vez en el día que el arreglo vive en
   # un hermano y no en el otro.
   ERROR_PLAT="$(error_del_agente "$log")"
+  # `claude -p` no pinta sus errores como opencode: la regla es la de `ta-tarea.sh` —si no llegó
+  # a escribir el test y el log trae una caída de la API, se repite sin contarlo—.
+  if [ "$AUTOR_TESTS" = "arquitecto" ] && [ -z "$ERROR_PLAT" ] && [ ! -f "$wt/$PROYECTO/$ruta" ]; then
+    ERROR_PLAT="$(grep -oE 'Service Unavailable|overloaded|Too Many Requests|rate limit|"type":"api_error"|ECONNRESET|socket hang up|Cannot connect to API|Unable to connect|database is locked' "$log" 2>/dev/null | head -1)"
+  fi
   paso plataforma
   if [ -n "$ERROR_PLAT" ] && [ "$fallos" = "0" ]; then
     # Un permiso denegado NO es la plataforma y NO se reintenta: el permiso no cambia solo,
@@ -603,6 +680,27 @@ for id in "$@"; do
   PATRON_OK="^($ruta|\.tests\.log|\.pedido\.txt|\.opencode-data/.*|([A-Za-z0-9_-]+/)?package-lock\.json)\$"
   [ -n "$PERMITIDOS" ] && PATRON_OK="$PATRON_OK|$PERMITIDOS"
   FUERA="$(echo "$TOCADOS" | grep -vE "$PATRON_OK" | grep . || true)"
+  # [C4a] El arquitecto además escribe sus decisiones en el enunciado y puede corregir tests
+  # de tareas anteriores: esos dos no son alcance, los juzga [C4b–d,g] más abajo. Un test
+  # anterior es un archivo de test que no es el de esta tarea, por el nombre: se cuente o no
+  # como «existente», [C4d] decide.
+  ENUNCIADO_REL="tareas/${archivo##*/}"
+  VIEJOS=""
+  if [ "$AUTOR_TESTS" = "arquitecto" ]; then
+    for _f in $TOCADOS; do
+      [ "$_f" = "$ruta" ] && continue
+      case "${_f##*/}" in
+        test_*|*_test.*|*.test.*|*.spec.*) VIEJOS="$VIEJOS $_f" ;;
+      esac
+    done
+    _resto=""
+    for _f in $FUERA; do
+      [ "$_f" = "$ENUNCIADO_REL" ] && continue
+      case " $VIEJOS " in *" $_f "*) continue ;; esac
+      _resto="$_resto$_f"$'\n'
+    done
+    FUERA="$(printf '%s' "$_resto" | grep . || true)"
+  fi
   paso alcance
   if [ -n "$FUERA" ]; then
     # CREADO o MODIFICADO, y no es un detalle de presentación: decide QUIÉN es el acusado.
@@ -647,6 +745,63 @@ for id in "$@"; do
   else
     echo "  ✓ sólo tocó el test y los archivos de la tarea"
     dim alcance ✓
+  fi
+
+  # ── [C4b–d,g] Las reglas del oráculo del arquitecto, las de `validar_oraculo` en
+  # `ta-tarea.sh`. El enunciado de referencia es el de HEAD: el que el plan escribió.
+  if [ "$AUTOR_TESTS" = "arquitecto" ] && [ "$fallos" -eq 0 ]; then
+    paso enunciado
+    _orig="$(mktemp)"
+    git show "HEAD:./$ENUNCIADO_REL" > "$_orig" 2>/dev/null
+    _n="$(wc -c < "$_orig" | tr -d ' ')"
+    # [C4b] El enunciado es del plan: sólo crece al final.
+    if [ ! -f "$ENUNCIADO_REL" ] || ! head -c "$_n" "$ENUNCIADO_REL" | cmp -s - "$_orig"; then
+      malo "cambiaste el texto de $ENUNCIADO_REL: el enunciado es del plan; tus decisiones van sólo al final, en «## Decisiones del arquitecto»"
+    else
+      _agregado="$(tail -c "+$((_n + 1))" "$ENUNCIADO_REL")"
+      _decisiones="$(sed -n '/^## Decisiones del arquitecto/,$p' "$ENUNCIADO_REL")"
+      # [C4c] Una decisión precisa el contrato, no lo recorta. Las fórmulas son las medidas el
+      # 2026-12-09 sobre las 88 tareas con decisiones (ta-tarea.sh).
+      _recorte="$(printf '%s\n' "$_decisiones" \
+        | grep -iE 'fuera de(l| este)? ?alcance|no se puede cumplir|no se verifica en esta tarea' | head -1 | cut -c1-200)"
+      # [C4g] Una cabecera que el gate cuenta, repetida en lo agregado, el paso 0 la lee como
+      # un documento duplicado.
+      _cabecera="$(printf '%s\n' "$_agregado" \
+        | grep -E '^# T|^\*\*Estado:|^\*\*Depende de:|^\*\*Archivos que podés tocar:|^## Tests' | head -1)"
+      if [ -n "$_recorte" ]; then
+        paso decisiones
+        malo "una decisión deja parte del contrato sin cumplir («${_recorte}»)" \
+             "Las decisiones precisan el contrato, no lo recortan: si una cláusula parece necesitar un archivo que no podés tocar, mirá si el código que ya existe la cumple (y testeala) o cumplila desde los archivos de la tarea; verificala igual."
+      elif [ -n "$_cabecera" ]; then
+        paso decisiones
+        malo "lo que agregaste al enunciado repite una cabecera («${_cabecera}»): el gate lo leería como un enunciado duplicado"
+      else
+        dim enunciado ✓
+      fi
+      # [C4d] Un test anterior corregido: existía, no pierde métodos, y está anotado.
+      for _f in $VIEJOS; do
+        paso tests_anteriores
+        if ! git cat-file -e "HEAD:./$_f" 2>/dev/null; then
+          malo "agregaste $_f: sólo podés escribir $ruta y corregir tests que ya están en el tronco"
+          break
+        fi
+        _antes="$(git show "HEAD:./$_f" | grep -cE '^[[:space:]]*(async[[:space:]]+)?def test|^[[:space:]]*(it|test)\(')"
+        _ahora="$(grep -cE '^[[:space:]]*(async[[:space:]]+)?def test|^[[:space:]]*(it|test)\(' "$_f" 2>/dev/null)"
+        if [ "${_ahora:-0}" -lt "${_antes:-0}" ]; then
+          malo "el test anterior $_f perdió métodos: se corrige lo que el enunciado nuevo contradice, no se borra"
+          break
+        fi
+        if ! printf '%s\n' "$_decisiones" | grep -qF "$_f"; then
+          malo "cambiaste $_f sin anotarlo en «## Decisiones del arquitecto» de $ENUNCIADO_REL"
+          break
+        fi
+        echo "  ↻ corrigió $_f, anotado en sus decisiones"
+      done
+    fi
+    rm -f "$_orig"
+    # Desde acá los cruces contra el enunciado leen el del worktree: lo que el test obliga puede
+    # estar declarado en las decisiones, y eso también es contrato. Su prefijo es el original.
+    archivo="$wt/$PROYECTO/$ENUNCIADO_REL"
   fi
 
   # Cómo se declara "la clase" depende del lenguaje. Esto exigía `class X` siempre, así que
@@ -975,7 +1130,37 @@ for id in "$@"; do
         dim pasa_con_implementacion ✓
         git add -A >/dev/null 2>&1
         git commit -q -m "impl+tests $id (worktree desechable)" >/dev/null 2>&1
-        if [ "$MUTABLE" != "1" ]; then
+        if [ "$AUTOR_TESTS" = "arquitecto" ]; then
+          # [C4e] La suite ENTERA con la referencia, contra la línea base del worktree: los
+          # tests hermanos de la etapa ya están rojos por diseño (tests-first), así que lo que
+          # se exige es que no aparezca ninguna falla NUEVA. Un 2 o un 3 de correr-suite.sh es
+          # «no pude verificar», y eso no es un pase.
+          # [C4f] Y la mutación sobre la referencia NO corre: retirada como chequeo del oráculo
+          # (METODO.md §P2). Con ella se va su respaldo, el brazo nulo archivo por archivo.
+          paso suite_sin_fallas_nuevas
+          limpiar_base_del_arbol "$wt"
+          con_limite "${LIMITE_SUITE:-300}" bash scripts/correr-suite.sh >/dev/null 2>&1; RC_SUITE=$?
+          if [ "$RC_SUITE" = "0" ]; then
+            echo "  ✓ la suite entera pasa con la referencia"
+            dim suite_sin_fallas_nuevas ✓
+          elif [ "$RC_SUITE" = "1" ]; then
+            limpiar_base_del_arbol "$wt"
+            ACTUALES="$(con_limite "${LIMITE_SUITE:-300}" bash scripts/correr-suite.sh --fallas 2>/dev/null | grep . | sort -u)"
+            NUEVAS="$(printf '%s\n' "$ACTUALES" | grep . | comm -23 - <(grep . .tests-base 2>/dev/null | sort -u))"
+            if [ -z "$ACTUALES" ]; then
+              # Roja y sin una sola falla legible: el extractor no entiende este corredor, y una
+              # lista vacía absolvería todo.
+              malo "la suite está roja con tu referencia y «fallas» de correr-suite.sh no lista ninguna: no se puede comparar con la línea base"
+            elif [ -n "$NUEVAS" ]; then
+              malo "con tu referencia la suite tiene fallas NUEVAS: $(printf '%s' "$NUEVAS" | head -5 | tr '\n' ' ' | cut -c1-300)" "$NUEVAS"
+            else
+              echo "  ✓ la suite no tiene fallas nuevas con la referencia (las rojas ya lo eran en la línea base)"
+              dim suite_sin_fallas_nuevas ✓
+            fi
+          else
+            malo "la suite con la referencia no se pudo verificar (correr-suite.sh salió $RC_SUITE)"
+          fi
+        elif [ "$MUTABLE" != "1" ]; then
           echo "  ⊘ no hay mutador para «${ruta}»: el test pasa los dos primeros pasos y el"
           echo "     tercero (¿distingue?) no pudo verificarse. No es un pase."
           dim mutantes ⊘
@@ -1080,7 +1265,7 @@ $LISTA_EJEC}"
         # Las tres tareas de clasificados con más de un archivo .py son T04, T26 y T28, y
         # son las tres que fallaron. No es casualidad: es el molde ruta+servicio+datos, donde
         # el test mockea la capa de datos y el brazo nulo conjunto no lo nota.
-        if [ "$fallos" = "0" ]; then
+        if [ "$fallos" = "0" ] && [ "$AUTOR_TESTS" != "arquitecto" ]; then
           paso brazo_nulo
           PREGUNTADOS=0
           for f in $impl; do
@@ -1253,6 +1438,20 @@ $LISTA_EJEC}"
     # Al tronco llega SÓLO el test. La referencia se queda en el worktree, que se tira.
     mkdir -p "$(dirname "$BASE/$ruta")"
     cp "$ruta" "$BASE/$ruta"
+    if [ "$AUTOR_TESTS" = "arquitecto" ]; then
+      # [C5] Con el arquitecto viajan además el enunciado con sus decisiones —son contrato
+      # para el ejecutor— y los tests anteriores que corrigió. La referencia, nunca.
+      cp "$ENUNCIADO_REL" "$BASE/$ENUNCIADO_REL"
+      for _f in $VIEJOS; do cp "$_f" "$BASE/$_f"; echo "  ↻ $_f corregido, al tronco con el test"; done
+      # [C4bis] Y se COMMITEA antes del worktree de la tarea siguiente, que sale de HEAD: así
+      # su línea base ya ve rojos los tests de sus hermanas y [C4e] compara contra eso. Sin el
+      # commit la siguiente partía de un tronco sin ellos (revisión G0 de Codex). Sólo estas
+      # rutas: un `add -A` barrería el trabajo a medio hacer de quien corre esto.
+      git -C "$BASE" add -- "$ruta" "$ENUNCIADO_REL" $VIEJOS \
+        && git -C "$BASE" commit -q -m "tests de $id (arquitecto)" -- "$ruta" "$ENUNCIADO_REL" $VIEJOS \
+        && echo "  ✓ $id: commiteado en el tronco («tests de $id (arquitecto)»)" \
+        || echo "  ⚠ $id: no pude commitear el oráculo; la tarea siguiente no lo va a ver en su línea base"
+    fi
     # El borrador contra el que se validó ESTE test, antes de tirar el worktree. Dos de los
     # cinco pasos —«pasa con la implementación» y «los mutantes mueren»— lo usan de sujeto, y
     # el sujeto se descarta: la implementación de verdad la escribe otro agente en la etapa
@@ -1386,6 +1585,8 @@ $MOTIVO_TESTS"
       break
     fi
     echo "     (corte de plataforma $cortes de $CORTES_MAX; no cuenta contra la tarea)"
+    # La API del arquitecto sobrecargada no se va al instante: la espera de `ta-tarea.sh`.
+    [ "$AUTOR_TESTS" = "arquitecto" ] && sleep "${ARQ_PLATAFORMA_ESPERA:-60}"
     continue
   fi
   if [ "${RC_AGENTE:-0}" = "142" ]; then
