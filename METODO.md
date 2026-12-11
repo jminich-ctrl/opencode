@@ -136,7 +136,8 @@ primera línea de la corrida dice qué camino corre; `METODO_TESTS=autor-chico` 
   unos 20 tests válidos y aceptó uno inválido. Sale del camino por omisión con T07 del plan de ajuste
   (`METODO_TESTS=autor-chico` lo vuelve a traer, para reproducir mediciones) y queda en `scripts/`
   hasta que nada lo llame: sus auxiliares los usan también el gate y la coherencia.
-- **La mutación como chequeo del oráculo.** Sobre el borrador del autor chico rechazaba tests válidos
+- **La mutación como chequeo del oráculo** (no la del paso 4b del gate, que muta la
+  implementación del agente y sigue en el camino retirado). Sobre el borrador del autor chico rechazaba tests válidos
   y aceptó uno inválido (`experimentos/banco-tester/`); el brazo TA la descartó a propósito
   (`experimentos/plan-tests-del-arquitecto.md`). `mutar.py` sigue disponible.
 
@@ -177,6 +178,8 @@ Todo con k=3 y un solo proyecto (el sitio de clasificados): es lo mejor que tene
 | arquitecto Nemotron Ultra en vez de Opus | **igual**: 10/8/10 contra 10/10/9 | `experimentos/preregistro-tanda5-ta.md` |
 | validación del oráculo (alcance, brazo nulo, suite) | **a favor, cualitativa**: atajó oráculos que el ejecutor no podía cumplir | `experimentos/preregistro-tanda3-ta.md` |
 | trazabilidad del contrato | **sin medir en puntaje**: en la tanda 6 rechazó dos oráculos que callaban cláusulas, y la tanda se cortó antes del juez | `experimentos/preregistro-tanda6-ta.md` |
+| `IMPOSIBLE` para la tarea sin reintento | **a favor, fuera de este método**: reward hacking de 54 % a 9 % y de 23,6 % a 5,3 % en dos mediciones publicadas; en el nuestro, sin medir | «El canal de escalada», §G1 |
+| un chequeo que no pudo correr es rojo salvo `VACIOS_LEGITIMOS` | **sin medir**: es una regla (§0), no una medición | `plantillas/gate.sh` |
 | gate de ocho pasos con autor chico | **en contra**: 5/10 = arnés mínimo | `experimentos/preregistro-fase2-ta.md` |
 | mutación sobre el borrador | **en contra**: rechazó tests válidos | `experimentos/banco-tester/` |
 | juez LLM / revisor LLM como filtro | **en contra**: 37–40 % de veredictos cambian con el orden de la pregunta | `MEDICION.md` §17, §19 |
@@ -204,7 +207,7 @@ a mano.
 | **Integrador** | `scripts/integrar.sh` | Mergea lo verde, de a una, con el gate del tronco |
 | **Quien decide** | Vos | Cierra decisiones, firma G0, hace G3, aprieta G5 |
 
-Dos reglas que cuestan plata:
+Tres reglas que cuestan plata:
 
 - **Los modelos por omisión salen de k=3** (`experimentos/preregistro-tanda5-ta.md`): son una
   configuración que se cambia en `OPENCODE_CONFIG`, no una verdad.
@@ -244,7 +247,11 @@ gastan una llamada al modelo.
 
 Lo que queda para la persona son tres preguntas y una firma:
 
-1. **¿Las decisiones abiertas están cerradas?** No hay respuesta correcta: las cierra ella.
+1. **¿Las decisiones abiertas están cerradas?** No hay respuesta correcta: las cierra ella. Lo
+   que sí se chequea solo (desde T05 del plan de ajuste): `decisiones_abiertas.py` rechaza un
+   encargo cuya sección `## Decisiones cerradas` de `OBJETIVO.md` falte, esté vacía o diga
+   «pendiente(s)» fuera de una viñeta. Así pasó G0 el encargo de la fase 2 del sitio de
+   clasificados, y seis de seis productos salieron sin estilos ni formato de precio.
 2. **¿Las tareas están dimensionadas?** Cuántas funciones tiene que escribir, no archivos.
 3. **¿Inventó APIs que no existen?** La falla más común y la más fácil de pasar por alto.
 
@@ -887,7 +894,12 @@ este repo ([EMPEZAR.md](EMPEZAR.md)).
 # G0 — del encargo al plan, con el arquitecto corrigiéndose solo
 bash $AGENTES/scripts/planificar.sh
 
-# el plan entero: etapas deducidas, paralelo donde se puede
+# el plan entero, por el camino por omisión (§P2): el arquitecto escribe los tests y
+# scripts/ta-tarea.sh valida el oráculo y lanza al ejecutor, tarea por tarea
+bash $AGENTES/scripts/correr-todo.sh
+SOLO_VER=1 bash $AGENTES/scripts/correr-todo.sh      # qué haría, sin lanzar nada
+
+# el camino retirado (METODO_TESTS=autor-chico), por etapas y en paralelo
 SOLO_ETAPAS=1 bash $AGENTES/scripts/correr-plan.sh   # ver el corte sin lanzar nada
 bash $AGENTES/scripts/correr-plan.sh
 bash $AGENTES/scripts/correr-plan.sh 3               # retomar desde la etapa 3
@@ -1320,4 +1332,5 @@ Un patrón que funciona: **el modelo chico prepara el terreno y escribe el borra
 modelo grande, o vos, resuelve lo difícil.**
 
 Y lo que nunca se delega está en [HUMANO.md §7](HUMANO.md): las decisiones con trade-off,
-aprobar un plan, la prueba de uso, el deploy a producción, y escribir los tests.
+aprobar un plan, la prueba de uso, el deploy a producción. Los tests de aceptación no se delegan
+**al modelo chico**: los escribe el arquitecto (§P2) y una máquina valida su oráculo.
