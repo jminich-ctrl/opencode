@@ -98,6 +98,10 @@ tandas 4 y 5.
 4. **Sin medir todavía**: si los arreglos v4 ayudan con un ejecutor más débil que Lightning; las
    muestras independientes del ejecutor cuando el reintento lineal se estanca; y la vuelta al
    arquitecto por mutantes vivos (C5 de U03) sólo se ejercitó con agentes falsos.
-5. **Conocidos, sin arreglar**: `validar-plan.py` no lee ids `UNN` (los planes del método usan
+5. **Ideas del método de Groovinads**, sin adoptar: G0 adversarial con otra familia (objeciones
+   como insumo, no como filtro), default con motivo en cada decisión abierta, reglas de admisión
+   para `METODO.md`. Cada una con su experimento en
+   [`experimentos/ideas-groovinads-20261211.md`](experimentos/ideas-groovinads-20261211.md).
+6. **Conocidos, sin arreglar**: `validar-plan.py` no lee ids `UNN` (los planes del método usan
    `TNN`); rojo falso de `validar-plan.py` con archivos que se escriben en tiempo de ejecución
    (`veredicto.txt` en la T06 del plan de ajuste).
