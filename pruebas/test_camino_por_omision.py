@@ -107,6 +107,54 @@ class TestCaminoPorOmision(unittest.TestCase):
         self.assertEqual(r.returncode, 0, salida)
         self.assertIn("Todas las etapas en verde", r.stdout)
 
+    # Un correr-plan.sh falso que, la PRIMERA vez, deja a la tarea roja sólo por el paso 4b, con
+    # el formato que lee `solo_rojo_de_mutacion`; la segunda, verde. Y un escribir-tests.sh que
+    # anota cada llamada con REESCRIBIR_TESTS y el motivo que recibió.
+    PLAN_4B = ('[ "${SOLO_ETAPAS:-}" = 1 ] && exec bash "$(dirname "$0")/correr-plan.real.sh" "$@"\n'
+               'echo "$*" >> "$MARCAS/correr-plan"\n'
+               'raiz="$(git rev-parse --show-toplevel)"\n'
+               'for t in "$@"; do mkdir -p "$raiz/../trabajo-$t"\n'
+               '  if [ ! -f "$MARCAS/ya-rojo-$t" ] || [ "${SIEMPRE_4B:-}" = 1 ]; then touch "$MARCAS/ya-rojo-$t"\n'
+               '    printf "=== gate ===\\n── 4b. ¿Los tests distinguen ESTA implementación?\\n'
+               '  ✗ sobreviven mutantes: TestT01 cubre esas líneas y no verifica su comportamiento\\n'
+               '     src/cosa.py:3  < por <=\\nGATE ROJO (1 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$raiz/../trabajo-$t/.tarea.log"\n'
+               '  else printf "=== rc=0\\n=== fin x\\n" > "$raiz/../trabajo-$t/.tarea.log"; fi; done\n'
+               'exit 0\n')
+    ESCRIBIR_ANOTA = ('echo "${REESCRIBIR_TESTS:-0}|${MOTIVO_EXTERNO_TESTS:-}|$*" '
+                      '| tr "\\n" " " >> "$MARCAS/escribir-tests-llamadas"; echo >> "$MARCAS/escribir-tests-llamadas"\n')
+
+    def reemplazar(self, nombre, cuerpo):
+        with open(os.path.join(self.scripts, nombre), "w") as f:
+            f.write("#!/usr/bin/env bash\n" + cuerpo)
+
+    def test_mutantes_vivos_vuelven_una_vez_al_arquitecto(self):
+        """[C5] Roja sólo por el 4b: escribir-tests.sh otra vez, con REESCRIBIR_TESTS=1 y lo que
+        dijo el gate; después el ejecutor otra vez, y la etapa cierra."""
+        self.reemplazar("correr-plan.sh", self.PLAN_4B)
+        self.reemplazar("escribir-tests.sh", self.ESCRIBIR_ANOTA)
+        self.addCleanup(shutil.rmtree, str(self.p.dir / ".metricas"), True)
+        r = self.correr()
+        salida = r.stdout[-2500:] + r.stderr[-800:]
+        llamadas = pathlib.Path(self.marcas, "escribir-tests-llamadas").read_text().splitlines()
+        self.assertEqual(len(llamadas), 2, salida)
+        self.assertTrue(llamadas[1].startswith("1|"), llamadas)
+        self.assertIn("sobreviven mutantes", llamadas[1])
+        self.assertIn("src/cosa.py:3", llamadas[1])
+        self.assertEqual(self.marca("correr-plan").split("\n"), ["T01", "T01"], salida)
+        self.assertEqual(r.returncode, 0, salida)
+
+    def test_la_vuelta_es_una_sola(self):
+        """[C5] Si después de la vuelta sigue roja por lo mismo, la etapa para: no hay segunda."""
+        self.reemplazar("correr-plan.sh", self.PLAN_4B)
+        self.reemplazar("escribir-tests.sh", self.ESCRIBIR_ANOTA)
+        self.addCleanup(shutil.rmtree, str(self.p.dir / ".metricas"), True)
+        r = self.correr(SIEMPRE_4B="1")
+        salida = r.stdout[-2500:] + r.stderr[-800:]
+        llamadas = pathlib.Path(self.marcas, "escribir-tests-llamadas").read_text().splitlines()
+        self.assertEqual(len(llamadas), 2, salida)
+        self.assertNotEqual(r.returncode, 0, salida)
+        self.assertIn("quedaron en rojo: T01", r.stdout + r.stderr)
+
     def test_autor_chico_cambia_solo_el_autor(self):
         """[C1][C4] METODO_TESTS=autor-chico: escribir-tests.sh recibe AUTOR_TESTS=chico y el
         resto del pipeline es el mismo."""

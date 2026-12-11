@@ -244,6 +244,19 @@ class TestAutorArquitecto(unittest.TestCase):
         r, salida = self.correr(CASO="valido", AUTOR_TESTS="chico", ARQ_MOTOR="raro")
         self.assertNotIn("ARQ_MOTOR=raro", salida)
 
+    def test_la_vuelta_reescribe_un_test_que_ya_esta_y_lleva_el_motivo(self):
+        """[U03 C5] Con REESCRIBIR_TESTS=1 el test que ya está en el tronco no se saltea, y el
+        pedido le pasa al arquitecto lo que dijo el gate."""
+        (self.d / "tests" / "test_s1.py").write_text(TEST_BUENO)
+        tm.correr("git add -A && git commit -qm 'oráculo de T01b'", self.d)
+        r, salida = self.correr(CASO="valido")
+        self.assertIn("ya declara TestS1", salida)
+        self.assertFalse(self.args.exists(), "sin la vuelta, un test que ya está no se reescribe")
+        r, salida = self.correr(CASO="valido", REESCRIBIR_TESTS="1",
+                                MOTIVO_EXTERNO_TESTS="✗ sobreviven mutantes: src/servicios/s1.py:5 * por /")
+        self.assertNotIn("ya declara TestS1", salida)
+        self.assertIn("src/servicios/s1.py:5 * por /", self.args.read_text())
+
     def test_autor_desconocido_es_error(self):
         """[C1] Otro valor de AUTOR_TESTS: error y salida 1, sin lanzar a nadie."""
         r, salida = self.correr(CASO="valido", AUTOR_TESTS="raro")

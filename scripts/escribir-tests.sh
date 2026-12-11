@@ -309,7 +309,12 @@ for id in "$@"; do
     *.test.ts|*.test.tsx|*.test.js|*.test.jsx) YA="describe" ;;
     *)                                         YA="$clase" ;;
   esac
-  if [ -f "$BASE/$ruta" ] && grep -q "$YA" "$BASE/$ruta" 2>/dev/null \
+  # La excepción es la VUELTA al arquitecto (U03 [C5] del plan de unificación): el ejecutor quedó
+  # rojo sólo por mutantes vivos y `correr-todo.sh` le pide al arquitecto que revise su test.
+  # Ahí el test existe a propósito, y se reescribe con el motivo.
+  VUELTA=0
+  [ "${REESCRIBIR_TESTS:-0}" = "1" ] && [ "$AUTOR_TESTS" = "arquitecto" ] && VUELTA=1
+  if [ "$VUELTA" = 0 ] && [ -f "$BASE/$ruta" ] && grep -q "$YA" "$BASE/$ruta" 2>/dev/null \
      && grep -q "$clase" "$BASE/$ruta" 2>/dev/null; then
     echo "· $id: $ruta ya declara $clase — no se toca (reescribir lo que pasa lo empeora)"
     continue
@@ -563,7 +568,9 @@ for id in "$@"; do
       # «esta corrida es la que CREA los tests» es la que el ensayo usa para reconocer la fase.
       ENUNCIADO_WT="$(ruta_limpia "$wt/$PROYECTO/tareas/${archivo##*/}")"
       ARCHIVOS_TAREA="$(sed -n 's/^\*\*Archivos que podés tocar:\*\* *//p' "tareas/${archivo##*/}" | head -1)"
-      PEDIDO_DEL_AGENTE="${MOTIVO_TESTS:+Un intento anterior tuyo falló la validación así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto: $(printf '%s' "$DETALLE_TESTS" | head -45 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }Sos el arquitecto. Escribí los TESTS DE ACEPTACIÓN de la tarea $id (\`$ENUNCIADO_WT\`) antes de que exista su implementación: esta corrida es la que CREA los tests, y otro agente, un modelo chico, va a implementar contra tus tests sin poder cambiarlos.
+      PEDIDO_VUELTA=""
+      [ "$VUELTA" = 1 ] && PEDIDO_VUELTA="Tu test de esta tarea ya está en el tronco y el ejecutor lo pasó, pero el gate encontró mutantes vivos en su implementación: líneas que tu test ejecuta y no verifica. Lo que dijo el gate: $(printf '%s' "${MOTIVO_EXTERNO_TESTS:-}" | head -30 | cut -c1-200 | tr '\n' ' ') Revisá tu test en el archivo de test de la tarea: si el contrato o tus decisiones piden esa conducta, agregá la aserción que la verifica (sin borrar las que hay); si no la piden, no la agregues y decilo en «## Decisiones del arquitecto» (esa rama sobra y el ejecutor la puede sacar). "
+      PEDIDO_DEL_AGENTE="${PEDIDO_VUELTA}${MOTIVO_TESTS:+Un intento anterior tuyo falló la validación así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto: $(printf '%s' "$DETALLE_TESTS" | head -45 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }Sos el arquitecto. Escribí los TESTS DE ACEPTACIÓN de la tarea $id (\`$ENUNCIADO_WT\`) antes de que exista su implementación: esta corrida es la que CREA los tests, y otro agente, un modelo chico, va a implementar contra tus tests sin poder cambiarlos.
 1. Leé el enunciado entero, AGENTS.md, el código y los tests. Si el enunciado deja algo ambiguo que un implementador podría resolver de dos formas, DECIDILO: agregá al final de \`$ENUNCIADO_WT\` una sección «## Decisiones del arquitecto» con cada decisión en una línea, y testeala. No cambies el texto que ya tiene el enunciado: sólo agregás al final. No repitas ahí cabeceras del enunciado (\`# T…\`, \`**Estado:**\`, \`**Depende de:**\`, \`**Archivos que podés tocar:**\`, \`## Tests\`). Una decisión precisa el contrato, no lo recorta: nada de «fuera de alcance» ni «no se verifica en esta tarea». No dejes requisitos sin verificar por ambiguos.
 2. Escribí $ruta con el agrupador $clase (en .py, \`class $clase\`; en .test.ts, un describe con ese nombre). Verificá cada ítem del contrato y de tus decisiones; cada test cita en su docstring el ítem. No exijas nada que ni el enunciado ni tus decisiones fijen (nombres internos, atributos, textos no dados). Tests sin cuelgues: timeouts y cierre de servidores. Tu test tiene que FALLAR con el código de hoy.
 3. Escribí una implementación de referencia en $ARCHIVOS_TAREA que pase tus tests. Es sólo para validarte: no se entrega. No toques otros archivos.

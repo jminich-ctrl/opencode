@@ -487,6 +487,38 @@ for etapa in "${ETAPAS[@]}"; do
     done
     parar "$n" "el agente declaró imposible(s): ${imposibles[*]}. Leé el motivo: suele ser cierto."
   fi
+  # [C5] Con el arquitecto, una tarea roja SÓLO por mutantes vivos (paso 4b) vuelve UNA vez al
+  # arquitecto: el ejecutor no puede tocar el test, y un mutante vivo puede ser una aserción
+  # que al test le falta (METODO.md, «El paso 4 es grueso; mutar es fino»). La marca en
+  # .metricas/ hace que sea una vez por tarea.
+  if [ "$AUTOR_TESTS" = "arquitecto" ] && [ "${#rojas[@]}" -gt 0 ]; then
+    vuelta=()
+    for t in "${rojas[@]}"; do
+      if solo_rojo_de_mutacion "$RAIZ/../trabajo-$t/.tarea.log" && [ ! -f "$BASE/.metricas/vuelta-$t" ]; then
+        vuelta+=("$t")
+      fi
+    done
+    if [ "${#vuelta[@]}" -gt 0 ]; then
+      echo "── 1b/3 vuelta al arquitecto (sólo sobrevivieron mutantes): ${vuelta[*]}"
+      mkdir -p "$BASE/.metricas"
+      for t in "${vuelta[@]}"; do
+        : > "$BASE/.metricas/vuelta-$t"
+        motivo_4b="$(sed 's/\x1b\[[0-9;]*m//g' "$RAIZ/../trabajo-$t/.tarea.log" \
+          | awk '/^── 4b\./{s=1; next} /^── /{s=0} s' | head -30)"
+        MOTIVO_EXTERNO_TESTS="$motivo_4b" REESCRIBIR_TESTS=1 bash "$AQUI/escribir-tests.sh" "$t" || true
+      done
+      git -C "$RAIZ" add -A >/dev/null 2>&1
+      git -C "$RAIZ" commit -q -m "tests de la etapa $n, vuelta: ${vuelta[*]}" >/dev/null 2>&1 || true
+      SOLO_UNA=1 bash "$AQUI/correr-plan.sh" "${vuelta[@]}" || true
+      rojas=()
+      for t in "${tareas[@]}"; do
+        v="$(veredicto "$RAIZ/../trabajo-$t/.tarea.log" 2>/dev/null)"
+        case "$v" in VERDE) ;; IMPOSIBLE) imposibles+=("$t") ;; *) rojas+=("$t") ;; esac
+      done
+      [ "${#imposibles[@]}" -eq 0 ] \
+        || parar "$n" "el agente declaró imposible(s) después de la vuelta al arquitecto: ${imposibles[*]}. Leé el motivo: suele ser cierto."
+    fi
+  fi
   [ "${#rojas[@]}" -eq 0 ] || parar "$n" "quedaron en rojo: ${rojas[*]}"
 
   # 3. Integrar, de a una, con el gate del tronco de por medio.
