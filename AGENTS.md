@@ -65,8 +65,9 @@ Si el archivo de tarea no está en tu contexto, pedilo antes de empezar.
     antes de elegir el objetivo del patch: con `import src.datos.d1` y acceso por atributo,
     o con el `from` adentro de la función, el lugar es otro.
 
-14. **No dejes `TODO` ni `FIXME` en lo que escribís.** El gate los busca sólo en los
-    archivos de tu tarea: si quedó algo pendiente, va en el resumen, no en el código.
+14. **No dejes `TODO` ni `FIXME` en lo que escribís.** El gate busca el primero en los
+    archivos de tu tarea; el segundo no lo busca, pero tampoco va: si quedó algo pendiente, va en
+    el resumen, no en el código.
 
 15. **No dejes directorios vacíos.** Git no los versiona, así que el merge no se los lleva y
     el que integra se encuentra con un import que no existe.

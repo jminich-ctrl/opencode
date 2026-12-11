@@ -8784,6 +8784,10 @@ class TestElGateNoCastigaNadaQueElAgenteNoHayaLeido(unittest.TestCase):
         "el enunciado no es UN enunciado",
         "enunciados para",
         "el enunciado no declara cabecera",
+        # T04 del plan de ajuste (2026-12-11): un chequeo que no pudo correr y no está en
+        # VACIOS_LEGITIMOS. Lo que no pudo correr es el instrumento (mutar.py, el corredor) o el
+        # plan (la tarea sin test declarado): el agente no tiene nada que escribir distinto.
+        "⊘ no declarado como legítimo",
     )
 
     # Rojos que SÍ le cobran algo al agente → tiene que estar escrito donde el agente lee.
