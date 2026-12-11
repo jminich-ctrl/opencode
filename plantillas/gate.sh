@@ -71,9 +71,47 @@ verde() { echo "  ✓ $1"; }
 # «con 3 chequeo/s que no pudieron correr» y no había forma de saber cuáles ni rastreando
 # las novecientas líneas de salida. Un juez que se abstiene tiene que decir DE QUÉ, porque
 # el que recibe el veredicto no puede distinguir «lo miré y está bien» de «no lo miré».
-declinado() { VACIOS=$((VACIOS+1)); VACIOS_LISTA="${VACIOS_LISTA}${VACIOS_LISTA:+
-}$1"; }
-vacuo() { echo "  ⊘ $1 — no pudo verificarse"; declinado "$1"; }
+#
+# Desde el 2026-12-10 (plan de ajuste, T04) un ⊘ sólo es verde si está en VACIOS_LEGITIMOS:
+# METODO.md §0 dice «un chequeo que no pudo ejecutarse da rojo», y el gate salía 0 con
+# diecisiete motivos distintos, entre ellos «mutar.py no pudo correr». Quedan acá los que por
+# construcción no tienen nada que chequear; todo otro motivo es un chequeo que no corrió, y
+# da rojo con su nombre. Un patrón por línea, con comodines de `case`.
+VACIOS_LEGITIMOS='sin límite de alcance declarado (modo integración)
+esta tarea no cambió archivos donde buscar TODO
+no hay implementación que revertir
+archivos nuevos (no existían en HEAD): nada que revertir
+la implementación ya está en HEAD: revertir no cambió un byte
+la implementación de esta tarea no tiene archivos .py que mutar
+no hubo nada que mutar con provecho bajo «*»
+no hay scripts/_arquitectura.py
+no hay suite reservada en *
+coherencia: no hay ningún módulo en * todavía*
+coherencia: la arquitectura requiere que * todavía no tiene ningún módulo*'
+# El porqué de cada uno, en el mismo orden: integración no tiene alcance de tarea; sin archivos
+# cambiados no hay dónde buscar; sin implementación, o nueva, o ya en HEAD, no hay qué revertir;
+# sin .py o sin mutantes útiles no hay qué mutar; sin arquitectura ni suite reservada declaradas
+# no hay contra qué comparar; una capa sin módulos todavía no tiene imports que mirar.
+es_vacio_legitimo() {
+  local _p
+  while IFS= read -r _p; do
+    # shellcheck disable=SC2254 — el patrón va sin comillas a propósito: es un glob.
+    case "$1" in $_p) return 0 ;; esac
+  done <<< "$VACIOS_LEGITIMOS"
+  return 1
+}
+declinado() {
+  if es_vacio_legitimo "$1"; then
+    VACIOS=$((VACIOS+1)); VACIOS_LISTA="${VACIOS_LISTA}${VACIOS_LISTA:+
+}$1"
+  else
+    rojo "⊘ no declarado como legítimo: $1"
+  fi
+}
+vacuo() {
+  if es_vacio_legitimo "$1"; then echo "  ⊘ $1 — no pudo verificarse"; fi
+  declinado "$1"
+}
 # Lo que el chequeo miró. Sin esto, "no encontré nada" y "no miré nada" se ven igual.
 testigo() { echo "     · inspeccionó: $1"; }
 
@@ -1090,8 +1128,7 @@ if [ -z "${TAREA:-}" ]; then
         | head -1
     }
     nada_corrio() {
-      echo "  ⊘ la suite reservada existe ($N_RES archivo/s) y este corredor no ejecutó ni un test — no pudo verificarse"
-      declinado "la suite reservada no la pudo correr este corredor"
+      vacuo "la suite reservada existe ($N_RES archivo/s) y este corredor no ejecutó ni un test"
       echo "    NO es un veredicto sobre el proyecto: es nuestro corredor. Lo más común es que" >&2
       echo "    los archivos reservados estén en un estilo que este corredor no colecta" >&2
       echo "    —p. ej. pytest con asserts pelados corrido por \`unittest discover\`—. Escribilos" >&2
@@ -1132,7 +1169,7 @@ if [ "$FALLOS" -gt 0 ]; then
   echo "GATE ROJO ($FALLOS fallo/s)"; exit 1
 elif [ "$VACIOS" -gt 0 ]; then
   # Verde, pero con constancia de qué no se pudo verificar. El código sigue siendo 0 porque
-  # hay vacíos legítimos (un archivo nuevo no se puede revertir), pero quedan a la vista.
+  # todos son de VACIOS_LEGITIMOS (un archivo nuevo no se puede revertir), y quedan a la vista.
   echo "GATE VERDE — con $VACIOS chequeo/s que no pudieron correr (⊘)"
   # Los nombres, no sólo el número. El prefijo es estable porque lo lee un programa
   # (`no_juzgado_por_el_gate` en _comun.sh): el runner aplanaba un verde con abstenciones a
