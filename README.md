@@ -64,15 +64,14 @@ file (your previous one is kept as `.bak`). More on choosing roles:
 **Who writes the tests: the architect.** The large model writes each task's acceptance tests
 before launch, and a machine validates that oracle; the small model only implements against them
 (the TA arm, [METODO.md §P2](METODO.md)). That is the measured method — the small model writing
-its own tests is retired. The entry point is `scripts/correr-todo.sh`: by default it runs the TA
-path with `scripts/ta-tarea.sh`, task by task in plan order, and its first output line says so;
-`METODO_TESTS=autor-chico` brings back the retired path (tests → tasks → integrate, stage by stage)
-to reproduce old measurements.
+its own tests is retired. There is one pipeline, `scripts/correr-todo.sh`, stage by stage: the
+architect writes the stage's tests and a machine validates the oracle (`scripts/escribir-tests.sh`);
+the executor implements each task in its own git worktree and the project's `scripts/gate.sh`
+gives the verdict (`scripts/correr-plan.sh`); `scripts/integrar.sh` merges. Its first output line
+says who writes the tests; `METODO_TESTS=autor-chico` changes only that, to reproduce old
+measurements.
 
-On the default TA path each task runs in an isolated copy and its verdict is mechanical: the
-architect's test is hash-protected, the whole suite must pass, and only the task's files may change
-(`scripts/_ta_implementar.sh`). The retired path (`METODO_TESTS=autor-chico`) runs each task in its
-own git worktree and the project's `scripts/gate.sh` gives the verdict. It checks eight things: that the tests and the gate itself were not touched, that the
+The gate is one script per project, the same for every task. It checks eight things: that the tests and the gate itself were not touched, that the
 suite passes *and ran at least one test*, that only the declared files changed, hygiene including
 suppressed signals, that **reverting the implementation makes the task's own tests fail**, and — on the
 trunk only — architectural fitness plus a held-out suite no agent has seen. Template:

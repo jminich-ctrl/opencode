@@ -94,50 +94,53 @@ fallando, y el trabajo del agente es hacerlos pasar sin tocarlos. Los escribe qu
 planifica: **el arquitecto escribe los tests de aceptación** de cada tarea. Invierte el modo de
 falla más difícil de detectar.
 
-#### Cómo se hace: el arquitecto escribe el oráculo y una máquina lo valida
+#### Cómo se hace: un pipeline, y el arquitecto escribe el oráculo
 
-Es el **brazo TA**, el que se midió (fase 2 y tandas 3–5). Por cada tarea pendiente, en orden:
+Hay **un** pipeline (`scripts/correr-todo.sh`), etapa por etapa; las etapas salen del grafo de
+dependencias del plan y las tareas de una etapa no dependen entre sí:
 
-1. **El arquitecto** —un modelo grande, en una copia aislada del proyecto— lee el enunciado, el
-   código y los tests; **decide** lo que el enunciado deja ambiguo y lo agrega al final del
-   enunciado en «## Decisiones del arquitecto»; escribe el archivo de test de la tarea, con cada
-   test citando el ítem del contrato que verifica ([C1], [C2]…), y una implementación de
-   referencia que **no se entrega**. Puede corregir un test de una tarea anterior que el enunciado
-   nuevo vuelve obsoleto (un test que fija `<li>` cuando la tarea pide tarjetas): lo anota en sus
-   decisiones, viaja al tronco con el suyo y no puede perder métodos.
-2. **La validación del oráculo es mecánica**, y si falla vuelve al arquitecto con el motivo (hasta
-   dos reintentos):
+1. **Tests.** `scripts/escribir-tests.sh` lanza al **arquitecto** —un modelo grande— por cada tarea
+   de la etapa, en un worktree propio (con su venv, sus dependencias y su base de datos). El
+   arquitecto lee el enunciado, el código y los tests; **decide** lo que el enunciado deja ambiguo y
+   lo agrega al final del enunciado en «## Decisiones del arquitecto»; escribe el archivo de test de
+   la tarea, con cada test citando el ítem del contrato que verifica ([C1], [C2]…), y una
+   implementación de referencia que **no se entrega**. Puede corregir un test de una tarea anterior
+   que el enunciado nuevo vuelve obsoleto (un test que fija `<li>` cuando la tarea pide tarjetas):
+   lo anota en sus decisiones y no puede borrarle métodos.
+2. **La validación del oráculo es mecánica**, y si falla vuelve al arquitecto con el motivo:
    - la referencia no toca archivos fuera de la tarea (si los necesita, el test pide algo que el
      ejecutor no puede hacer);
    - el enunciado queda intacto: el arquitecto sólo agrega decisiones al final;
    - ninguna decisión recorta el contrato («fuera de alcance», «no se verifica»);
    - cada ítem del contrato lo cita algún test (`_trazabilidad.py`);
-   - la suite entera pasa con la referencia, y el test de la tarea **falla** con el código previo
+   - con la referencia, la suite (`scripts/correr-suite.sh`, el corredor del proyecto) no tiene
+     fallas nuevas respecto de su línea base, y el test de la tarea **falla** con el código previo
      (brazo nulo).
-3. **Al tronco van sólo el test y el enunciado con las decisiones.** La referencia muere con la
-   copia.
-4. **El ejecutor** —el modelo chico— implementa contra ese test sin poder cambiarlo (se verifica
-   por hash), con la suite entera verde y el alcance dentro de los archivos de la tarea, hasta tres
-   intentos con la falla anterior en el pedido. Si escribe `IMPOSIBLE: <motivo>`, se para ahí y no
-   se reintenta (desde T06 del plan de ajuste; el brazo experimental todavía reintenta).
-5. Verde → merge y la tarea queda hecha. Rojo → queda pendiente y se sigue con la próxima.
+   Al tronco van el test, el enunciado con las decisiones y los tests anteriores corregidos; la
+   referencia muere con el worktree.
+3. **Implementación.** `scripts/correr-plan.sh` lanza al **ejecutor** —el modelo chico— en un
+   worktree por tarea, en paralelo dentro de la etapa. No puede tocar tests; `gate.sh` juzga cada
+   intento (§G1) y el runner reintenta con la falla en el pedido, reanudando desde el parche
+   anterior cuando sólo faltaba poco. Si el ejecutor escribe `IMPOSIBLE: <motivo>`, la tarea se para
+   y no se reintenta: decide una persona.
+4. **Integración.** `scripts/integrar.sh` mergea de a una tarea con el gate del tronco de por medio.
 
-Corre en `scripts/ta-tarea.sh` (portado de `experimentos/ta_brazo.sh` v6, que queda para
-reproducir las tandas) y es lo que lanza `correr-todo.sh` por omisión, en serie y en el orden de la
-tabla, como se midió (desde T07 del plan de ajuste, `experimentos/plan-ajuste-20261210/`). La
-primera línea de la corrida dice qué camino corre; `METODO_TESTS=autor-chico` vuelve al de abajo.
+La primera línea de la corrida dice quién escribe los tests. `METODO_TESTS=autor-chico` cambia
+**sólo eso** —el autor pasa a ser el modelo chico, como antes de la fase 2— y existe para
+reproducir mediciones viejas. Es el plan de unificación del 2026-12-11
+(`experimentos/plan-unificacion-20261211/`): hasta ahí el arquitecto corría en un script aparte
+(`ta-tarea.sh`), en serie, con su propio veredicto y `unittest` clavado, así que no corría en un
+proyecto con otro corredor.
 
 #### Lo que se retiró, y por qué
 
-- **El autor de tests chico** (`scripts/escribir-tests.sh`: un modelo chico escribe implementación y
-  tests en un worktree y el gate se queda con los tests). Medido en la fase 2
+- **El modelo chico como autor de los tests.** Medido en la fase 2
   (`experimentos/preregistro-fase2-ta.md`): ese brazo (M) dio 5/10, lo mismo que un arnés mínimo de
   95 líneas y que la base sin tocar, e integró 0 tareas; en el banco del autor de tests el gate tiró
-  unos 20 tests válidos y aceptó uno inválido. Sale del camino por omisión con T07 del plan de ajuste
-  (`METODO_TESTS=autor-chico` lo vuelve a traer, para reproducir mediciones) y queda en `scripts/`
-  hasta que nada lo llame: sus auxiliares los usan también el gate y la coherencia.
+  unos 20 tests válidos y aceptó uno inválido. El autor por omisión de `escribir-tests.sh` es el
+  arquitecto; `METODO_TESTS=autor-chico` trae al chico de vuelta, sólo para reproducir mediciones.
 - **La mutación como chequeo del oráculo** (no la del paso 4b del gate, que muta la
-  implementación del agente y sigue en el camino retirado). Sobre el borrador del autor chico rechazaba tests válidos
+  implementación del ejecutor y sigue). Sobre el borrador del autor chico rechazaba tests válidos
   y aceptó uno inválido (`experimentos/banco-tester/`); el brazo TA la descartó a propósito
   (`experimentos/plan-tests-del-arquitecto.md`). `mutar.py` sigue disponible.
 
@@ -154,7 +157,7 @@ La validación cuesta cinco minutos y es obligatoria:
 3. El test tiene que **pasar** con ella. Si no pasa, el test está mal, no la implementación.
 4. **Se tira la implementación de referencia** y se lanza la tarea.
 
-En el brazo TA estos cuatro pasos los verifica la máquina, no la buena fe del arquitecto.
+Estos cuatro pasos los verifica la máquina (`escribir-tests.sh`), no la buena fe del arquitecto.
 
 Nos pasó con T40: el test usaba una coordenada que en el mapa era el arranque de un
 fantasma y no la pastilla de poder, así que el estado que verificaba nunca se activaba. Dos
@@ -181,6 +184,7 @@ Todo con k=3 y un solo proyecto (el sitio de clasificados): es lo mejor que tene
 | `IMPOSIBLE` para la tarea sin reintento | **a favor, fuera de este método**: reward hacking de 54 % a 9 % y de 23,6 % a 5,3 % en dos mediciones publicadas; en el nuestro, sin medir | «El canal de escalada», §G1 |
 | un chequeo que no pudo correr es rojo salvo `VACIOS_LEGITIMOS` | **sin medir**: es una regla (§0), no una medición | `plantillas/gate.sh` |
 | gate de ocho pasos con autor chico | **en contra**: 5/10 = arnés mínimo | `experimentos/preregistro-fase2-ta.md` |
+| el pipeline unificado: tests del arquitecto + worktree + `gate.sh` como juez del ejecutor | **sin medir**: lo medido (tandas 3–5) juzgaba al ejecutor con hash del test, suite y alcance; el gate agrega higiene, mutación y los demás pasos. Corre de punta a punta (ensayo y una corrida real, plan de unificación U05); que puntúe igual o mejor está por medir | `experimentos/plan-unificacion-20261211/` |
 | mutación sobre el borrador | **en contra**: rechazó tests válidos | `experimentos/banco-tester/` |
 | juez LLM / revisor LLM como filtro | **en contra**: 37–40 % de veredictos cambian con el orden de la pregunta | `MEDICION.md` §17, §19 |
 | coherencia, suite reservada, señales suprimidas, deuda de mocks | **sin medir** | — |
@@ -382,7 +386,7 @@ distintos, y una divergencia que no rompe nada hasta que rompe todo.
 | Lo declarado | Lo lee | Y también lo lee |
 |---|---|---|
 | de qué depende una tarea | el deductor de etapas, en la tabla | el agente, en el archivo de tarea |
-| qué archivo de test tiene | el arquitecto (`scripts/ta-tarea.sh`; con `METODO_TESTS=autor-chico`, `escribir-tests.sh`), en la tabla del plan | el agente, en el archivo de tarea |
+| qué archivo de test tiene | `escribir-tests.sh` (y el arquitecto que lanza), en la tabla del plan | el agente, en el archivo de tarea |
 | qué archivos puede tocar | el deductor, para encontrar choques | el gate, para juzgar el alcance |
 | si está hecha | el deductor, en la columna Estado | `estado.sh`, en la línea del archivo |
 | qué archivos le piden escribir | el cuerpo de la tarea | su propio alcance declarado |
@@ -636,9 +640,14 @@ comparación, mover un límite, negar un booleano— y corre la suite. **Un muta
 sobrevive es una línea que ningún test verifica.** Acotado al diff a propósito: mutar el
 repo entero cuesta horas y no dice nada del código que nadie tocó.
 
-Va en G2 y no en el gate porque cuesta una corrida de la suite por mutante. Es el único
-detector confiable de un test tautológico que encontró la revisión de literatura, y en su
-primera corrida encontró que el paso 4 estaba apagado por un bug de rutas.
+Corre en el gate, como paso 4b (desde el 2026-10-25), acotado al diff de la tarea: cuesta una
+corrida de la suite por mutante, y por eso no se muta el repo entero. Es el único detector
+confiable de un test tautológico que encontró la revisión de literatura, y en su primera
+corrida encontró que el paso 4 estaba apagado por un bug de rutas. Con los tests del
+arquitecto, un mutante vivo tiene dos lecturas —el ejecutor escribió comportamiento que nadie
+pidió, o al test le falta una aserción que el contrato sí pide— y el ejecutor sólo puede
+resolver la primera (sacando la rama); la segunda vuelve al arquitecto. Cuántas veces pasa cada
+una no está medido.
 
 ### G2 — Revisión del diff (humano)
 
@@ -743,11 +752,14 @@ gate del runner y nunca del log del agente.
 
 Dos cosas que parecen detalles y son correcciones de fondo:
 
-- **Exige que el tronco esté verde antes de empezar.** Sin línea base, cada rama se valida
-  contra su propia suite y el merge contra la del tronco, y esa asimetría le atribuye al
-  merge cualquier falla que ya estaba. Está medido: con esa asimetría, *"casi toda la
-  interferencia aparente desaparece"* al corregirla. Con línea base, "el tronco está rojo"
-  pasa a ser "**este** merge lo puso rojo".
+- **Toma la línea base del tronco antes de empezar, y no le exige verde.** Con tests-first el
+  tronco está rojo por diseño (los tests de la etapa entran antes que sus implementaciones), así
+  que exigir verde haría imposible integrar; lo que exige es que **cada merge no agregue fallas
+  nuevas** a esa lista (`correr-suite.sh --fallas`, el mismo comando de la línea base de cada
+  tarea). Sin línea base, cada rama se valida contra su propia suite y el merge contra la del
+  tronco, y esa asimetría le atribuye al merge cualquier falla que ya estaba. Está medido: con
+  esa asimetría, *"casi toda la interferencia aparente desaparece"* al corregirla. Con línea
+  base, "el tronco está rojo" pasa a ser "**este** merge lo puso rojo".
 - **Ante un rojo, repite el gate una vez.** No para darle otra chance: para distinguir una
   falla real de un test inestable — medido en Google, **el 84% de las transiciones
   pasa→falla son flaky**. Si las dos corridas no coinciden, no acepta ni descarta: declara
@@ -894,12 +906,11 @@ este repo ([EMPEZAR.md](EMPEZAR.md)).
 # G0 — del encargo al plan, con el arquitecto corrigiéndose solo
 bash $AGENTES/scripts/planificar.sh
 
-# el plan entero, por el camino por omisión (§P2): el arquitecto escribe los tests y
-# scripts/ta-tarea.sh valida el oráculo y lanza al ejecutor, tarea por tarea
+# el plan entero (§P2): por etapa, tests del arquitecto → ejecutores → integrar
 bash $AGENTES/scripts/correr-todo.sh
 SOLO_VER=1 bash $AGENTES/scripts/correr-todo.sh      # qué haría, sin lanzar nada
 
-# el camino retirado (METODO_TESTS=autor-chico), por etapas y en paralelo
+# sólo las tareas, con los tests ya en el tronco: etapas deducidas, paralelo donde se puede
 SOLO_ETAPAS=1 bash $AGENTES/scripts/correr-plan.sh   # ver el corte sin lanzar nada
 bash $AGENTES/scripts/correr-plan.sh
 bash $AGENTES/scripts/correr-plan.sh 3               # retomar desde la etapa 3
@@ -1216,8 +1227,10 @@ Síntomas de que estás en este caso, los tres que vimos:
   exacto, el orden de unas columnas).
 - El test clava una **ruta absoluta**: nació mirando un worktree, no el contrato.
 
-Mientras no haya un cruce automático, la lectura humana del test contra el plan es un paso
-de G0 que no se saltea. Y cuando un test y una implementación se contradicen, **la pregunta
+El cruce automático existe desde entonces, a medias: `_trazabilidad.py` exige que cada ítem del
+contrato lo cite algún test, y la validación del oráculo rechaza una decisión que recorta el
+contrato. Lo que no ve es un test que cita el ítem y afirma otro nombre —el caso de arriba—, así
+que la lectura del test contra el plan sigue en G2 cuando un test y su implementación chocan. Y cuando un test y una implementación se contradicen, **la pregunta
 no es cuál arreglar sino cuál de los dos dice lo que dice el plan** — la respuesta no
 siempre es el test.
 
