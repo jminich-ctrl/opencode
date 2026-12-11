@@ -14,7 +14,9 @@
 # DIFERENCIA: el frontend JS/TS: imports contra frontend/package.json, y sin Tailwind (el diseño es propio)
 # DIFERENCIA: las señales suprimidas se buscan en backend/app y frontend/src
 # DIFERENCIA: los TODO se buscan en backend/app y frontend/src
+# DIFERENCIA: el alcance compara la ruta exacta (con CODIGO=backend/app, el alias de la plantilla habilitaría main.py como backend/app/main.py)
 # DIFERENCIA: la suite reservada es pytest y el paquete se importa desde backend/
+# DIFERENCIA: el testigo de la suite reservada cuenta «N passed» de pytest
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 # El intérprete del proyecto si hay uno. Con `python3` a secas el gate corre contra el del
@@ -125,7 +127,7 @@ testigo() { echo "     · inspeccionó: $1"; }
 # usan dos —este gate, para juzgar, y `escribir-tests.sh`, para validar— y mientras cada
 # uno tenía el suyo, diferían.
 # ADAPTAR: dónde vive el código de producción (no los tests).
-# DIFERENCIA-INICIO
+# DIFERENCIA-INICIO reemplaza 1
 CODIGO="backend/app"
 # DIFERENCIA-FIN
 
@@ -718,7 +720,9 @@ else
         [ -n "$permitido" ] || continue
         case "$permitido" in
           */) case "$archivo" in "$permitido"*) ok=1 ;; esac ;;   # un directorio cubre lo de abajo
-          *) { [ "$archivo" = "$permitido" ] || [ "$archivo" = "$CODIGO/$permitido" ]; } && ok=1 ;;
+          # DIFERENCIA-INICIO reemplaza 1
+          *) [ "$archivo" = "$permitido" ] && ok=1 ;;
+          # DIFERENCIA-FIN
         esac
       done <<< "$PERMITIDOS"
       [ -n "$ok" ] || FUERA="$FUERA $archivo"
@@ -758,7 +762,7 @@ else
   if [ -n "${TAREA:-}" ]; then
     PY_IMPORT="$(echo "$CAMBIADOS" | grep -E '\.py$' | tr '\n' ' ')"
   else
-    # DIFERENCIA-INICIO
+    # DIFERENCIA-INICIO reemplaza 1
     PY_IMPORT="--todo backend/app backend/tests"
     # DIFERENCIA-FIN
   fi
@@ -836,7 +840,7 @@ if echo "$CAMBIADOS" | grep -qE '__pycache__|\.pyc$|node_modules/|dist/'; then r
 # está hecho en ejemplo-clasificados/scripts/gate.sh—. En Python hace falta la lista de
 # módulos de la stdlib, que es larga y cambia por versión: o la traés, o este chequeo no va.
 # Mejor no tenerlo que tenerlo a medias y en verde.
-# DIFERENCIA-INICIO
+# DIFERENCIA-INICIO reemplaza 0
 # Importar algo que no se declara. No falla al escribirlo: falla cuando alguien corre los
 # tests, con un «Cannot find package» que no se parece en nada a la causa. Pasó dos veces y
 # de las dos el diagnóstico que daba el método era otro:
@@ -844,6 +848,10 @@ if echo "$CAMBIADOS" | grep -qE '__pycache__|\.pyc$|node_modules/|dist/'; then r
 #   · T02 llamó `cursor(cursorclass=DictCursor)` en un test y `cursor()` en su código.
 # Es la misma forma —usar una cosa y declarar otra— y acá se puede verificar de un lado.
 if [ -f frontend/package.json ]; then
+  # Una tarea sólo de backend no tiene fuentes JS/TS que cruzar: es un vacío por construcción,
+  # y la lista de la plantilla no lo conoce porque la plantilla no tiene frontend.
+  VACIOS_LEGITIMOS="$VACIOS_LEGITIMOS
+no hay archivos JS/TS que cruzar contra el package.json"
   # En modo tarea, sólo lo que ESTA tarea tocó: el test de T30 entró al tronco antes que su
   # package.json con vitest, y el chequeo reprobaba a T02 y T03 —tareas de backend— por un
   # import que no habían escrito. En modo integración sí se mira el árbol entero, que es
@@ -907,7 +915,7 @@ else
     ARG_SUP="$(echo "$CAMBIADOS" | grep -E '\.(py|ts|tsx|js|jsx)$' | tr '\n' ' ')"
     BASE_SUP="${BASE_REF:-}"
   else
-    # DIFERENCIA-INICIO
+    # DIFERENCIA-INICIO reemplaza 1
     ARG_SUP="backend/app frontend/src"
     # DIFERENCIA-FIN
     BASE_SUP=""
@@ -956,7 +964,7 @@ fi
 if [ -n "${TAREA:-}" ]; then
   ARG_TODO="$(echo "$CAMBIADOS" | grep -E '\.(py|ts|tsx|js|jsx|scss|css|sql|md)$' | tr '\n' ' ')"
 else
-  # DIFERENCIA-INICIO
+  # DIFERENCIA-INICIO reemplaza 1
   ARG_TODO="backend/app frontend/src"
   # DIFERENCIA-FIN
 fi
@@ -1210,13 +1218,15 @@ if [ -z "${TAREA:-}" ]; then
     }
     N_RES="$(ls "$RESERVADOS"/test_*.py 2>/dev/null | grep -c . || true)"
     if [ "${N_RES:-0}" -gt 0 ]; then
-      # DIFERENCIA-INICIO
+      # DIFERENCIA-INICIO reemplaza 1
       if OUT="$(PYTHONPATH="$PWD/backend" "$PY_PROYECTO" -m pytest -q "$RESERVADOS" 2>&1)"; then
-        # `^Ran ` es el formato de unittest y este proyecto corre pytest: el testigo salía
-        # vacío —"✓  de composición"—, justo el número que hace de testigo.
-        if [ "$(corridos_de "$OUT")" -gt 0 ] 2>/dev/null; then
-          verde "$(printf '%s\n' "$OUT" | grep -oE '[0-9]+ passed' | head -1) de composición"
       # DIFERENCIA-FIN
+        if [ "$(corridos_de "$OUT")" -gt 0 ] 2>/dev/null; then
+          # DIFERENCIA-INICIO reemplaza 1
+          # `^Ran ` es el formato de unittest y este proyecto corre pytest: el testigo salía
+          # vacío —"✓  de composición"—, justo el número que hace de testigo.
+          verde "$(printf '%s\n' "$OUT" | grep -oE '[0-9]+ passed' | head -1) de composición"
+          # DIFERENCIA-FIN
           testigo "$N_RES archivo(s) reservado(s) en $RESERVADOS"
         else
           nada_corrio
