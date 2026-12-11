@@ -69,8 +69,10 @@ path with `scripts/ta-tarea.sh`, task by task in plan order, and its first outpu
 `METODO_TESTS=autor-chico` brings back the retired path (tests → tasks → integrate, stage by stage)
 to reproduce old measurements.
 
-Each task runs in its own git worktree with a clean context, and the project's `scripts/gate.sh`
-gives the verdict. It checks eight things: that the tests and the gate itself were not touched, that the
+On the default TA path each task runs in an isolated copy and its verdict is mechanical: the
+architect's test is hash-protected, the whole suite must pass, and only the task's files may change
+(`scripts/_ta_implementar.sh`). The retired path (`METODO_TESTS=autor-chico`) runs each task in its
+own git worktree and the project's `scripts/gate.sh` gives the verdict. That gate checks eight things: that the tests and the gate itself were not touched, that the
 suite passes *and ran at least one test*, that only the declared files changed, hygiene including
 suppressed signals, that **reverting the implementation makes the task's own tests fail**, and — on the
 trunk only — architectural fitness plus a held-out suite no agent has seen. Template:

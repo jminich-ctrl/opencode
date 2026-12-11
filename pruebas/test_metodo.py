@@ -8788,6 +8788,8 @@ class TestElGateNoCastigaNadaQueElAgenteNoHayaLeido(unittest.TestCase):
         # VACIOS_LEGITIMOS. Lo que no pudo correr es el instrumento (mutar.py, el corredor) o el
         # plan (la tarea sin test declarado): el agente no tiene nada que escribir distinto.
         "⊘ no declarado como legítimo",
+        # El mismo caso por otra puerta: el auxiliar salió con un código que no es 0, 1 ni 2.
+        "las señales suprimidas: scripts/_suprimidas.py no pudo correr",
     )
 
     # Rojos que SÍ le cobran algo al agente → tiene que estar escrito donde el agente lee.

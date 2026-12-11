@@ -29,7 +29,7 @@ que lo sean.
   `experimentos/ta_brazo.sh` v6, que queda para reproducir las tandas) es lo que lanza
   `correr-todo.sh`; `METODO_TESTS=autor-chico` vuelve al camino retirado. El porte todavía no se
   midió contra el brazo experimental (spike S3, abajo).
-- **Plan de ajuste** (T01–T07 integradas el 2026-12-11, T08 en curso): [`experimentos/plan-ajuste-20261210/PLAN.md`](experimentos/plan-ajuste-20261210/PLAN.md),
+- **Plan de ajuste** (T01–T08 integradas el 2026-12-11): [`experimentos/plan-ajuste-20261210/PLAN.md`](experimentos/plan-ajuste-20261210/PLAN.md),
   con su encargo en `OBJETIVO.md`. G0 lo pasó con decisiones cerradas por Claude haciendo de
   Jose; falta que Jose lo lea.
 
@@ -41,8 +41,8 @@ que lo sean.
 | T04 | ⊘ es rojo salvo la lista de vacíos legítimos (`plantillas/gate.sh`) | hecha, revisada por Codex (G2) |
 | T05 | G0 rechaza un OBJETIVO con decisiones sin cerrar | hecha, revisada por Codex (G2) |
 | T06 | portar el brazo TA a `scripts/` (`ta-tarea.sh`), con detección de `IMPOSIBLE` | hecha, revisada por Codex (G2) |
-| T07 | el camino por omisión usa `ta-tarea.sh`; `escribir-tests.sh` desenchufado | hecha; revisión G2 en curso |
-| T08 | un test cruza las copias de `gate.sh` contra la plantilla | pendiente |
+| T07 | el camino por omisión usa `ta-tarea.sh`; `escribir-tests.sh` desenchufado | hecha, revisada por Codex (G2) |
+| T08 | un test cruza las copias de `gate.sh` contra la plantilla | hecha; revisión G2 en curso |
 
 ## Resultados: tandas 3 a 6
 
@@ -84,7 +84,7 @@ tandas 4 y 5.
 
 ## Pendientes
 
-1. **El plan de ajuste**: T08 (tabla de arriba), y su G3, la prueba de uso de
+1. **El plan de ajuste**: su G3, la prueba de uso de
    `METODO.md` con un explorador sin contexto.
 2. **Jose lee el plan y el encargo** (G0); puede vetar cualquier decisión cerrada.
 3. **Spike S3, después de T07 y cuando Jose lo pida**: terminar la tanda 6 con `ta-tarea.sh`
