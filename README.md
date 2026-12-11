@@ -61,6 +61,14 @@ file (your previous one is kept as `.bak`). More on choosing roles:
 > No task is done because the agent says so: a command decides.
 > Retrying is cheap: launch several in parallel and discard the ones that went wrong.
 
+**Who writes the tests: the architect.** The large model writes each task's acceptance tests
+before launch, and a machine validates that oracle; the small model only implements against them
+(the TA arm, [METODO.md §P2](METODO.md)). That is the measured method — the small model writing
+its own tests is retired. The entry point is `scripts/correr-todo.sh` (the whole plan: tests →
+tasks → integrate, stage by stage); until tasks T06–T07 of the adjustment plan
+(`experimentos/plan-ajuste-20261210/`) it still calls the retired small test writer, and TA runs
+in `experimentos/ta_brazo.sh`.
+
 Each task runs in its own git worktree with a clean context, and the project's `scripts/gate.sh`
 gives the verdict. It checks eight things: that the tests and the gate itself were not touched, that the
 suite passes *and ran at least one test*, that only the declared files changed, hygiene including
@@ -105,7 +113,7 @@ the tasks pass on the first attempt, the problem is the plan, not the model.
 | [OPENCODE.md](OPENCODE.md) | The OpenCode configuration, field by field, and cold starts |
 | [colabhive/](colabhive/) | Config, prompts, setup and measurement scripts, dated measurements |
 | [plantillas/](plantillas/) | Templates: brief, plan, task, review checklist, gate, architecture check, pre-deploy, deploy |
-| [scripts/](scripts/) | `planificar.sh` (G0, self-correcting), `validar-plan.py`, `cobertura.py`, `correr-plan.sh` (the whole plan), `integrar.sh` (merge into the trunk, gate per merge), `mutar.py` (diff-scoped mutation), `cocambio.py` (co-change vs declared structure), `estado.sh`, `comparar-modelos.sh` |
+| [scripts/](scripts/) | `planificar.sh` (G0, self-correcting), `validar-plan.py`, `cobertura.py`, `correr-todo.sh` (the whole plan, the entry point), `correr-plan.sh` (the stages), `integrar.sh` (merge into the trunk, gate per merge), `mutar.py` (diff-scoped mutation), `cocambio.py` (co-change vs declared structure), `estado.sh`, `comparar-modelos.sh` |
 | [AGENTS.md](AGENTS.md) | Rules the agent reads on its own |
 
 ## Without ColabHive

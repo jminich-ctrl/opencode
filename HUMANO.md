@@ -184,9 +184,10 @@ el tercer intento — eso es un problema de especificación, y reintentar no lo 
 falló por cosas distintas, reintenta: suele ser una tarea grande de más.
 
 Medido en 15 tareas: el agente nunca falló implementando algo bien especificado, y falló
-cuatro veces escribiendo tests que probaran algo. Por eso ahora **los tests los escribimos
-nosotros, antes**, y el agente los hace pasar. Cuesta más al planificar y elimina la clase
-de falla más difícil de detectar.
+cuatro veces escribiendo tests que probaran algo. Por eso ahora **los tests de aceptación
+los escribe el arquitecto, antes** (brazo TA, `METODO.md` §P2), una máquina valida ese
+oráculo, y el agente los hace pasar. Cuesta más al planificar y elimina la clase de falla
+más difícil de detectar.
 
 **Partirla suele funcionar mejor que reespecificarla.** Le devolvimos al arquitecto un plan
 con cinco correcciones; arregló las dos mecánicas —cambiar `.vue` por `.jsx`, agregar una
@@ -242,7 +243,8 @@ después se puede ver qué parte del trabajo hizo cada uno.
 - **Aprobar un plan** (ni el plan que escribió el propio agente).
 - **La prueba de uso.** Un modelo no sabe qué va a molestar a una persona.
 - **El deploy a producción.** Todo lo anterior es reversible; eso toca usuarios y datos.
-- **Escribir los tests**, por lo que medimos arriba.
+- **Escribir los tests con el modelo chico**, por lo que medimos arriba: los de aceptación
+  los escribe el arquitecto y los valida una máquina (`METODO.md` §P2).
 
 Y una que aprendimos a los golpes: **creerle al agente cuando dice que algo está listo.**
 No es desconfianza, es arquitectura: el veredicto lo da un comando, y la lectura de ese

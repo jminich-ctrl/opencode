@@ -81,9 +81,10 @@ Si el archivo de tarea no está en tu contexto, pedilo antes de empezar.
 
 ## Si te toca escribir los tests de una tarea
 
-A veces se te pide la tarea completa —implementación **y** tests— y de ese trabajo nos
-quedamos **sólo con los tests**: la implementación la escribe otro agente desde cero. Así
-que los tests son el entregable y tienen que ser buenos.
+Por omisión **no te toca**: los tests de aceptación los escribe el arquitecto antes de lanzar
+la tarea (brazo TA, ver `METODO.md` §P2), y vos implementás contra ellos sin cambiarlos. El
+autor de tests chico (`scripts/escribir-tests.sh`) está retirado. Lo que sigue vale sólo si
+un enunciado te pide escribir tests de forma explícita:
 
 - Cada test tiene que **fallar** si la implementación no hace lo que dice el alcance, y
   tiene que **distinguir**: un assert que pasaría igual con el código de antes no sirve de
@@ -102,8 +103,10 @@ que los tests son el entregable y tienen que ser buenos.
 
 ## Antes de decir que terminaste
 
-1. Corré `bash scripts/gate.sh` y mostrá la **salida real**, sin resumirla.
-2. Si el gate está rojo, no digas que terminaste. Arreglalo o explicá por qué no podés.
+1. Corré el comando del «Criterio de terminado» de tu tarea y mostrá la **salida real**, sin
+   resumirla. En la raíz del método no hay gate: `bash scripts/gate.sh` existe sólo dentro de
+   un proyecto (`ejemplo-*/`, o uno armado con `EMPEZAR.md`) y se corre desde su raíz.
+2. Si ese comando da rojo, no digas que terminaste. Arreglalo o explicá por qué no podés.
 3. Cerrá con un resumen de 3 líneas: qué cambiaste, cómo lo verificaste, qué quedó pendiente.
 
 **Nunca digas que corriste algo que no corriste.** Es la única falta que invalida

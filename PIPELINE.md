@@ -40,7 +40,8 @@ De ahí salen tres reglas:
 Hasta ahora el plan lo escribía una persona con un modelo grande. Con un modelo grande
 propio, parte de ese trabajo se puede delegar — **con un límite claro**.
 
-**El arquitecto produce un `PLAN.md` y las tareas. No escribe código.**
+**El arquitecto produce un `PLAN.md`, las tareas y sus tests de aceptación** (`METODO.md` §P2).
+**No escribe la implementación**: la de referencia que usa para validar sus tests no se entrega.
 
 Lo que sí hace bien:
 - Recorrer el repo y mapear qué módulos toca un objetivo.
@@ -133,9 +134,9 @@ viejo sobrevive al esquema nuevo.
 
 | Agente | Hace | No hace | Modelo |
 |---|---|---|---|
-| **arquitecto** | Objetivo → `PLAN.md` + tareas | Decidir trade-offs, aprobar su plan | el grande |
+| **arquitecto** | Objetivo → `PLAN.md` + tareas + tests de aceptación | Decidir trade-offs, aprobar su plan | el grande |
 | **build** (ejecutor) | Implementa una tarea | Planificar, desplegar | instruct de código |
-| **tester** | Escribe y corre tests | Tocar el código de producción | instruct de código |
+| **tester** | Corre tests (los de aceptación los escribe el arquitecto: `METODO.md` §P2) | Escribir o tocar los tests de aceptación, tocar el código de producción | instruct de código |
 | **reviewer** | Busca bugs en el diff | Editar | pensante, solo lectura |
 | **seguridad** | Secretos, inyección, permisos, deps | Editar | pensante, solo lectura |
 | **migrador** | Migraciones con su reversa | Correrlas en producción | instruct de código |

@@ -38,7 +38,7 @@ La idea en tres líneas:
 | **[HUMANO.md](HUMANO.md)** | El rol humano: qué decidimos, aprobamos y juzgamos, y cómo intervenir poco |
 | **[PIPELINE.md](PIPELINE.md)** | La otra mitad: arquitecto, pre-deploy (G4) y deploy (G5) |
 | **[INVESTIGACION.md](INVESTIGACION.md)** | Qué dice el trabajo publicado, qué robar, y dónde estamos expuestos |
-| **[experimentos/](experimentos/)** | Lo que todavía no sabemos y cómo pensamos averiguarlo: diseños completos, sin ejecutar |
+| **[experimentos/](experimentos/)** | Lo medido y lo que todavía no sabemos. Ejecutado: los tests los escribe el arquitecto (brazo TA), que es el método medido — 7/10 contra 5/10 del método viejo y del arnés mínimo (2026-12-08). Pendientes: dos diseños bloqueados |
 | **[INFRAESTRUCTURA.md](INFRAESTRUCTURA.md)** | Modelos, contexto, caching, paralelismo, trampas |
 | **[OPENCODE.md](OPENCODE.md)** | La config de OpenCode campo por campo, y los principios de warm |
 | **[colabhive/](colabhive/)** | Los archivos reales: config, prompts, scripts y mediciones |
@@ -101,7 +101,11 @@ Lo que conviene mirar, en orden:
 1. **Instalás el entorno** — [`colabhive/README.md`](colabhive/README.md): API key, config, atajo `oc`.
 2. **Entendés el método** — [METODO.md](METODO.md), 10 minutos.
 3. **Descomponés tu proyecto** — [DESCOMPOSICION.md](DESCOMPOSICION.md) + `plantillas/`.
-4. **Lanzás tareas** — `scripts/correr-tarea.sh`, 8 en paralelo por defecto.
+4. **Lanzás el plan** — `scripts/correr-todo.sh`, el punto de entrada: tests → tareas → integrar,
+   etapa por etapa (`scripts/correr-tarea.sh` para una tarea suelta, 8 en paralelo por defecto).
+   Los tests de aceptación los escribe el arquitecto (brazo TA, [METODO.md](METODO.md) §P2);
+   hasta T06–T07 del plan de ajuste, `correr-todo.sh` todavía llama al autor de tests chico
+   retirado, y TA corre en `experimentos/ta_brazo.sh`.
 5. **Revisás y mergeás** — `plantillas/REVISION.md`.
 
 El ejemplo completo está en [`ejemplo-pacman/`](ejemplo-pacman/): plan, **19 tareas** (las

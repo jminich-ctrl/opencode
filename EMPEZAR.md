@@ -195,7 +195,9 @@ cat $AGENTES/plantillas/REVISION.md
 ```
 
 Lo que no se saltea: **verificar que los tests nuevos fallen contra el código viejo.**
-Si pasan igual, no prueban nada, y el gate automático no lo detecta.
+Si pasan igual, no prueban nada. El gate lo chequea en su paso 4 —revierte la implementación
+y exige que falle la clase de test de la tarea—, pero sólo si la tarea declara «Archivo:
+`ruta`, clase `Clase`»; sin esa línea el paso da ⊘, y un ⊘ no es un pase.
 
 ## 7. Recién ahora, escalá
 

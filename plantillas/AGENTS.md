@@ -75,9 +75,10 @@ Reglas para los agentes que trabajan en este proyecto.
 
 ## Si te toca escribir los tests de una tarea
 
-A veces se te pide la tarea completa —implementación **y** tests— y de ese trabajo nos
-quedamos **sólo con los tests**: la implementación la escribe otro agente desde cero. Así
-que los tests son el entregable y tienen que ser buenos.
+Por omisión **no te toca**: los tests de aceptación los escribe el arquitecto antes de lanzar
+la tarea (brazo TA, ver `METODO.md` §P2), y vos implementás contra ellos sin cambiarlos. El
+autor de tests chico (`scripts/escribir-tests.sh`) está retirado. Lo que sigue vale sólo si
+un enunciado te pide escribir tests de forma explícita:
 
 - Cada test tiene que **fallar** si la implementación no hace lo que dice el alcance, y
   tiene que **distinguir**: un assert que pasaría igual con el código de antes no sirve de
@@ -121,7 +122,9 @@ en vez de inventar un test que pase: es un hueco del método, no de la tarea.
 
 ## Antes de decir que terminaste
 
-1. Corré `bash scripts/gate.sh` y mostrá la **salida real**, sin resumirla.
+1. Corré `bash scripts/gate.sh` desde la raíz de este proyecto y mostrá la **salida real**,
+   sin resumirla. Es el gate del proyecto, copiado de `plantillas/gate.sh`: en la raíz del
+   repo del método no hay uno.
 2. Si el gate está rojo, no digas que terminaste. Arreglalo o explicá por qué no podés.
 3. Cerrá con un resumen de 3 líneas: qué cambiaste, cómo lo verificaste, qué quedó pendiente.
 
