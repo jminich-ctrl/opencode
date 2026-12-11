@@ -73,3 +73,21 @@ independencia, no la capacidad, y se dice así.
 - Si un experto que encuentra un defecto *conocido* encuentra uno *nuevo*: la validación de arriba
   mide recuperación sobre casos vistos, no generalización.
 - El costo: cada experto es una llamada más por plan o por producto. Se mide en la validación.
+
+## Resultados (2026-12-11, U06)
+
+Detalle, criterios fijados antes de correr (commit aparte) y tabla de corridas en
+`validacion-expertos-20261211.md`. Con la regla de arriba, sin cambios:
+
+| experto | familia | encontró | FP | veredicto | Claude en el mismo papel |
+|---|---|---|---|---|---|
+| E1 | GPT | 3/3 | 0/3 | adoptado | 3/3: vale por independencia |
+| E2 | Kimi | 2/3 | 0/3 | adoptado | 3/3: vale por independencia |
+| E3 | GPT | 3/3 | 0/9 | adoptado (estático, sin el producto corriendo) | 3/3: vale por independencia |
+| E4 | Nemotron VL | — | — | no corrido (503 todo el día) | 3/3 |
+| E4 | GPT, sustituto | 0/3 | 0/3 | no adoptado | |
+| E5 | GPT | 3/3 | 0/3 | adoptado | 0/3: vale por capacidad |
+
+Dos controles no eran limpios: en la tanda 5, ola2/TAS y ola1/TAU tienen un XSS por `foto_url`
+que `revisar_entregable.sh` no prueba (las dos familias lo encontraron en ola2/TAS); y en la
+fase 3, el contrato de T06a choca con tests viejos que la tarea no puede tocar.
