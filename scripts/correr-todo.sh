@@ -393,10 +393,23 @@ if [ "$METODO_TESTS" = "ta" ]; then
   bash "$AQUI/preparar-entorno.sh" || { echo "✗ no pude preparar el entorno: el rojo no iba a ser del código." >&2; exit 1; }
   LOG_TA="$(mktemp)"
   bash "$AQUI/ta-tarea.sh" "$BASE" 2>&1 | tee "$LOG_TA"
-  RESUMEN_TA="$(grep '^brazo TA:' "$LOG_TA" | tail -1)"; rm -f "$LOG_TA"
-  [ -n "$RESUMEN_TA" ] || { echo "✗ ta-tarea.sh terminó sin su línea de resumen: no sé qué pasó." >&2; exit 1; }
+  RC_TA="${PIPESTATUS[0]}"
+  # Sólo el resumen, sin «Logs: <ruta>»: los dígitos de la ruta se colaban en la cuenta.
+  RESUMEN_TA="$(grep '^brazo TA:' "$LOG_TA" | tail -1 | sed 's/\. Logs: .*//')"; rm -f "$LOG_TA"
+  [ "$RC_TA" = 0 ] && [ -n "$RESUMEN_TA" ] \
+    || { echo "✗ ta-tarea.sh salió con $RC_TA${RESUMEN_TA:+ ($RESUMEN_TA)}${RESUMEN_TA:- y sin su línea de resumen}: no sé qué pasó." >&2; exit 1; }
   # «brazo TA: I integrada(s), F sin integrar, X IMPOSIBLE, A sin medir por la plataforma»
-  read -r _I _F _X _A <<< "$(printf '%s' "$RESUMEN_TA" | sed -E 's/[^0-9]+/ /g')"
+  read -r _I _F _X _A _SOBRA <<< "$(printf '%s' "$RESUMEN_TA" \
+    | sed -nE 's/^brazo TA: ([0-9]+) integrada\(s\), ([0-9]+) sin integrar, ([0-9]+) IMPOSIBLE, ([0-9]+) sin medir.*/\1 \2 \3 \4/p')"
+  # Integradas = pendientes, o no terminó: si ta-tarea.sh no vio una tarea que G0 sí vio, eso
+  # no puede salir «todas en verde» (revisión G2 de Codex: 0/0/0/0 salía verde).
+  N_PENDIENTES="$(printf '%s\n' "${ETAPAS[@]}" | wc -w | tr -d ' ')"
+  if [ -z "${_A:-}" ] || { [ "$_F$_X$_A" = 000 ] && [ "$_I" != "$N_PENDIENTES" ]; }; then
+    echo
+    echo "⏸  Se detuvo: ta-tarea.sh integró ${_I:-?} de $N_PENDIENTES tarea(s) pendientes ($RESUMEN_TA)."
+    echo "   Si no las vio a todas, el plan y ta-tarea.sh leen la tabla distinto: eso es del método."
+    exit 1
+  fi
   if [ "${_F:-1}" != "0" ] || [ "${_X:-1}" != "0" ] || [ "${_A:-1}" != "0" ]; then
     echo
     echo "⏸  Se detuvo: $RESUMEN_TA"

@@ -42,6 +42,11 @@
 set -u
 export PYTHONDONTWRITEBYTECODE=1
 AQUI="$(cd "$(dirname "$0")" && pwd)"
+# El techo de cada agente es `con_limite` del método (sólo el límite total: sin LOG_VIGILADO no
+# vigila inactividad, igual que el `perl alarm` con que se midió). La diferencia es que mata el
+# GRUPO de procesos: con `alarm` moría opencode y quedaban sus hijos —el 2026-12-11 había un
+# servidor de prueba de un agente, huérfano desde hacía 5 días, al 84 % de CPU—.
+. "$AQUI/_comun.sh"; unset LOG_VIGILADO
 P="$(cd "${1:?falta el proyecto}" && pwd)"
 REINTENTOS_ARQ="${REINTENTOS_ARQ:-2}"; LIMITE_ARQ="${LIMITE_ARQ:-1800}"
 ARQ_MOTOR="${ARQ_MOTOR:-claude}"; MODELO_ARQ="${MODELO_ARQ:-claude-opus-5-5}"
@@ -54,7 +59,9 @@ tareas() {  # id<TAB>archivos<TAB>test, en el orden de la tabla, sólo las pendi
   python3 - "$P/PLAN.md" <<'EOF'
 import re, sys
 texto = open(sys.argv[1], encoding="utf-8").read()
-tests = dict(re.findall(r"^\|\s*(T\d+[a-z]?)\s*\|\s*(tests/\S+)\s*\|", texto, re.M))
+# La ruta con o sin comillas invertidas, como la acepta validar-plan.py: sin esto una tarea con
+# `tests/x.py` en la tabla pasaba G0 y este lector la salteaba (revisión G2 de Codex).
+tests = dict(re.findall(r"^\|\s*(T\d+[a-z]?)\s*\|\s*`?([^\s`|]*test[^\s`|]*\.py)`?\s*\|", texto, re.M))
 for fila in re.findall(r"^\|\s*(T\d+[a-z]?)\s*\|(.*)$", texto, re.M):
     celdas = [c.strip() for c in fila[1].strip().strip("|").split("|")]
     if len(celdas) >= 4 and "hecha" not in celdas[-1].lower() and fila[0] in tests:
@@ -140,11 +147,11 @@ No leas nada fuera de este directorio.$traza"
       [ "$rep" = 0 ] || { rm -rf "${copia:?}"; cp -R "$P" "$copia"; rm -rf "$copia/.git"; }
       if [ "$ARQ_MOTOR" = "opencode" ]; then
         # ARQ_OPENCODE_CONFIG vale sólo para el arquitecto: el ejecutor sigue con su config.
-        ( cd "$copia" && env ${ARQ_OPENCODE_CONFIG:+OPENCODE_CONFIG="$ARQ_OPENCODE_CONFIG"} \
-            perl -e 'alarm shift; exec @ARGV' "$LIMITE_ARQ" opencode run --agent build \
+        ( cd "$copia" && con_limite "$LIMITE_ARQ" \
+            env ${ARQ_OPENCODE_CONFIG:+OPENCODE_CONFIG="$ARQ_OPENCODE_CONFIG"} opencode run --agent build \
             --model "$MODELO_ARQ" "$pedido" < /dev/null > "$LOGS/$id-arquitecto$intento.log" 2>&1 )
       else
-        ( cd "$copia" && perl -e 'alarm shift; exec @ARGV' "$LIMITE_ARQ" claude -p "$pedido" \
+        ( cd "$copia" && con_limite "$LIMITE_ARQ" claude -p "$pedido" \
             --model "$MODELO_ARQ" --permission-mode acceptEdits \
             --allowedTools "Read" "Write" "Edit" "Glob" "Grep" "Bash(python3:*)" "Bash(ls:*)" \
             < /dev/null > "$LOGS/$id-arquitecto$intento.log" 2>&1 )
@@ -184,9 +191,13 @@ No leas nada fuera de este directorio.$traza"
     for f in $(printf '%s' "$archivos" | tr ',' ' '); do mkdir -p "$(dirname "$f")"; cp "$sal/p/$f" "$f"; done
     sed -i '' "s/^\(| $id |.*| \)pendiente |/\1✅ hecha |/" PLAN.md
     sed -i '' 's/^\*\*Estado:\*\* pendiente/**Estado:** ✅ hecha/' "$enunciado"
-    git add -A && git commit -qm "TA: $id" && git checkout -q "$TRONCO" \
-      && git merge -q --no-ff "ta/$id" -m "TA: integrar $id" && integradas=$((integradas + 1))
-    echo "  ✓ $id integrada"
+    if git add -A && git commit -qm "TA: $id" && git checkout -q "$TRONCO" \
+       && git merge -q --no-ff "ta/$id" -m "TA: integrar $id"; then
+      integradas=$((integradas + 1)); echo "  ✓ $id integrada"
+    else
+      git merge --abort 2>/dev/null; git checkout -q "$TRONCO"
+      fallidas=$((fallidas + 1)); echo "  ✗ $id verde pero el merge falló: sin integrar"
+    fi
   else
     git checkout -q -- . ; git clean -qfd >/dev/null; git checkout -q "$TRONCO"
     fallidas=$((fallidas + 1)); echo "  ✗ $id sin integrar"
