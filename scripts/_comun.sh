@@ -2184,7 +2184,11 @@ huella_de_falla() {
 # acumula y la máquina se degrada sin que nadie relacione una cosa con la otra.
 con_limite() {
   local segundos="$1"; shift
-  local pid guardian rc
+  local pid guardian rc disparo
+  # La marca de que el guardián cortó. Sin ella (revisión G2 de Codex, 2026-12-11): al morir el
+  # líder por el TERM, `wait` volvía, se mataba al guardián antes de su KILL y un hijo que
+  # ignora TERM quedaba vivo; y un 137/143 propio del agente se leía como corte nuestro.
+  disparo="$(mktemp)"; rm -f "$disparo"
   set -m                      # cada hijo arranca en su propio grupo de procesos
   "$@" &
   pid=$!
@@ -2268,6 +2272,7 @@ con_limite() {
     done
     [ -n "${LOG_VIGILADO:-}" ] && [ ! -f "$LOG_VIGILADO.corte" ] \
       && echo "límite total ${segundos}s" > "$LOG_VIGILADO.corte"
+    : > "$disparo"
     kill -TERM -"$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null
     sleep 5
     kill -KILL -"$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null ) >/dev/null 2>&1 &
@@ -2276,11 +2281,16 @@ con_limite() {
   # Medido: tres casos de test tardaban 66s en vez de 3.
   guardian=$!
   wait "$pid"; rc=$?
+  # 142 = lo cortamos nosotros, y sólo si el guardián disparó. Entonces se lo espera: su KILL al
+  # grupo, cinco segundos después del TERM, es lo que barre a los hijos que ignoran TERM.
+  if [ -f "$disparo" ]; then
+    wait "$guardian" 2>/dev/null
+    rm -f "$disparo"
+    return 142
+  fi
   kill "$guardian" 2>/dev/null
   wait "$guardian" 2>/dev/null
-  # 143 = SIGTERM, 137 = SIGKILL: los dos son "lo cortamos nosotros". Se normalizan a 142
-  # para que quien lo llama tenga un solo código que mirar.
-  case "$rc" in 143|137) return 142 ;; *) return "$rc" ;; esac
+  return "$rc"
 }
 
 # ¿El grupo de procesos tiene alguna conexión TCP abierta? Es la señal de vida que el
