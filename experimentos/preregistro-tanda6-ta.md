@@ -66,3 +66,20 @@ OBJETIVO no fijaba estas decisiones.
 Entra a la fase 3 del método, como arquitecto, el brazo **más chico** con mediana ≥ 14/16, ninguna
 ola ≤ 11/16 y a lo sumo una ola con tareas ⊘. Si ninguno califica, queda Ultra (tanda 5) y se
 analizan por requisito las fallas antes de cambiar nada.
+
+## Agregado antes de los resultados (2026-12-10, 21:50): revisión del entregable aparte
+
+Revisando la arquitectura del mejor proyecto de la tanda 5 (ola 3 TAU, 10/10 con el juez v1 y 11/16
+con el v2) apareció una **inyección de HTML guardada**: para cumplir el enlace a la ficha desde
+`web.py`, el ejecutor reescribe con `re.sub` el `<h2>` de cada tarjeta por un `<a>` con el título
+**sin escapar**. Un aviso titulado `<img src=x onerror=…>` ejecuta código en el catálogo de todos.
+Es hijo directo del defecto del plan de T08b. De los 9 proyectos de las tandas 4 y 5 es el único.
+El juez v2 no lo ve (el OBJETIVO sólo pide escapar en «conserva»), y no se toca con la tanda en curso.
+
+Por eso cada proyecto de la tanda 6 pasa además por `experimentos/revisar_entregable.sh`, que ahora
+mira el escapado de título y descripción en catálogo y ficha. Se informa aparte y **no entra en la
+regla de decisión**; un proyecto que no escapa se reporta como defecto de seguridad aunque califique.
+Al arreglarlo, el revisor mostró que tenía su propio verde/rojo falso: con un `sleep 1` fijo juzgaba
+páginas vacías («precio: []», «ficha sin descripción») y la regex del enlace «Publicar» exigía que
+`href` fuera el primer atributo. Ahora espera al servidor, informa ⊘ sin material, y la referencia de
+la fase 3 da todo verde.
