@@ -64,10 +64,10 @@ file (your previous one is kept as `.bak`). More on choosing roles:
 **Who writes the tests: the architect.** The large model writes each task's acceptance tests
 before launch, and a machine validates that oracle; the small model only implements against them
 (the TA arm, [METODO.md §P2](METODO.md)). That is the measured method — the small model writing
-its own tests is retired. The entry point is `scripts/correr-todo.sh` (the whole plan: tests →
-tasks → integrate, stage by stage); until tasks T06–T07 of the adjustment plan
-(`experimentos/plan-ajuste-20261210/`) it still calls the retired small test writer, and TA runs
-in `experimentos/ta_brazo.sh`.
+its own tests is retired. The entry point is `scripts/correr-todo.sh`: by default it runs the TA
+path with `scripts/ta-tarea.sh`, task by task in plan order, and its first output line says so;
+`METODO_TESTS=autor-chico` brings back the retired path (tests → tasks → integrate, stage by stage)
+to reproduce old measurements.
 
 Each task runs in its own git worktree with a clean context, and the project's `scripts/gate.sh`
 gives the verdict. It checks eight things: that the tests and the gate itself were not touched, that the

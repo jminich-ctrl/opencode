@@ -25,22 +25,23 @@ que lo sean.
 - **TA está medido** (k=3, un solo proyecto, el sitio de clasificados): ganó a la base, al
   arnés mínimo y al método viejo en la fase 2, y con el ejecutor Lightning llegó a 10/10 en
   mediana. La tabla de abajo tiene los números; las fuentes son los pre-registros.
-- **El brazo TA vive en `experimentos/`** (`ta_brazo.sh`, `ta_implementar.sh`,
-  `ta_extraer_fallas.py`), no en `scripts/`. La fase 3 de la fase 2 —llevarlo al método— no se
-  hizo hasta este plan.
-- **Plan de ajuste en curso**: [`experimentos/plan-ajuste-20261210/PLAN.md`](experimentos/plan-ajuste-20261210/PLAN.md),
+- **El brazo TA es el camino por omisión** desde el 2026-12-11: `scripts/ta-tarea.sh` (portado de
+  `experimentos/ta_brazo.sh` v6, que queda para reproducir las tandas) es lo que lanza
+  `correr-todo.sh`; `METODO_TESTS=autor-chico` vuelve al camino retirado. El porte todavía no se
+  midió contra el brazo experimental (spike S3, abajo).
+- **Plan de ajuste** (T01–T07 integradas el 2026-12-11, T08 en curso): [`experimentos/plan-ajuste-20261210/PLAN.md`](experimentos/plan-ajuste-20261210/PLAN.md),
   con su encargo en `OBJETIVO.md`. G0 lo pasó con decisiones cerradas por Claude haciendo de
   Jose; falta que Jose lo lea.
 
 | tarea | qué | estado |
 |---|---|---|
-| T01 | `METODO.md` cuenta el método medido | hecha (`a94fd84`) |
-| T02 | los demás documentos dicen lo mismo que `METODO.md` | pendiente |
-| T03 | un solo estado; lo retirado a `historia/` | esta |
-| T04 | ⊘ es rojo salvo la lista de vacíos legítimos (`plantillas/gate.sh`) | pendiente |
-| T05 | G0 rechaza un OBJETIVO con decisiones sin cerrar | pendiente |
-| T06 | portar el brazo TA a `scripts/` (`ta-tarea.sh`), con detección de `IMPOSIBLE` | pendiente |
-| T07 | el camino por omisión usa `ta-tarea.sh`; `escribir-tests.sh` desenchufado | pendiente |
+| T01 | `METODO.md` cuenta el método medido | hecha, revisada por Codex (G2) |
+| T02 | los demás documentos dicen lo mismo que `METODO.md` | hecha, revisada por Codex (G2) |
+| T03 | un solo estado; lo retirado a `historia/` | hecha, revisada por Codex (G2) |
+| T04 | ⊘ es rojo salvo la lista de vacíos legítimos (`plantillas/gate.sh`) | hecha, revisada por Codex (G2) |
+| T05 | G0 rechaza un OBJETIVO con decisiones sin cerrar | hecha, revisada por Codex (G2) |
+| T06 | portar el brazo TA a `scripts/` (`ta-tarea.sh`), con detección de `IMPOSIBLE` | hecha, revisada por Codex (G2) |
+| T07 | el camino por omisión usa `ta-tarea.sh`; `escribir-tests.sh` desenchufado | hecha; revisión G2 en curso |
 | T08 | un test cruza las copias de `gate.sh` contra la plantilla | pendiente |
 
 ## Resultados: tandas 3 a 6
@@ -83,7 +84,7 @@ tandas 4 y 5.
 
 ## Pendientes
 
-1. **El plan de ajuste**: T02 y T04–T08 (tabla de arriba), y su G3, la prueba de uso de
+1. **El plan de ajuste**: T08 (tabla de arriba), y su G3, la prueba de uso de
    `METODO.md` con un explorador sin contexto.
 2. **Jose lee el plan y el encargo** (G0); puede vetar cualquier decisión cerrada.
 3. **Spike S3, después de T07 y cuando Jose lo pida**: terminar la tanda 6 con `ta-tarea.sh`

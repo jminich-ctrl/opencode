@@ -122,9 +122,10 @@ Es el **brazo TA**, el que se midió (fase 2 y tandas 3–5). Por cada tarea pen
    se reintenta (desde T06 del plan de ajuste; el brazo experimental todavía reintenta).
 5. Verde → merge y la tarea queda hecha. Rojo → queda pendiente y se sigue con la próxima.
 
-Hoy corre en `experimentos/ta_brazo.sh`; pasa a ser el camino por omisión de `scripts/` con T06 y
-T07 del plan de ajuste (`experimentos/plan-ajuste-20261210/`). Hasta entonces, `correr-todo.sh`
-sigue usando el autor de tests chico de abajo.
+Corre en `scripts/ta-tarea.sh` (portado de `experimentos/ta_brazo.sh` v6, que queda para
+reproducir las tandas) y es lo que lanza `correr-todo.sh` por omisión, en serie y en el orden de la
+tabla, como se midió (desde T07 del plan de ajuste, `experimentos/plan-ajuste-20261210/`). La
+primera línea de la corrida dice qué camino corre; `METODO_TESTS=autor-chico` vuelve al de abajo.
 
 #### Lo que se retiró, y por qué
 
@@ -374,7 +375,7 @@ distintos, y una divergencia que no rompe nada hasta que rompe todo.
 | Lo declarado | Lo lee | Y también lo lee |
 |---|---|---|
 | de qué depende una tarea | el deductor de etapas, en la tabla | el agente, en el archivo de tarea |
-| qué archivo de test tiene | el arquitecto (`ta_brazo.sh`; hasta T07, también `escribir-tests.sh`), en la tabla del plan | el agente, en el archivo de tarea |
+| qué archivo de test tiene | el arquitecto (`scripts/ta-tarea.sh`; con `METODO_TESTS=autor-chico`, `escribir-tests.sh`), en la tabla del plan | el agente, en el archivo de tarea |
 | qué archivos puede tocar | el deductor, para encontrar choques | el gate, para juzgar el alcance |
 | si está hecha | el deductor, en la columna Estado | `estado.sh`, en la línea del archivo |
 | qué archivos le piden escribir | el cuerpo de la tarea | su propio alcance declarado |
