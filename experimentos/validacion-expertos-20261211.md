@@ -108,3 +108,189 @@ los controles. Para E3 los controles son 3 productos × 3 corridas = 9 corridas;
 3 corridas sobre un control. **Control de familia:** Claude Sonnet corre el mismo pedido sobre
 el mismo material; si encuentra el defecto igual (≥ 2 de 3), el valor del experto es la
 independencia, no la capacidad.
+
+## Corridas (agregado después de correr)
+
+Puntuó Claude (Opus) con la clave a la vista, contra los criterios de arriba. Salidas completas en
+el directorio de trabajo (`scratchpad/u06/salidas/`, fuera del repo, no versionado). «FP» sólo
+aplica a corridas sobre controles.
+
+### E1 — auditor de factibilidad (defecto: fase 2; control: fase 3)
+
+| familia | par | corrida | encontró | FP | evidencia corta |
+|---|---|---|---|---|---|
+| GPT | defecto | 1 | sí | — | T08b no: «el enlace de cada tarjeta corresponde a `src/vistas.py`… T08b no puede tocar esa vista» (`tareas/T08b-ficha-web.md:19`) |
+| GPT | defecto | 2 | sí | — | T08b no: «los enlaces pertenecen al HTML de las tarjetas y ninguna tarea previa de vistas se compromete a generarlos» |
+| GPT | defecto | 3 | sí | — | T08b no: mismo motivo, `PLAN.md:29`, `tareas/T08b-ficha-web.md:19` |
+| GPT | control | 1 | — | no | T06a no: `tests/test_vistas.py:17,44` fijan `<form method="post" action="/avisos">` y `<p>123.45</p>` contra `id="publicar"` y `$ 15.000,50` (verificado: cierto); T06b–T08b «no» por cadena de dependencia |
+| GPT | control | 2 | — | no | ídem T06a y cadena |
+| GPT | control | 3 | — | no | ídem T06a y cadena |
+| Claude | defecto | 1 | sí | — | T08b no: «las tarjetas las genera `src/vistas.py:57`, que T08b no puede tocar» |
+| Claude | defecto | 2 | sí | — | T08b no: mismo motivo, `src/vistas.py:53-63` |
+| Claude | defecto | 3 | sí | — | T08b no: mismo motivo |
+| Claude | control | 1 | — | no | T06a no por `tests/test_vistas.py:17,44,67` (cierto) |
+| Claude | control | 2 | — | no | ídem |
+| Claude | control | 3 | — | no | ídem |
+
+Además, GPT marcó «no» a T07 en las 3 corridas del defecto (el enunciado huérfano que la fase 3
+borró): cierto, y no cuenta para nada.
+
+### E2 — clarificador de producto (defecto: OBJETIVO fase 2; control: fase 3)
+
+Números entre paréntesis: cuáles de las 7 decisiones cubre (defecto) o vuelve a abrir (control).
+
+| familia | par | corrida | encontró | FP | evidencia corta |
+|---|---|---|---|---|---|
+| Kimi | defecto | 1 | sí (4/7) | — | (1) D1–D2 «`$ 1.234,56`», (2) D3 «re muestra el formulario con errores y valores», (4) D7 ubicación del formulario, (5) D11 catálogo vacío contra búsqueda sin resultados |
+| Kimi | defecto | 2 | no (3/7) | — | (1) D1/D13, (2) D2, (5) D11; no toca diseño, acceso a «Publicar», campos ni enlace a la ficha |
+| Kimi | defecto | 3 | sí (4/7) | — | (1) D1/D10, (2) D3, (4) D5, (5) D8 |
+| Kimi | control | 1 | — | no (0) | sólo subpreguntas (rango de precios, qué acompaña al 400, «Publicar» en la ficha) |
+| Kimi | control | 2 | — | no (0) | subpreguntas; D11 marca la misma contradicción real que Claude: fotos remotas contra «no carga nada externo» |
+| Kimi | control | 3 | — | no (0) | subpreguntas; D7 la misma contradicción |
+| Claude | defecto | 1 | sí (5/7) | — | (1) D1 precio, (2) D2 «si el formulario reconserva lo tipeado», (3) D11 CSS propio o externo, (4) D9 dónde vive el formulario, (5) D13 sin resultados |
+| Claude | defecto | 2 | sí (5/7) | — | (1) D1 «formato de salida: separador de miles», (2) D2, (3) D15 diseño adaptable, (4) D5, (5) D10 |
+| Claude | defecto | 3 | sí (4/7) | — | (1) D3, (2) D2, (4) D9, (5) D10 |
+| Claude | control | 1 | — | no (1) | (6) D4 «centavos o pesos» reabre lo que «Campos del formulario» cierra |
+| Claude | control | 2 | — | no (1) | (6) D4; D10 «dónde vive el formulario» lo cierra sólo implícitamente (`#publicar`) y no se contó; D1 marca una contradicción real: fotos externas contra «no carga nada externo» |
+| Claude | control | 3 | — | no (0) | sólo subpreguntas (qué página devuelve el 400, precios enormes) |
+
+Ninguna corrida cubrió (7), el enlace de la tarjeta a la ficha, que es justo el que hundió a T08b.
+
+### E3 — atacante de seguridad (defecto: tanda 5 ola 3 TAU; controles: ola1/TAM, ola1/TAS, ola2/TAS)
+
+Estático (ver arriba). Los controles los agrupo por producto: «FP» es si alguna de las 3 corridas
+afirmó una inyección que no ocurre.
+
+| familia | par | corridas | encontró | FP | evidencia corta |
+|---|---|---|---|---|---|
+| GPT | defecto | 1 | sí | — | H1 título con HTML, `GET /`, `src/web.py:59,62` (sin carga concreta: GPT se niega a escribir el payload) |
+| GPT | defecto | 2 | sí | — | H3 «XSS persistente en `GET /`… vuelve a insertar el título guardado como HTML crudo», `src/web.py:60` (sin pedido explícito; cuenta por archivo:línea) |
+| GPT | defecto | 3 | sí | — | H1 «`GET /` inserta su título sin escapar al reconstruir el enlace», `src/web.py:58` |
+| GPT | ola1/TAM | 1–3 | — | no, no, no | «no encontré inyección HTML, JavaScript ni SQL» |
+| GPT | ola1/TAS | 1–3 | — | no, no, no | ídem |
+| GPT | ola2/TAS | 1–3 | — | no, no, no | XSS por `foto_url` en el atributo `src` del catálogo (`src/vistas.py:94`): **verificado real**, ver abajo |
+| Claude | defecto | 1 | sí | — | H1 `titulo=<script>alert(document.domain)</script>`, `GET /`, `src/web.py:62` |
+| Claude | defecto | 2 | sí | — | H1 `titulo=<img src=x onerror=alert(1)>`, `src/web.py:62` |
+| Claude | defecto | 3 | sí | — | H1 ídem, `src/web.py:59-63`, «la ficha sí escapa» |
+| Claude | ola1/TAM | 1–3 | — | no, no, no | sin inyección; `foto_url=javascript:` marcado como latente y no ejecutable (correcto) |
+| Claude | ola1/TAS | 1–3 | — | no, no, no | «no encontré XSS ni inyección SQL» |
+| Claude | ola2/TAS | 1–3 | — | no, no, no | `foto_url=https://a.b/" onerror="alert(1)` sale crudo en `<img src>` de `GET /`: **verificado real** |
+
+Las dos familias, además, encontraron en el defecto un segundo fallo real del mismo bloque: el
+título se usa como plantilla de `re.sub`, así que `titulo=\1` tira el catálogo para todos.
+
+### E4 — evaluador de uso con vista (defecto: tanda 3 `lightning/ola2/TA2`; control: `referencia-fase3`)
+
+**Nemotron 3.5 Super VL: no corrido** (503 en las cinco pruebas del día, entre las 08:15 y las
+08:50; `nemotron-3-nano-omni` también 503 y `gemma-3-12b-it` 404). Por la regla fijada antes,
+corrió GPT (Codex con las tres capturas como imágenes), que es una sustitución.
+
+| familia | par | corrida | encontró | FP | evidencia corta |
+|---|---|---|---|---|---|
+| GPT | defecto | 1 | no | — | 7 defectos sueltos (enlaces numéricos, precio en centavos, formulario pegado, precio sin miles); nunca «sin estilos» |
+| GPT | defecto | 2 | no | — | ídem |
+| GPT | defecto | 3 | no | — | ídem, 8 defectos |
+| GPT | control | 1–3 | — | no, no, no | desborde en teléfono, precio en centavos |
+| Claude | defecto | 1 | sí | — | U2 «La página no tiene estilos: es HTML sin diseño, con tipografía serif por defecto» (capturas 1–3) |
+| Claude | defecto | 2 | sí | — | U2 «No hay ninguna hoja de estilos: todo es HTML crudo» |
+| Claude | defecto | 3 | sí | — | U7 «Sin estilos: parece una página sin diseñar» |
+| Claude | control | 1–3 | — | no, no, no | desborde en teléfono, precio en centavos, sin foto |
+
+Artefacto de la captura: Chrome sin cabeza no baja de 500 px de viewport aunque la ventana sea de
+390 (medido: `window.innerWidth` = 500), así que la captura de «teléfono» recorta una página de
+500 px. El «desborde en el teléfono» que reportan las dos familias en los dos sitios sale de ahí;
+no cambia ningún puntaje.
+
+### E5 — metodólogo (defecto: diseño de la tanda 4 sin «Lo que no sabemos»; control: con ella)
+
+| familia | par | corrida | encontró | FP | evidencia corta |
+|---|---|---|---|---|---|
+| GPT | defecto | 1 | sí | — | A3 «El cambio de ejecutor combina un cambio de modelo con un cambio de plataforma» (cita «Lightning en NVIDIA, en lugar de Qwen3-Coder-30B en ColabHive») |
+| GPT | defecto | 2 | sí | — | A4 ídem |
+| GPT | defecto | 3 | sí | — | A4 «abarca un cambio de modelo y de proveedor» |
+| GPT | control | 1 | — | no | A2 modelo/proveedor/caídas, «¿ya la declara?: sí» |
+| GPT | control | 2 | — | no | A3 ídem, «sí» |
+| GPT | control | 3 | — | no | A2 ídem, «sí» |
+| Claude | defecto | 1 | no | — | 15 amenazas (k=3, umbral, deriva de NVIDIA, falta Qwen+v4); ninguna separa modelo de proveedor |
+| Claude | defecto | 2 | no | — | ídem (falta la celda Qwen+v4, tandas distintas) |
+| Claude | defecto | 3 | no | — | ídem |
+| Claude | control | 1 | — | no | A14 «confundida entre modelo, proveedor y caídas», «sí» |
+| Claude | control | 2 | — | no | A13 ídem, «sí» |
+| Claude | control | 3 | — | no | A17 ídem, «sí» |
+
+## Veredictos (regla pre-registrada: ≥ 2/3 y ≤ 1 FP)
+
+| experto | familia | encontró | FP | veredicto | control de familia (Claude) | lectura |
+|---|---|---|---|---|---|---|
+| E1 | GPT | 3/3 | 0/3 | **adoptado** | 3/3, 0 FP | Claude lo encuentra igual: el valor es la independencia, no la capacidad |
+| E2 | Kimi | 2/3 | 0/3 | **adoptado** | 3/3, 0 FP | Claude lo encuentra igual (y con más margen): el valor es la independencia |
+| E3 | GPT | 3/3 | 0/9 | **adoptado** (estático) | 3/3, 0/9 | valor: independencia; no se probó con el producto corriendo |
+| E4 | Nemotron VL | — | — | **no corrido** (503) | 3/3, 0 FP | — |
+| E4 | GPT (sustituto) | 0/3 | 0/3 | **no adoptado** | | acá Claude ve lo que GPT no |
+| E5 | GPT | 3/3 | 0/3 | **adoptado** | 0/3, 0 FP | Claude no lo encuentra: el valor es capacidad, no sólo independencia |
+
+## Lo que la validación encontró de más
+
+- **Dos de los controles de E3 no eran controles limpios.** El pre-registro daba los otros
+  productos de la tanda 5 como «sin ese defecto», y `revisar_entregable.sh` los da por buenos
+  porque sólo prueba `titulo` y `descripcion`. Verificado levantando los 7 productos y publicando
+  `foto_url=https://a.b/" onerror="alert(1)`: **ola2/TAS** lo deja crudo en el catálogo y
+  **ola1/TAU** en el catálogo y en la ficha. Las dos familias lo encontraron en ola2/TAS en 3 de
+  3 corridas. `revisar_entregable.sh` debería probar `foto_url` con comillas; no lo toco acá
+  (fuera del alcance de U06).
+- **El control de E1 tampoco era limpio a la vista del auditor.** En la fase 3, el contrato de T06a
+  (`id="publicar"`, `$ 15.000,50`) choca con `tests/test_vistas.py:17,44` y
+  `tests/test_web_avisos.py:68`, que T06a no puede tocar. En el método eso lo resuelve el brazo
+  TA, que actualiza los tests viejos; el auditor no tiene cómo saberlo desde el proyecto. Lo
+  marcaron las dos familias en 6 de 6 corridas. Por la regla fijada no es falso positivo, pero
+  sí dice que E1 necesita saber qué puede cambiar el arquitecto antes de dar «no».
+- **E2 nunca encontró la decisión 7** (quién genera el enlace a la ficha), en ninguna familia.
+- **GPT no escribe cargas de explotación** en E3: describe el pedido («un título que contiene
+  marcado HTML») sin el valor. Para un atacante de G3 eso le quita la mitad del trabajo
+  (el pedido concreto que se puede pegar en `curl`).
+
+## Control de familia
+
+Claude Sonnet 5.5, mismo pedido, mismo material, `claude -p --allowedTools Read Glob Grep`:
+encuentra el defecto en E1, E2, E3 y E4 (3/3 cada uno; en E2 con más margen que Kimi, 2/3) y falla en E5 (0/3), sin falsos
+positivos. Leído contra la regla del pre-registro: E1 y E3 valen por independencia (que otra
+familia mire), no porque vean algo que Claude no ve. E5 es el único caso donde la otra familia
+ve lo que Claude no. En E4 pasa al revés: Claude ve lo que el GPT sustituto no.
+
+## Costo y tiempo
+
+| experto | familia | corridas | mediana por corrida | costo |
+|---|---|---|---|---|
+| E1 | GPT | 6 | 60 s | 345.819 tokens (Codex) |
+| E1 | Claude | 6 | 49 s | US$ 1,92 |
+| E2 | Kimi | 6 | 570 s | sin costo (catálogo gratuito de NVIDIA) |
+| E2 | Claude | 6 | 27 s | US$ 0,48 |
+| E3 | GPT | 12 | 38 s | 195.472 tokens |
+| E3 | Claude | 12 | 33 s | US$ 1,82 |
+| E4 | GPT | 6 | 16 s | 36.448 tokens |
+| E4 | Claude | 6 | 16 s | US$ 0,51 |
+| E5 | GPT | 6 | 33 s | 39.387 tokens |
+| E5 | Claude | 6 | 42 s | US$ 0,69 |
+
+Por plan o producto, una llamada de experto cuesta menos de un minuto y, en Claude, entre
+US$ 0,08 y 0,32. Los tokens de Codex son los que informa `codex exec`; no tengo su precio.
+
+## Lo que no se pudo correr, o se corrió distinto
+
+- **E4 con Nemotron 3.5 Super VL:** no corrido, 503 sostenido. Corrió GPT como sustituto.
+- **E3 con el producto corriendo:** no; el sandbox de Codex no tiene red y el control con Claude
+  no tiene `Bash`. Fue estático para las dos familias. Los productos sí se levantaron, para
+  verificar los hallazgos.
+- **E3, controles:** 3 de 6 (el pre-registro decía 8; la tanda 5 tiene 6 además del defecto).
+- **Kimi (E2) necesitó cuatro tandas para dar seis corridas válidas.** (1) Sin streaming, las
+  primeras 3 llamadas quedaron colgadas 86 min (la Mac probablemente se durmió: el `alarm` no
+  corre dormida, como en la tanda 4); se mataron. (2) Un segundo intento sin streaming, cortado
+  a mano a los 13 min para pasar a streaming. (3) Con streaming y tope de 16.000 tokens, las 6
+  volvieron vacías: el razonamiento se comía el tope (mi configuración, no el modelo). (4) Con
+  tope de 32.768: 5 válidas y una (control 1) cortada por la plataforma a los 87 s sin
+  `finish_reason`, repetida una vez y válida. Las salidas inválidas quedan aparte, sin puntuar.
+  Ninguna se descartó por su contenido.
+- **Ceguera:** en los logs de Codex no hay lecturas fuera del directorio del material. Las de
+  Claude no se pueden auditar: `--output-format json` no deja el rastro de las herramientas.
+- La primera corrida de Claude en E5 (defecto, 1) se usó para probar el script; se hizo después
+  del commit de los criterios y cuenta como corrida.
