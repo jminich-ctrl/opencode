@@ -242,3 +242,45 @@ class TestElCommitDelGateNoLlevaLaInfraestructura(unittest.TestCase):
         self.assertNotIn(".pedido.txt", archivos, r.stdout)
         self.assertNotIn(".tests.log", archivos, r.stdout)
         self.assertNotIn(".tarea.log", archivos, r.stdout)
+
+    def armar(self, d, sub=""):
+        """Un repo con el gate falso que da verde, en `sub` si el proyecto es anidado."""
+        tm.correr("git init -q && git commit -q --allow-empty -m base", d)
+        proy = os.path.join(d, sub) if sub else d
+        os.makedirs(os.path.join(proy, "scripts"))
+        os.makedirs(os.path.join(proy, "src"))
+        with open(os.path.join(proy, "scripts", "gate.sh"), "w") as f:
+            f.write("exit 0\n")
+        return proy
+
+    def test_un_artefacto_versionado_no_se_toca(self):
+        """Un `.artefactos/` versionado (Pacman tiene uno) no sale del commit ni del tronco, y un
+        cambio legítimo a él entra."""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        self.armar(d)
+        os.makedirs(os.path.join(d, ".artefactos"))
+        with open(os.path.join(d, ".artefactos", "a.txt"), "w") as f:
+            f.write("v1")
+        tm.correr("git add -A && git commit -qm andamio", d)
+        with open(os.path.join(d, ".artefactos", "a.txt"), "w") as f:
+            f.write("v2")
+        tm.correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; cerrar_con_gate "{d}/.tarea.log" T01', d)
+        r = tm.correr("git show --name-status --format=%s HEAD", d)
+        self.assertIn("M\t.artefactos/a.txt", r.stdout, r.stdout)
+        self.assertEqual(tm.correr("git ls-files .artefactos", d).stdout.strip(), ".artefactos/a.txt")
+
+    def test_con_el_proyecto_anidado_el_pedido_de_la_raiz_queda_afuera(self):
+        """El runner deja `.pedido.txt` en la raíz del worktree y el gate corre en el proyecto."""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        proy = self.armar(d, "app")
+        tm.correr("git add -A && git commit -qm andamio", d)
+        with open(os.path.join(d, ".pedido.txt"), "w") as f:
+            f.write("el prompt")
+        with open(os.path.join(proy, "src", "x.py"), "w") as f:
+            f.write("X = 1\n")
+        tm.correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; cerrar_con_gate "{d}/.tarea.log" T01', proy)
+        archivos = tm.correr("git show --name-only --format=%s HEAD", d).stdout.split()
+        self.assertIn("app/src/x.py", archivos)
+        self.assertNotIn(".pedido.txt", archivos)

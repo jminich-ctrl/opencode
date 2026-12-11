@@ -154,12 +154,17 @@ cerrar_con_gate() {
     # .gitignore del proyecto: con uno corto (el de los ejemplos no traía `.pedido.txt`), el
     # prompt del ejecutor llegó al tronco de un proyecto real el 2026-12-11 (U05). La lista
     # es la del filtro INFRA del gate para los archivos que el runner deja en la raíz.
-    local infra_wt=() f
-    for f in .tarea.log .pedido.txt .plan.log .segundos .base-ref .tests-base .tests.log \
-             .corte .sucio-antes .opencode-data .metricas .artefactos; do
-      [ -e "$f" ] && infra_wt+=("$f")
-    done
-    [ "${#infra_wt[@]}" -eq 0 ] || git rm -r -q --cached --ignore-unmatch -- "${infra_wt[@]}" >/dev/null 2>&1
+    # Sólo se des-agregan archivos NUEVOS (no versionados en HEAD): un `.artefactos/` versionado
+    # —Pacman tiene uno— no se toca, y nada se borra del tronco. Las rutas salen de git, desde
+    # la raíz del worktree, así que valen también con el proyecto en un subdirectorio, donde
+    # el runner deja `.pedido.txt` en la raíz y el gate corre en el proyecto (revisión G2 de Codex).
+    local nuevos_infra
+    nuevos_infra="$(git diff --cached --name-only --diff-filter=A -z 2>/dev/null | tr '\0' '\n' \
+      | grep -E '(^|/)(\.tarea\.log|\.pedido\.txt|\.plan\.log|\.segundos|\.base-ref|\.tests-base|\.tests\.log|\.corte|\.sucio-antes)$|(^|/)(\.opencode-data|\.metricas|\.artefactos)/' || true)"
+    if [ -n "$nuevos_infra" ]; then
+      ( cd "$(git rev-parse --show-toplevel)" && printf '%s\n' "$nuevos_infra" \
+          | while IFS= read -r f; do git reset -q -- "$f" >/dev/null 2>&1; done )
+    fi
     git -c user.name="agente" -c user.email="agente@local" \
         commit -q -m "$id: gate verde" >/dev/null 2>&1 \
       && printf '\n=== commiteado en la rama tarea/%s\n' "$id" >> "$log"
@@ -1333,8 +1338,9 @@ solo_mutantes_vivos() {
        !g { next }
        /^── / { sec = $2; sub(/\.$/, "", sec); next }
        /^GATE ROJO \(/ { rojo = 1; n = $3; sub(/^\(/, "", n); next }
-       /✗/ { if (sec == "4b" && $0 ~ /sobreviven mutantes/) m++; else otro = 1 }
-       END { exit !(rojo && m > 0 && !otro && m == n + 0) }' "$log"
+       /^=== rc=/ { rc = $2; sub(/^rc=/, "", rc); next }
+       /^ *✗ / { if (sec == "4b" && $0 ~ /^ *✗ sobreviven mutantes/) m++; else otro = 1 }
+       END { exit !(rojo && rc == "1" && m > 0 && !otro && m == n + 0) }' "$log"
 }
 
 # Si el intento anterior de esta tarea puede reanudarse, escribe su parche en un temporal e
@@ -2219,7 +2225,7 @@ con_limite() {
   local segundos="$1"; shift
   # En base 10 explícita: «08» o «09» en bash son octales inválidos y la resta del último tramo
   # abortaba al guardián (revisión G2 de Codex). Un límite que no es un número no es un límite.
-  case "$segundos" in ''|*[!0-9]*) echo "con_limite: límite inválido «$segundos»" >&2; return 2 ;; esac
+  case "$segundos" in ''|*[!0-9]*) echo "con_limite: límite inválido «${segundos}»" >&2; return 2 ;; esac
   segundos=$((10#$segundos))
   local pid guardian rc disparo
   # La marca de que el guardián cortó. Sin ella (revisión G2 de Codex, 2026-12-11): al morir el

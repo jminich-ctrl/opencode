@@ -80,7 +80,7 @@ echo "   proyecto: $PROY"
   AGENTES="$(cd "$AQUI/.." && pwd)" PATH="$BIN:$PATH" \
   ENSAYO_CLAVES="$CLAVES" ENSAYO_MARCAS="$DONDE" ENSAYO_COMPORTAMIENTO="$COMPORTAMIENTO" \
   ENSAYO_COMPORTAMIENTO_TESTS="$COMPORTAMIENTO_TESTS" \
-  SONDA_PLATAFORMA="${SONDA_PLATAFORMA:-0}" \
+  SONDA_PLATAFORMA="${ENSAYO_SONDA:-0}" \
   ARRANQUE_FRIO="${ARRANQUE_FRIO:-5}" bash "$AQUI/correr-todo.sh"
 ) > "$LOG" 2>&1
 RC_PIPELINE=$?
@@ -132,7 +132,9 @@ else
   # Y el juez que corresponde: un comportamiento malo del EJECUTOR lo tiene que reprobar el gate;
   # uno de la fase de tests, la validación del oráculo (revisión G2 de Codex).
   if [ "$COMPORTAMIENTO" != "cumple" ]; then
-    JUZGO="$(grep -cE 'GATE ROJO|gate ROJO' "$LOG" 2>/dev/null || true)"
+    # El veredicto del GATE MISMO («GATE ROJO (N fallo/s)», que sólo imprime gate.sh) en el log
+    # de una tarea: el «gate ROJO» del runner sale también si el gate no llegó a correr.
+    JUZGO="$(cat "$DONDE"/trabajo-*/.tarea.log 2>/dev/null | grep -cE '^GATE ROJO \(' || true)"
   else
     JUZGO="$(grep -cE 'no pasaron su propia validación|✗ [^ ]+ no escribió|rechazado' "$LOG" 2>/dev/null || true)"
   fi

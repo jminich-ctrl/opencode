@@ -125,7 +125,9 @@ class TestCaminoPorOmision(unittest.TestCase):
                       # En la vuelta, el arquitecto (falso) deja su oráculo nuevo commiteado,
                       # salvo que el caso pida que no lo logre.
                       'if [ "${REESCRIBIR_TESTS:-0}" = 1 ] && [ "${SIN_ORACULO_NUEVO:-}" != 1 ]; then\n'
-                      '  git commit -q --allow-empty -m "tests de $1 (arquitecto)"; fi\n')
+                      '  if [ "${ORACULO_VACIO:-}" = 1 ]; then git commit -q --allow-empty -m "tests de $1 (arquitecto)"\n'
+                      '  else echo "# aserción nueva" >> "$(git rev-parse --show-toplevel)/vuelta.txt"; git add -A\n'
+                      '    git commit -q -m "tests de $1 (arquitecto)"; fi; fi\n')
 
     def reemplazar(self, nombre, cuerpo):
         with open(os.path.join(self.scripts, nombre), "w") as f:
@@ -156,6 +158,24 @@ class TestCaminoPorOmision(unittest.TestCase):
         self.assertIn("no dejó un oráculo nuevo", salida)
         self.assertEqual(self.marca("correr-plan").split("\n"), ["T01"], salida)
         self.assertNotEqual(r.returncode, 0, salida)
+
+    def test_un_commit_vacio_no_es_un_oraculo_nuevo(self):
+        """[C5] El asunto «tests de TNN (arquitecto)» en un commit vacío no relanza al ejecutor."""
+        self.reemplazar("correr-plan.sh", self.PLAN_4B)
+        self.reemplazar("escribir-tests.sh", self.ESCRIBIR_ANOTA)
+        r = self.correr(ORACULO_VACIO="1")
+        salida = r.stdout[-2500:] + r.stderr[-800:]
+        self.assertIn("no dejó un oráculo nuevo", salida)
+        self.assertEqual(self.marca("correr-plan").split("\n"), ["T01"], salida)
+        self.assertNotEqual(r.returncode, 0, salida)
+
+    def test_un_4b_cuyo_gate_no_cerro_en_rojo_no_vuelve(self):
+        """[C5] Si el último gate del log no cerró con rc=1 (un 2: el gate no pudo juzgar), no hay vuelta."""
+        self.reemplazar("correr-plan.sh", self.PLAN_4B.replace("=== rc=1", "=== rc=2"))
+        self.reemplazar("escribir-tests.sh", self.ESCRIBIR_ANOTA)
+        r = self.correr()
+        llamadas = pathlib.Path(self.marcas, "escribir-tests-llamadas").read_text().splitlines()
+        self.assertEqual(len(llamadas), 1, r.stdout[-2500:])
 
     def test_un_4b_que_no_es_de_mutantes_vivos_no_vuelve(self):
         """[C5] «falta scripts/mutar.py» también cae en el 4b y no es del test: no hay vuelta."""

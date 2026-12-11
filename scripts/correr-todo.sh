@@ -509,7 +509,10 @@ for etapa in "${ETAPAS[@]}"; do
           | awk '/^=== gate ===/{b=""} {b=b $0 "\n"} END{printf "%s", b}' \
           | awk '/^── 4b\./{s=1; next} /^── /{s=0} s' | head -30)"
         MOTIVO_EXTERNO_TESTS="$motivo_4b" REESCRIBIR_TESTS=1 bash "$AQUI/escribir-tests.sh" "$t" || true
-        if git -C "$RAIZ" log --format=%s "$antes..HEAD" 2>/dev/null | grep -qxF "tests de $t (arquitecto)"; then
+        # El commit del oráculo y además un cambio de verdad: un commit vacío con ese asunto
+        # no es un oráculo nuevo (revisión G2 de Codex).
+        if git -C "$RAIZ" log --format=%s "$antes..HEAD" 2>/dev/null | grep -qxF "tests de $t (arquitecto)" \
+           && ! git -C "$RAIZ" diff --quiet "$antes" HEAD -- 2>/dev/null; then
           relanzar+=("$t")
         else
           echo "  ✗ $t: la vuelta al arquitecto no dejó un oráculo nuevo; queda roja"

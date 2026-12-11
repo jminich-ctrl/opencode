@@ -5837,10 +5837,16 @@ class TestElIndiceDeEtapaNoPuedeSignificarDosCosas(CasoBase):
         # La que EJECUTA, no la que lista: correr-todo.sh también llama a correr-plan.sh con
         # SOLO_ETAPAS para enterarse de las etapas, y ahí no va ninguna tarea. La primera
         # versión de este test miraba la primera aparición y reprobaba esa línea legítima.
+        # Desde U03 [C5] son dos: la pasada de la etapa y la vuelta al arquitecto, que relanza
+        # sólo las tareas cuyo oráculo cambió. El invariante es el mismo: cada una pasa una
+        # lista de NOMBRES, y la de la etapa pasa la etapa entera.
         ejecuta = [l for l in s.split("\n") if "correr-plan.sh" in l and "SOLO_UNA" in l]
-        self.assertEqual(len(ejecuta), 1, f"esperaba una sola llamada que ejecute: {ejecuta}")
+        self.assertEqual(len(ejecuta), 2, f"esperaba la pasada de la etapa y la vuelta: {ejecuta}")
         self.assertIn('"${tareas[@]}"', ejecuta[0],
                       f"sigue pasando un índice a correr-plan.sh: {ejecuta[0].strip()!r}")
+        for l in ejecuta:
+            self.assertRegex(l, r'correr-plan\.sh" "\$\{\w+\[@\]\}"',
+                             f"una llamada que ejecuta no pasa una lista de nombres: {l.strip()!r}")
         self.assertNotIn('correr-plan.sh" "$n"', s,
                          "quedó una llamada por índice: el número significa otra cosa allá")
 
@@ -8999,7 +9005,7 @@ class TestLosDocumentosNoNombranArchivosQueNoExisten(unittest.TestCase):
     }
     HISTORICOS = ("experimentos", "historia")
 
-    def rotas(self, docs):
+    def rotas(self, docs, raiz=RAIZ):
         """Las referencias que no existen en NINGUNO de los lugares donde el método pone sus
         archivos. Devuelve «<doc> → <ruta>», con el doc tal como vino: la primera versión
         hacía `relative_to(RAIZ)` y explotaba con el documento sintético del brazo nulo, que
@@ -9009,7 +9015,10 @@ class TestLosDocumentosNoNombranArchivosQueNoExisten(unittest.TestCase):
         for d in docs:
             for m in re.finditer(self.PATRON, d.read_text()):
                 ruta = m.group(1)
-                if ruta in self.RETIRADOS and any(h in d.parts for h in self.HISTORICOS):
+                # Anclado a la raíz: `ejemplo-pacman/historia/` no es el registro del método
+                # (revisión G2 de Codex).
+                rel = d.relative_to(raiz).parts if raiz in d.parents else ()
+                if ruta in self.RETIRADOS and rel[:1] and rel[0] in self.HISTORICOS:
                     continue
                 if not any((b / ruta).exists() for b in bases + [d.parent]):
                     malas.append(f"{d.name} → {ruta}")
@@ -9043,7 +9052,11 @@ class TestLosDocumentosNoNombranArchivosQueNoExisten(unittest.TestCase):
         hist = d / "experimentos" / "plan.md"
         hist.parent.mkdir()
         hist.write_text("U03 borra `scripts/ta-tarea.sh`.\n")
-        self.assertEqual([], self.rotas([hist]))
+        self.assertEqual([], self.rotas([hist], raiz=d))
+        anidado = d / "ejemplo-x" / "historia" / "op.md"
+        anidado.parent.mkdir(parents=True)
+        anidado.write_text("Lanzá `scripts/ta-tarea.sh`.\n")
+        self.assertEqual(["op.md → scripts/ta-tarea.sh"], self.rotas([anidado], raiz=d))
 
 
 class TestUnManifiestoSinDependenciasNoEsUnaFalla(unittest.TestCase):
