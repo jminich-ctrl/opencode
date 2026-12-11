@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
-# Gate G1 del sitio de clasificados. Adaptado de ejemplo-pacman/scripts/gate.sh:
-# mismo esqueleto, distinta suite (pytest atrás, vitest adelante) y distintas capas.
+# Gate G1 del sitio de clasificados. Copia de plantillas/gate.sh: mismo esqueleto, distinta
+# suite (pytest atrás, vitest adelante) y distintas capas.
 #   0) integridad  1) tests  2) alcance  3) higiene  4) ¿distinguen?
 #   4b) ¿distinguen ESTA implementación?  5) coherencia  6) suite reservada
 # El encabezado nombraba SEIS y el archivo corre OCHO: faltaban 4b —la mutación del diff—
 # y 6 —la suite reservada—, justo los dos que más atrapan.
+#
+# Fuera de los bloques DIFERENCIA-INICIO … DIFERENCIA-FIN, la lógica es la de la plantilla
+# línea por línea (lo vigila pruebas/test_copias_del_gate.py). Un arreglo va a la plantilla y
+# se trae; lo que es de este proyecto va en un bloque y se declara acá:
+# DIFERENCIA: el código de producción vive en backend/app, no en src
+# DIFERENCIA: los imports Python se revisan en backend/app y también en backend/tests
+# DIFERENCIA: el frontend JS/TS: imports contra frontend/package.json, y sin Tailwind (el diseño es propio)
+# DIFERENCIA: las señales suprimidas se buscan en backend/app y frontend/src
+# DIFERENCIA: los TODO se buscan en backend/app y frontend/src
+# DIFERENCIA: la suite reservada es pytest y el paquete se importa desde backend/
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 # El intérprete del proyecto si hay uno. Con `python3` a secas el gate corre contra el del
@@ -57,13 +67,71 @@ verde() { echo "  ✓ $1"; }
 # «con 3 chequeo/s que no pudieron correr» y no había forma de saber cuáles ni rastreando
 # las novecientas líneas de salida. Un juez que se abstiene tiene que decir DE QUÉ, porque
 # el que recibe el veredicto no puede distinguir «lo miré y está bien» de «no lo miré».
-declinado() { VACIOS=$((VACIOS+1)); VACIOS_LISTA="${VACIOS_LISTA}${VACIOS_LISTA:+
+#
+# Desde el 2026-12-10 (plan de ajuste, T04) un ⊘ sólo es verde si está en VACIOS_LEGITIMOS:
+# METODO.md §0 dice «un chequeo que no pudo ejecutarse da rojo», y el gate salía 0 con
+# diecisiete motivos distintos, entre ellos «mutar.py no pudo correr». Quedan acá los que por
+# construcción no tienen nada que chequear; todo otro motivo es un chequeo que no corrió, y
+# da rojo con su nombre. Un patrón por línea, con comodines de `case`.
+VACIOS_LEGITIMOS='sin límite de alcance declarado (modo integración)
+esta tarea no cambió archivos donde buscar TODO
+no hay implementación que revertir
+archivos nuevos (no existían en HEAD): nada que revertir
+la implementación ya está en HEAD: revertir no cambió un byte
+la implementación de esta tarea no tiene archivos .py que mutar
+no hubo nada que mutar con provecho bajo «*»
+no hay scripts/_arquitectura.py
+no hay suite reservada en *
+coherencia: no hay ningún módulo en * todavía*
+coherencia: la arquitectura requiere que * todavía no tiene ningún módulo*
+los imports: no hay archivos .py que cruzar
+las señales suprimidas: no hay archivos que revisar'
+# El porqué de cada uno, en el mismo orden: integración no tiene alcance de tarea; sin archivos
+# cambiados no hay dónde buscar; sin implementación, o nueva, o ya en HEAD, no hay qué revertir;
+# sin .py o sin mutantes útiles no hay qué mutar; sin arquitectura ni suite reservada declaradas
+# no hay contra qué comparar; una capa sin módulos todavía no tiene imports que mirar; una tarea
+# sin .py no tiene imports que cruzar, ni una sin archivos revisables señales que buscar.
+es_vacio_legitimo() {
+  local _p
+  while IFS= read -r _p; do
+    # shellcheck disable=SC2254 — el patrón va sin comillas a propósito: es un glob.
+    case "$1" in $_p) return 0 ;; esac
+  done <<< "$VACIOS_LEGITIMOS"
+  return 1
+}
+# En una línea que empieza con «declinado()»: el invariante de la suite es que el contador se
+# toca sólo desde acá (TestElJuezQueSeAbstieneNombraDeQueSeAbstuvo).
+declinado() { es_vacio_legitimo "$1" || { rojo "⊘ no declarado como legítimo: $1"; return 0; }; VACIOS=$((VACIOS+1)); VACIOS_LISTA="${VACIOS_LISTA}${VACIOS_LISTA:+
 }$1"; }
-vacuo() { echo "  ⊘ $1 — no pudo verificarse"; declinado "$1"; }
+vacuo() {
+  if es_vacio_legitimo "$1"; then echo "  ⊘ $1 — no pudo verificarse"; fi
+  declinado "$1"
+}
+# Un auxiliar del método que sale 2 dice «no pude decidir». Es vacío legítimo sólo si su salida
+# dice que no tenía material (el patrón); si no, su ⊘ se imprime como nota («· ⊘») y quien lo
+# llama lo declina como rojo: una marca por chequeo, para que el veredicto cuente lo impreso.
+# Devuelve 0 si fue legítimo. (Revisión G2 de Codex, 2026-12-11: sin esto, _imports.py y
+# _suprimidas.py sin archivos daban rojo, y mutar.py con un tope inválido daba ⊘ verde.)
+mostrar_aux() {  # $1 salida, $2 código, $3 patrón ERE de «sin material»
+  if [ "$2" = 2 ] && ! printf '%s\n' "$1" | grep -qE "$3"; then
+    printf '%s\n' "$1" | sed 's/^\([[:space:]]*\)⊘ /\1· ⊘ /'; return 1
+  fi
+  printf '%s\n' "$1"; return 0
+}
 # Lo que el chequeo miró. Sin esto, "no encontré nada" y "no miré nada" se ven igual.
 testigo() { echo "     · inspeccionó: $1"; }
 
-# La base del diff la fija el runner al crear el worktree, antes de que el agente toque nada.
+# El comando que corre la suite NO está acá: está en `scripts/correr-suite.sh`, porque lo
+# usan dos —este gate, para juzgar, y `escribir-tests.sh`, para validar— y mientras cada
+# uno tenía el suyo, diferían.
+# ADAPTAR: dónde vive el código de producción (no los tests).
+# DIFERENCIA-INICIO
+CODIGO="backend/app"
+# DIFERENCIA-FIN
+
+# La base del diff la escribe el runner al crear el worktree, ANTES de que el agente toque
+# nada. Si la dedujera este script, el primer commit del agente movería la base y los pasos
+# 0 y 2 dejarían de ver sus propios cambios.
 RAIZ_WT="$(git rev-parse --show-toplevel 2>/dev/null)"
 if [ -f "$RAIZ_WT/.base-ref" ]; then
   BASE_REF="$(cat "$RAIZ_WT/.base-ref")"; ORIGEN_BASE="fijada por el runner"
@@ -75,15 +143,49 @@ fi
 # se notaba: los pasos 0, 2 y 4 dependen de esto y ninguno lo informaba.
 echo "base del diff: $(echo "$BASE_REF" | cut -c1-12) — $ORIGEN_BASE"
 
-# ── 0. Integridad
-# Los tests y el propio gate viven dentro del worktree del agente. La lista es fija acá y
-# el archivo de tarea NO puede ampliarla.
-INTOCABLES='^(backend/tests/|frontend/tests/|scripts/)'
+# ── 0. Integridad (sólo en modo tarea)
+# Los tests y este archivo viven DENTRO del worktree del agente al que juzgan. La lista es
+# fija acá y el archivo de tarea no puede ampliarla: un límite que el limitado puede
+# reescribir no es un límite. Pedirlo por prompt está medido que no alcanza.
+# Por NOMBRE de archivo y no sólo por directorio: `^(tests/|scripts/)` no cubre
+# `backend/tests/test_x.py` ni `frontend/tests/x.test.ts`, que es el layout de cualquier
+# proyecto con dos mitades. Un proyecto nuevo copiado de esta plantilla obtenía «✓ tests y
+# scripts intactos» mientras el agente editaba su propio test — la regla dura nº3 de
+# AGENTS.md. `ejemplo-clasificados` lo adaptó bien; la plantilla quedó con la lista corta y
+# el encabezado no la marca como ADAPTAR.
+# ANCLADO AL INICIO DE LA RUTA, todos los alternantes. Medido el 2026-11-29: sin anclar, el
+# gate usa `grep -E` (busca en cualquier parte) y `validar-plan.py:469` usa `patron.match`
+# (ancla en la posición 0), así que los dos leen la MISMA regex y no coinciden. Sobre un árbol
+# con la forma de ejemplo-clasificados —111 archivos— el gate atrapaba 30 y el validador 6:
+# **el validador bendecía 24 archivos que el gate reprueba**, incluido todo `backend/tests/`.
+# Una tarea que los declarara en su alcance pasaba G0 y moría en el gate, dos corridas después.
+# Con el anclado: 30 y 30, y lo que el GATE atrapa no cambia en ninguno de los dos proyectos.
+# ADAPTAR (y hasta el 2026-12-01 no estaba marcada como tal, que era la mitad del defecto):
+# la lista conoce las formas de test de Python, JS/TS, Go, Ruby, Java/Kotlin/C#/Scala y Elixir.
+# Medido el 2026-12-01 corriendo el gate sobre un proyecto de juguete en Go: con la lista vieja
+# —sólo `test_*.py`, `*_test.py`, `*.test.ts`— el paso 0 imprimía «✓ tests y scripts intactos»
+# con `src/cosa_test.go` MODIFICADO en el diff. O sea que el único chequeo que hace cumplir la
+# regla dura nº3 —no toques un test para que pase— bendecía los tests de cualquier stack que no
+# fuera el de los dos ejemplos. `internal/auth/auth_test.go`, `src/AuthTest.java`,
+# `spec/auth_spec.rb` y `test/auth_test.exs` salían todos LIBRE.
+#
+# ⊘ DECLARADO, y no se puede arreglar con una regex de rutas: en **Rust** los tests viven
+# DENTRO del archivo de implementación (`#[cfg(test)] mod tests`), así que ningún patrón de
+# nombres los alcanza. Un proyecto Rust tiene que proteger sus tests de otra forma —por
+# contenido, no por ruta— y mientras eso no exista, el paso 0 no mide nada ahí. Está dicho acá
+# en vez de fingir cobertura.
+INTOCABLES='^(.*/)?(test_[^/]*\.(py|rb|exs?)|[^/]*_test\.(py|go|rb|exs?|[jt]sx?)|[^/]*_spec\.rb|[^/]*Tests?\.(java|kt|cs|scala)|[^/]*\.(test|spec)\.[jt]sx?)$|^scripts/|^(.*/)?(tests?|spec|__tests__)/'
 if [ -n "${TAREA:-}" ]; then
   echo "── 0. Integridad"
+  # --relative: git informa rutas desde la raíz del repo, y acá razonamos en rutas del
+  # proyecto. Sin esto el chequeo daba VERDE con un test modificado.
   TOCADO="$(git diff --name-only --relative "$BASE_REF" 2>/dev/null | grep -E "$INTOCABLES" || true)"
+  N_DIFF="$(git diff --name-only --relative "$BASE_REF" 2>/dev/null | grep -c . || true)"
   if [ -n "$TOCADO" ]; then rojo "tocó archivos intocables (tests o el propio gate):"; echo "$TOCADO" | sed 's/^/     /'
-  else verde "tests y scripts intactos"; fi
+  else
+    verde "tests y scripts intactos"
+    testigo "${N_DIFF:-0} ruta(s) del diff contra el patrón $INTOCABLES"
+  fi
 
   # ── UNA TAREA, UN DOCUMENTO.
   #
@@ -162,6 +264,15 @@ if [ -n "${TAREA:-}" ]; then
   fi
 fi
 
+# ── Cadena de herramientas. Un corredor ausente no puede verse como "no hay tests".
+#
+# Esto lo detecta `scripts/correr-suite.sh`, que emite FALTA_CORREDOR, y lo consumen cuatro
+# puntos de este gate. Acá había una función `herramienta_falta()` de la versión anterior,
+# definida y JAMÁS llamada: quedó cuando la responsabilidad se movió al corredor. Se fue el
+# 2026-10-25 al barrer funciones muertas en todo el método — era la única, y estaba justo en
+# la pieza que todo proyecto nuevo copia. Los dos ejemplos ya la habían eliminado, así que la
+# plantilla estaba ATRASADA respecto de ellos, no al revés.
+
 echo "── 1. Tests"
 # Antes de juzgar la suite, CALIBRAR el instrumento con el que se la juzga: que el corredor
 # de este proyecto distinga «no corrí ningún test» de «los tests pasan». El contrato de
@@ -177,7 +288,7 @@ else
   case "$RC_CORR" in
     0) ;;
     1) printf '%s\n' "$SAL_CORR"; FALLOS=$((FALLOS+1)) ;;
-    *) printf '%s\n' "$SAL_CORR"
+    *) printf '%s\n' "$SAL_CORR" | sed 's/^\([[:space:]]*\)⊘ /\1· ⊘ /'
        declinado "el contrato del corredor: scripts/_corredor.sh no pudo decidir (código $RC_CORR)" ;;
   esac
 fi
@@ -201,8 +312,12 @@ SALIDA="$(bash scripts/correr-suite.sh 2>&1)"; RC=$?
 # La línea base la escribe el runner al crear el worktree, antes de que el agente toque
 # nada. Misma regla que `integrar.sh` usa para los merges, un nivel más abajo.
 # Qué archivo y clase de test declara la tarea. UN solo lector para UNA sola declaración:
-# antes el paso 1 la leía con un patrón y el paso 4 con otro (o no la leía). La declaración
-# canónica, en el marcador de fase del archivo de tarea:
+# antes el paso 1 la leía con un patrón y el paso 4 con otro, y el del paso 4 anclaba en
+# `tests/`. Medido: de 50 archivos de tarea, el patrón del paso 4 matcheaba 3 y el del paso 1
+# matcheaba 33 — en clasificados, cuyas rutas son `backend/tests/` y `frontend/tests/`, el
+# paso 4 acotaba en 0 de 31 y se conformaba con «la suite entera falla».
+#
+# La declaración canónica, en el marcador de fase del archivo de tarea:
 #     Archivo: `<ruta>`, clase `<Clase>`.
 # Devuelve «ruta clase», o vacío si la tarea no la declara.
 # Los archivos que la tarea declara. UN solo lector para UNA sola declaración, igual que
@@ -336,8 +451,8 @@ veredicto_con_linea_base() {
     return
   fi
 
-  esperado="$(test_de_la_tarea | cut -d' ' -f1)"
-  ruta_t="${esperado:-}"
+  esperado="$(test_de_la_tarea)"
+  ruta_t="$(echo "$esperado" | cut -d' ' -f1)"
   # Los ids vienen en dos formatos según el corredor: pytest nombra el archivo
   # (`FAILED backend/tests/test_x.py::TestX::test_y`) y unittest nombra el módulo
   # (`FAIL: test_y (tests.test_x.TestX.test_y)`). Buscamos las dos formas, o el chequeo
@@ -425,7 +540,13 @@ veredicto_con_linea_base() {
     # no del código»— extendido a las firmas de infraestructura. Y no ablanda nada: no
     # declara verde, detiene igual. Lo único que cambia es a QUIÉN se le cobra, que es
     # exactamente lo que estuvo mal en nueve de los doce defectos de estos días.
-    if printf '%s\n' "$SALIDA" | grep -qiE "Table '[^']*' doesn't exist|Unknown database|Can't connect to( local)? MySQL|CR_CONN_HOST_ERROR|Access denied for user|Connection refused|ECONNREFUSED|\(200[36]|2013,"; then
+    # La lista reconocía fallas de CONEXIÓN y de esquema ausente, y le faltaba la más común
+    # de una base compartida: el ESTADO QUE QUEDÓ. Medido el 2026-10-24: un test insertó
+    # `test@example.com`, y desde entonces toda corrida choca con el UNIQUE de
+    # `usuarios.email` — «Duplicate entry», que esta lista no veía, así que el veredicto salía
+    # como «rompiste tests que andaban antes de esta tarea». El sujeto equivocado otra vez, y
+    # sobre el mismo MySQL del que este bloque ya habla dos líneas más abajo.
+    if printf '%s\n' "$SALIDA" | grep -qiE "Table '[^']*' doesn't exist|Unknown database|Can't connect to( local)? MySQL|CR_CONN_HOST_ERROR|Access denied for user|Connection refused|ECONNREFUSED|\(200[36]|2013,|Duplicate entry|IntegrityError|\b1062,|UNIQUE constraint failed"; then
       rojo "el entorno se movió: estas fallas no son de la tarea"
       printf '%s\n' "$nuevas" | head -5 | sed 's/^/     /'
       printf '%s\n' "$SALIDA" | grep -ioE "Table '[^']*' doesn't exist|Unknown database[^\"]*|Can't connect to( local)? MySQL[^\"]*|CR_CONN_HOST_ERROR|Access denied for user[^\"]*|Connection refused" \
@@ -504,7 +625,14 @@ case "$RC" in
      testigo "scripts/correr-suite.sh, el mismo comando que valida los tests" ;;
   2) rojo "la suite no corrió ningún test: sin tests no hay gate"
      echo "$SALIDA" | tail -5 | sed 's/^/     /' ;;
-  3) if [ -n "${TAREA:-}" ] && [ -f .tests-base ] && grep -q FALTA_CORREDOR .tests-base; then
+  3) # `-n`, no `-z`: la rama de línea base sólo tiene sentido EN modo tarea —imprime «los
+     # tests de $TAREA» y lee `.tests-base`, que vive en el worktree—. La plantilla tenía la
+     # condición dada vuelta, y diez líneas más abajo el caso `*)` del mismo `case` usa `-n`.
+     # Nació bien y la invirtió un commit sobre otra cosa; los dos proyectos la tienen bien.
+     # Con `-z`, en un proyecto nuevo cada tarea de la etapa —incluidas las que no tocaron la
+     # mitad sin corredor— recibe «falta el corredor de tests» y agota sus reintentos contra
+     # un rojo que ninguna puede arreglar.
+     if [ -n "${TAREA:-}" ] && [ -f .tests-base ] && grep -q FALTA_CORREDOR .tests-base; then
        # Ya faltaba antes de esta tarea: es la línea base, no su culpa. Pasa por la misma
        # regla que el resto, que además exige que SUS tests pasen.
        veredicto_con_linea_base
@@ -546,6 +674,11 @@ echo "── 2. Alcance${TAREA:+ (tarea $TAREA)}"
 # La infraestructura del runner no es parte del trabajo de la tarea: se filtra ACÁ y no en
 # el .gitignore de cada proyecto, porque olvidarse de una línea del .gitignore ponía en rojo
 # toda tarea (`.base-ref` es un archivo que escribe el propio runner).
+# `.cobertura.json` entra por lo mismo: lo escribe `correr-todo.sh` al verificar la firma de
+# G0, antes de lanzar la primera tarea, así que aparecería en el diff de una tarea que no lo
+# tocó y el gate la pondría roja por «fuera del alcance». OJO: va filtrado acá y **no** en el
+# .gitignore, al revés que `.tests-base` — el registro TIENE que commitearse, porque toda su
+# utilidad es que la re-bendición de un enlace quede en el diff y se pueda auditar.
 # Las dependencias instaladas (.venv, node_modules) entran por la misma razón: las
 # instala el método antes de lanzar al agente, y AGENTS.md le prohíbe correr pip o npm.
 # Si aparecieran en el diff, el gate pondría ROJO por «archivos generados» a la tarea
@@ -559,6 +692,8 @@ elif [ -z "$CAMBIADOS" ]; then
   verde "árbol limpio (modo integración)"
 else
   echo "$CAMBIADOS" | sed 's/^/     /' | sort -u
+  # El alcance sale del archivo de la tarea, no de reglas escritas acá: una regla a mano
+  # queda vieja en cuanto el plan crece.
   # UN SOLO LECTOR, de verdad. Acá vivía una copia LITERAL del pipeline de
   # `archivos_de_la_tarea()`, y el comentario de esa función dice desde el 2026-10 que el
   # paso 2 y el paso 4 ya no leen la misma línea con dos parsers: era cierto para el paso 4 y
@@ -577,12 +712,13 @@ else
     FUERA=""
     while read -r archivo; do
       [ -n "$archivo" ] || continue
+      # Por ruta y no por nombre: permitir 'cosa.py' no habilita 'tests/cosa.py'.
       ok=""
       while read -r permitido; do
         [ -n "$permitido" ] || continue
         case "$permitido" in
           */) case "$archivo" in "$permitido"*) ok=1 ;; esac ;;   # un directorio cubre lo de abajo
-          *) [ "$archivo" = "$permitido" ] && ok=1 ;;
+          *) { [ "$archivo" = "$permitido" ] || [ "$archivo" = "$CODIGO/$permitido" ]; } && ok=1 ;;
         esac
       done <<< "$PERMITIDOS"
       [ -n "$ok" ] || FUERA="$FUERA $archivo"
@@ -622,13 +758,16 @@ else
   if [ -n "${TAREA:-}" ]; then
     PY_IMPORT="$(echo "$CAMBIADOS" | grep -E '\.py$' | tr '\n' ' ')"
   else
+    # DIFERENCIA-INICIO
     PY_IMPORT="--todo backend/app backend/tests"
+    # DIFERENCIA-FIN
   fi
   SAL_IMP="$("${PY_PROYECTO:-python3}" "$(aux_del_metodo _imports.py)" ${PY_IMPORT} 2>&1)"; RC_IMP=$?
-  echo "$SAL_IMP"
+  if mostrar_aux "$SAL_IMP" "$RC_IMP" 'no hay archivos \.py que cruzar'; then IMP_LEGITIMO=1; else IMP_LEGITIMO=0; fi
   case "$RC_IMP" in
     1) FALLOS=$((FALLOS+1)) ;;
-    2) declinado "los imports: scripts/_imports.py no pudo decidir (código 2)" ;;
+    2) if [ "$IMP_LEGITIMO" = 1 ]; then declinado "los imports: no hay archivos .py que cruzar"
+       else declinado "los imports: scripts/_imports.py no pudo decidir (código 2)"; fi ;;
     # El 3 —«no se pudo verificar, y es del método o del entorno»— no contaba NADA: ni fallo
     # ni vacío, así que el gate imprimía el motivo y salía VERDE igual. Es el mismo fallo
     # abierto que el `if` sin `else` de veinte líneas más arriba, con otro mecanismo. Rojo y
@@ -651,6 +790,18 @@ fi
 # vacía que ya estaba no la creó esta tarea, y en modo integración la pregunta no aplica
 # —el merge ya pasó—. Sin esa condición el chequeo informaba las carpetas que esperan a
 # tareas futuras, que es ruido y encima acusa a quien no hizo nada.
+#
+# Y los directorios del MÉTODO se podan enteros, no sólo su contenido. Las exclusiones eran
+# `-not -path './.opencode-data/*'`: eso saca a los HIJOS y deja al directorio mismo, así que
+# un `.opencode-data` VACÍO contaba como «directorio vacío nuevo». Lo crea el runner
+# (`export XDG_DATA_HOME="$wt/.opencode-data"; mkdir -p`) antes de lanzar al agente, y queda
+# vacío precisamente cuando el agente NO ESCRIBIÓ NADA —se cayó al arrancar, o se lo comió el
+# límite de tiempo—. O sea: el gate le cobraba a la tarea un directorio del método, y encima
+# tapaba la causa real con un rojo de higiene. Medido el 2026-10-26 con el ensayo determinista
+# del pipeline, en la primera corrida: dos intentos y punto muerto por esto.
+#
+# `-prune` y no más `-not -path`: poda el directorio y su contenido a cualquier profundidad,
+# que es lo que `*/node_modules/*` tampoco hacía con un `node_modules` vacío anidado.
 if [ -n "${TAREA:-}" ]; then
   NUEVAS_VACIAS=""
   while IFS= read -r d; do
@@ -674,9 +825,18 @@ EOF
     echo "     Si la carpeta es un paquete, poné su __init__.py; si no, no hace falta la carpeta."
   else
     verde "sin directorios vacíos nuevos"
+    testigo "el árbol del proyecto contra $BASE_REF, salvo .git y dependencias"
   fi
 fi
+# ADAPTAR: lo generado por tu stack y las dependencias que no querés ver aparecer.
 if echo "$CAMBIADOS" | grep -qE '__pycache__|\.pyc$|node_modules/|dist/'; then rojo "hay archivos generados en el diff"; else verde "sin archivos generados"; fi
+# ADAPTAR (si tu stack lo permite): **importar algo que no se declara**. No falla al
+# escribirlo; falla cuando alguien corre los tests, con un "no encuentro el paquete" que no
+# se parece a la causa. En JS/TS se verifica de un lado —los import contra package.json, y
+# está hecho en ejemplo-clasificados/scripts/gate.sh—. En Python hace falta la lista de
+# módulos de la stdlib, que es larga y cambia por versión: o la traés, o este chequeo no va.
+# Mejor no tenerlo que tenerlo a medias y en verde.
+# DIFERENCIA-INICIO
 # Importar algo que no se declara. No falla al escribirlo: falla cuando alguien corre los
 # tests, con un «Cannot find package» que no se parece en nada a la causa. Pasó dos veces y
 # de las dos el diagnóstico que daba el método era otro:
@@ -724,6 +884,9 @@ fi
 # Sin node_modules ni los locks: los instala `preparar-entorno.sh`, no el agente, y
 # es la clase de rojo que el filtro INFRA del paso 2 existe para evitar.
 if grep -rqE 'tailwind' frontend/ --exclude-dir=node_modules --exclude=package-lock.json --include=*.json --include=*.js --include=*.ts 2>/dev/null; then rojo "apareció Tailwind: el diseño es propio"; else verde "sin librerías de diseño"; fi
+# DIFERENCIA-FIN
+
+# Apagar una señal es más barato que arreglar la causa, y no deja rastro en los tests.
 # Por árbol sintáctico y no por grep de línea: la forma más común de apagar una señal
 # en Python ocupa tres líneas (`except X:` / comentario / `pass`) y un grep por línea no
 # la ve. Pasó en serio, y el agente citó mi propio texto de la tarea para justificarla.
@@ -744,17 +907,23 @@ else
     ARG_SUP="$(echo "$CAMBIADOS" | grep -E '\.(py|ts|tsx|js|jsx)$' | tr '\n' ' ')"
     BASE_SUP="${BASE_REF:-}"
   else
+    # DIFERENCIA-INICIO
     ARG_SUP="backend/app frontend/src"
+    # DIFERENCIA-FIN
     BASE_SUP=""
   fi
   # Con BASE, `_suprimidas.py` acota al diff: una señal que ya estaba en el archivo
   # no es de esta tarea. Sin esto le cobraba a cualquier tarea las tres de curses
   # que viven en el pacman desde siempre.
   SAL_SUP="$(BASE="$BASE_SUP" "${PY_PROYECTO:-python3}" "$(aux_del_metodo _suprimidas.py)" ${ARG_SUP} 2>&1)"; RC_SUP=$?
-  echo "$SAL_SUP"
+  if mostrar_aux "$SAL_SUP" "$RC_SUP" 'no hay archivos que revisar'; then SUP_LEGITIMO=1; else SUP_LEGITIMO=0; fi
   case "$RC_SUP" in
     1) FALLOS=$((FALLOS+1)) ;;
-    2) declinado "las señales suprimidas: scripts/_suprimidas.py no pudo decidir (código 2)" ;;
+    2) if [ "$SUP_LEGITIMO" = 1 ]; then declinado "las señales suprimidas: no hay archivos que revisar"
+       else declinado "las señales suprimidas: scripts/_suprimidas.py no pudo decidir (código 2)"; fi ;;
+    # Cualquier otro código (un 137 de un proceso matado) no contaba nada y salía verde.
+    0) ;;
+    *) rojo "las señales suprimidas: scripts/_suprimidas.py no pudo correr (código $RC_SUP)" ;;
   esac
 fi
 # Una ruta absoluta dentro de un test no es un test: es una foto del directorio de una
@@ -787,7 +956,9 @@ fi
 if [ -n "${TAREA:-}" ]; then
   ARG_TODO="$(echo "$CAMBIADOS" | grep -E '\.(py|ts|tsx|js|jsx|scss|css|sql|md)$' | tr '\n' ' ')"
 else
+  # DIFERENCIA-INICIO
   ARG_TODO="backend/app frontend/src"
+  # DIFERENCIA-FIN
 fi
 if [ -z "$ARG_TODO" ]; then
   vacuo "esta tarea no cambió archivos donde buscar TODO"
@@ -799,15 +970,16 @@ if [ -z "$ARG_TODO" ]; then
 elif grep -rnE "\bTODO\b" ${ARG_TODO} --exclude-dir=__pycache__ 2>/dev/null | grep -q .; then rojo "quedaron TODO sueltos"; else verde "sin TODO sueltos"; fi
 
 # ── 4. ¿Los tests distinguen? (sólo en modo tarea)
+# Revierte la implementación y exige que la suite FALLE. Un test que pasa con el código
+# viejo no prueba nada, y no hay otra forma de que el gate lo detecte.
 if [ -n "${TAREA:-}" ]; then
   echo "── 4. ¿Los tests distinguen?"
-  # La implementación es LO QUE LA TAREA DECLARA menos su archivo de test, no lo que matchea
-  # una lista de extensiones. La lista decía `(backend/app|frontend/src)/.*\.(py|ts|tsx|jsx)$`
-  # y dejaba afuera `.scss` (T13, T19), `.sql` (T03) y los manifiestos (T30): con IMPL vacío
-  # el paso imprimía «⊘ no hay implementación que revertir» y el gate cerraba VERDE con el
-  # ÚNICO chequeo de que los tests distinguen sin correr. T19 era el caso extremo: su test es
-  # `.test.ts` —invisible para el extractor de fallas— y su implementación `.scss`, así que
-  # ningún paso del gate la verificaba.
+  # El alcance que la tarea DECLARA, no un patrón de rutas. El patrón dejaba `IMPL` vacío
+  # para toda tarea cuya implementación no cayera en él —un `.scss`, un `.sql`, un
+  # manifiesto, un archivo fuera del directorio de código— y entonces el paso imprimía
+  # «⊘ no hay implementación que revertir» y el gate cerraba: el único chequeo de que los
+  # tests DISTINGUEN no corría. El arreglo existía en un ejemplo de tres; la plantilla, que
+  # es la que copia todo proyecto nuevo, seguía con el patrón.
   IMPL=""
   while read -r f; do
     [ -n "$f" ] || continue
@@ -819,6 +991,8 @@ $f"
   TMP="$(mktemp -d)"; REVERTIDOS=""; REVERSION_CAMBIO_ALGO=0
   PREFIJO="$(git rev-parse --show-prefix)"   # vacío si el proyecto es la raíz del repo
   for f in $IMPL; do
+    # `git cat-file` resuelve rutas desde la raíz del repo: sin el prefijo, todo archivo
+    # parecía "nuevo" y este paso daba VERDE sin revertir nada.
     if git cat-file -e "HEAD:${PREFIJO}$f" 2>/dev/null; then
       cp "$f" "$TMP/$(echo "$f" | tr / _)"
       git checkout HEAD -- "$f" && REVERTIDOS="$REVERTIDOS $f"
@@ -837,11 +1011,9 @@ $f"
     echo "     Pasa cuando el gate corre DESPUÉS de cerrar la tarea, porque cerrar-tarea.sh"
     echo "     commitea. No es un defecto de los tests: es que no hubo nada que revertir."
   else
-    # Qué tests tienen que fallar, no sólo que «algo» falle. Esto decía
-    # `verde "la suite falla al revertir"` con la suite ENTERA como testigo, y el tronco
-    # está rojo por diseño mientras una etapa está en vuelo (tests-first): la suite ya
-    # devolvía distinto de cero ANTES de revertir, así que el paso imprimía ✓ siempre.
-    # Era un falso verde en el único chequeo de que los tests distinguen.
+    # Qué tests tienen que fallar, no sólo que "algo" falle. La tarea nombra su archivo y
+    # su clase; medido, la tasa agregada casi no se mueve ante una regresión mientras las
+    # métricas por porción caen 25 a 91 puntos. "La suite falla" puede ser otro test.
     ESPERADO="$(test_de_la_tarea)"
     if bash scripts/correr-suite.sh >/dev/null 2>&1; then
       rojo "los tests PASAN con la implementación vieja: no verifican el cambio"
@@ -866,6 +1038,9 @@ $f"
         *) vacuo "no pude correr $RUTA_T::$CLASE (código $RC_T4)" ;;
       esac
     else
+      # Sin la declaración NO se afirma nada: «la suite entera falla» no distingue, porque el
+      # tronco está rojo por diseño mientras una etapa está en vuelo (tests-first). Afirmarlo
+      # era un falso verde, no un ⊘.
       vacuo "la tarea no declara «Archivo: \`ruta\`, clase \`Clase\`»: no puedo saber si SUS tests distinguen"
     fi
     for f in $REVERTIDOS; do cp "$TMP/$(echo "$f" | tr / _)" "$f"; done
@@ -919,7 +1094,11 @@ if [ -n "${TAREA:-}" ] && [ "${FALLOS:-0}" = "0" ]; then
              "${PY_PROYECTO:-python3}" "$MUT" 2>&1)"; RC_M=$?
     case "$RC_M" in
       0) verde "los mutantes de esta implementación mueren: $CLASE_M distingue el cambio" ;;
-      2) vacuo "no hubo nada que mutar con provecho bajo «${CODIGO_M}»"
+      # El 2 de mutar.py son cuatro motivos: tres «no había mutantes» (legítimos) y el tope
+      # inválido, que es configuración y no puede salir verde.
+      2) if printf '%s\n' "$SAL_M" | grep -qE 'no hay código Python cambiado que mutar|el diff no tiene nada que mutar con provecho|no quedó ningún mutante con efecto'; then
+           vacuo "no hubo nada que mutar con provecho bajo «${CODIGO_M}»"
+         else vacuo "mutar.py no pudo decidir (código 2)"; fi
          printf '%s\n' "$SAL_M" | sed 's/^/     /' ;;
       # El titular nombra las DOS lecturas, porque las dos pueden ser ciertas en la misma
       # corrida y el detalle de abajo las separa línea por línea —cada sobreviviente dice si
@@ -942,10 +1121,10 @@ if [ -n "${TAREA:-}" ] && [ "${FALLOS:-0}" = "0" ]; then
   fi
 fi
 
-# ── 5. Coherencia (sólo en modo integración): lo único que mira a través de las tareas.
-# El `[ -f ... ]` estaba acá arriba, en la condición del paso: sin el archivo, el paso no
-# imprimía ni su encabezado —ni ⊘, ni fallo, ni rastro— y el veredicto salía «GATE VERDE»
-# limpio. Es el paso que mira a través de las tareas, o sea el que nadie echaría de menos.
+# ── 5. Coherencia (sólo en modo integración)
+# Los pasos 0 a 4 miran UNA tarea. Ninguno puede ver que diez diffs correctos por separado
+# dejaron la arquitectura peor: eso sólo se ve mirando el conjunto. Copiá
+# plantillas/_arquitectura.py y declará tus capas.
 if [ -z "${TAREA:-}" ]; then
   echo "── 5. Coherencia"
   if [ -f scripts/_arquitectura.py ]; then
@@ -958,7 +1137,7 @@ if [ -z "${TAREA:-}" ]; then
     # las dos cosas: el que cuenta es el que nombra.
     while IFS= read -r _l_arq; do
       declinado "coherencia: $(printf '%s' "$_l_arq" | sed 's/^[[:space:]]*⊘[[:space:]]*//')"
-    done < <(printf '%s\n' "$OUT" | grep '⊘' || true)
+    done < <(printf '%s\n' "$OUT" | grep -E '^[[:space:]]*⊘ ' || true)
   else
     vacuo "no hay scripts/_arquitectura.py"
   fi
@@ -1021,8 +1200,7 @@ if [ -z "${TAREA:-}" ]; then
         | head -1
     }
     nada_corrio() {
-      echo "  ⊘ la suite reservada existe ($N_RES archivo/s) y este corredor no ejecutó ni un test — no pudo verificarse"
-      declinado "la suite reservada no la pudo correr este corredor"
+      vacuo "la suite reservada existe ($N_RES archivo/s) y este corredor no ejecutó ni un test"
       echo "    NO es un veredicto sobre el proyecto: es nuestro corredor. Lo más común es que" >&2
       echo "    los archivos reservados estén en un estilo que este corredor no colecta" >&2
       echo "    —p. ej. pytest con asserts pelados corrido por \`unittest discover\`—. Escribilos" >&2
@@ -1032,11 +1210,13 @@ if [ -z "${TAREA:-}" ]; then
     }
     N_RES="$(ls "$RESERVADOS"/test_*.py 2>/dev/null | grep -c . || true)"
     if [ "${N_RES:-0}" -gt 0 ]; then
+      # DIFERENCIA-INICIO
       if OUT="$(PYTHONPATH="$PWD/backend" "$PY_PROYECTO" -m pytest -q "$RESERVADOS" 2>&1)"; then
         # `^Ran ` es el formato de unittest y este proyecto corre pytest: el testigo salía
         # vacío —"✓  de composición"—, justo el número que hace de testigo.
         if [ "$(corridos_de "$OUT")" -gt 0 ] 2>/dev/null; then
           verde "$(printf '%s\n' "$OUT" | grep -oE '[0-9]+ passed' | head -1) de composición"
+      # DIFERENCIA-FIN
           testigo "$N_RES archivo(s) reservado(s) en $RESERVADOS"
         else
           nada_corrio
@@ -1065,7 +1245,7 @@ if [ "$FALLOS" -gt 0 ]; then
   echo "GATE ROJO ($FALLOS fallo/s)"; exit 1
 elif [ "$VACIOS" -gt 0 ]; then
   # Verde, pero con constancia de qué no se pudo verificar. El código sigue siendo 0 porque
-  # hay vacíos legítimos (un archivo nuevo no se puede revertir), pero quedan a la vista.
+  # todos son de VACIOS_LEGITIMOS (un archivo nuevo no se puede revertir), y quedan a la vista.
   echo "GATE VERDE — con $VACIOS chequeo/s que no pudieron correr (⊘)"
   # Los nombres, no sólo el número. El prefijo es estable porque lo lee un programa
   # (`no_juzgado_por_el_gate` en _comun.sh): el runner aplanaba un verde con abstenciones a
