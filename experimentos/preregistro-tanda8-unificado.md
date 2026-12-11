@@ -1,0 +1,51 @@
+# Pre-registro de la tanda 8: el pipeline unificado sobre el plan de la fase 3
+
+Escrito el 2026-12-11, antes de lanzar. Es el spike S3 que quedó de la tanda 6 (cortada sin puntaje
+el 2026-12-10), pero con el método tal como quedó después del plan de unificación: ya no se corre
+el brazo experimental (`experimentos/ta_brazo.sh`) sino `scripts/correr-todo.sh`.
+
+## Qué se mide
+
+Si el pipeline unificado —el arquitecto escribe los tests y `escribir-tests.sh` valida el oráculo,
+Lightning implementa en un worktree, `gate.sh` lo juzga, `integrar.sh` integra— puntúa lo que el
+pre-registro de la tanda 6 le pedía al brazo TA v6. Hasta hoy corrió de punta a punta una sola vez
+con agentes reales, en un proyecto de 3 tareas (U05).
+
+## Diseño
+
+- **Plan y juez:** los de la tanda 6. Base `fase2-20261206/base`, rama `fase3` (c264414); juez v2
+  (`juez-reservado-v2-20261210/juez.py`, sha256 `c374228dce641c33…`, 16 requisitos); además
+  `experimentos/revisar_entregable.sh`, que se informa aparte y no entra en la regla.
+- **El método al día en el proyecto:** antes de lanzar, se copian `plantillas/gate.sh`,
+  `correr-suite.sh` y `_arquitectura.py` al `scripts/` del proyecto y se commitea (EMPEZAR.md §1).
+  Prueba en seco: el plan valida (11 tareas, 6 etapas) y la suite de la base da verde.
+- **Brazos:** **UU** (arquitecto Nemotron 3 Ultra 550B) y **US** (Nemotron 3.5 Super VL 120B), por
+  `ARQ_MOTOR=opencode` con `tanda3-20261208/config/arquitecto-nvidia.json`. Ejecutor Nemotron 3.5
+  Lightning con `ejecutor-nvidia.json`. Los mismos modelos que TAU y TAS.
+- `AUTONOMO_LOCAL=1`, `SONDA_PLATAFORMA=0` (los agentes van por NVIDIA, no por ColabHive).
+- **Sin G0 adversarial:** el plan es el de la tanda 6 tal cual, para que sea el mismo sujeto. El G0
+  adversarial se mide aparte (`experimentos/g0-adversarial-20261211/`).
+- k = 3 olas en serie, los dos brazos en paralelo, con `caffeinate`. El método corre desde un
+  worktree congelado en el commit que se anota en `version.txt`: lo que cambie en `main` durante
+  la tanda no la toca.
+- Al terminar, la tanda 7 (brazo L, `experimentos/preregistro-tanda7-L.md`) con su propio
+  lanzador, en serie después de ésta para no competir por la API.
+
+## Predicciones
+
+1. UU: mediana ≥ 14/16.
+2. US: mediana ≥ 14/16.
+3. Ninguna ola pierde `enlace_a_la_ficha` (el plan de la fase 3 ya corrige T08b).
+4. `precio_en_pesos` y `formulario_conserva_lo_escrito` son los requisitos que más fallan.
+5. Ningún proyecto deja de escapar el título (revisión del entregable).
+
+## Regla de decisión
+
+- El pipeline unificado **queda como el método** si al menos un brazo tiene mediana ≥ 14/16, ninguna
+  ola ≤ 11/16 y a lo sumo una ola con tareas ⊘ por la plataforma. Entre los que califiquen, el
+  arquitecto por omisión del pipeline para NVIDIA es el más chico.
+- Si ninguno califica: se analizan las fallas por requisito y por paso del gate antes de cambiar
+  nada, y se dice si el rojo vino del gate (rechazó trabajo que el juez aprueba) o del producto.
+- Con la tanda 7: L contra el pipeline, brazo a brazo con el mismo modelo grande (LU contra UU, LS
+  contra US), con la regla de decisión de su pre-registro.
+- Una ola con más de una tarea ⊘ por la plataforma no cuenta y se repite.
