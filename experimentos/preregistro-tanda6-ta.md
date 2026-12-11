@@ -83,3 +83,11 @@ Al arreglarlo, el revisor mostró que tenía su propio verde/rojo falso: con un 
 páginas vacías («precio: []», «ficha sin descripción») y la regex del enlace «Publicar» exigía que
 `href` fuera el primer atributo. Ahora espera al servidor, informa ⊘ sin material, y la referencia de
 la fase 3 da todo verde.
+
+## Cortada (2026-12-10, ~22:30), sin resultados
+
+Jose pidió parar las corridas y ajustar el método según `investigacion-por-que-cuesta-2026-12-10.md`.
+Al cortar, ola 1: TAU integró T05 y T06a; TAS integró T05, T06a y T06b. La trazabilidad rechazó dos
+oráculos (cláusulas sin test) y el arquitecto los corrigió en el reintento. No hay puntaje del juez:
+ninguna ola terminó. La tanda se retoma como spike S3 de `plan-ajuste-20261210/PLAN.md`, con los
+scripts ya portados a `scripts/`. La tanda 7 (brazo L) no se lanzó.
