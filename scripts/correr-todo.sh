@@ -21,6 +21,16 @@
 # de uso para todas las claves del encargo. El despliegue es un paso aparte.
 set -uo pipefail
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Qué camino de tests corre, en la PRIMERA línea (T07 del plan de ajuste, 2026-12-11). Por
+# omisión el medido (METODO.md §P2): el arquitecto escribe los tests y `ta-tarea.sh` valida el
+# oráculo y lanza al ejecutor. `METODO_TESTS=autor-chico` vuelve al camino retirado
+# (`escribir-tests.sh` + etapas), sin cambios, para reproducir mediciones viejas.
+METODO_TESTS="${METODO_TESTS:-ta}"
+case "$METODO_TESTS" in
+  ta) echo "tests: arquitecto (TA) — scripts/ta-tarea.sh; METODO_TESTS=autor-chico vuelve al camino retirado" ;;
+  autor-chico) echo "tests: autor chico — scripts/escribir-tests.sh, el camino retirado (METODO.md §P2)" ;;
+  *) echo "✗ METODO_TESTS=$METODO_TESTS: vale «ta» o «autor-chico»" >&2; exit 1 ;;
+esac
 . "$AQUI/_comun.sh"
 cargar_entorno_colabhive
 ubicar_proyecto
@@ -371,6 +381,32 @@ parar() {
   exit 1
 }
 
+# El camino TA no va por etapas: `ta-tarea.sh` recorre las tareas pendientes en el orden de la
+# tabla, valida cada oráculo, lanza al ejecutor e integra la verde. Así se midió (tandas 3–5);
+# partirlo en etapas sería medir otra cosa.
+if [ "$METODO_TESTS" = "ta" ]; then
+  if [ "$SOLO_VER" = "1" ]; then
+    echo "   escribiría los tests con el arquitecto y lanzaría al ejecutor: scripts/ta-tarea.sh sobre $BASE,"
+    echo "   ${#ETAPAS[@]} etapa(s) de tareas pendientes, una por una en el orden de la tabla"
+    exit 0
+  fi
+  bash "$AQUI/preparar-entorno.sh" || { echo "✗ no pude preparar el entorno: el rojo no iba a ser del código." >&2; exit 1; }
+  LOG_TA="$(mktemp)"
+  bash "$AQUI/ta-tarea.sh" "$BASE" 2>&1 | tee "$LOG_TA"
+  RESUMEN_TA="$(grep '^brazo TA:' "$LOG_TA" | tail -1)"; rm -f "$LOG_TA"
+  [ -n "$RESUMEN_TA" ] || { echo "✗ ta-tarea.sh terminó sin su línea de resumen: no sé qué pasó." >&2; exit 1; }
+  # «brazo TA: I integrada(s), F sin integrar, X IMPOSIBLE, A sin medir por la plataforma»
+  read -r _I _F _X _A <<< "$(printf '%s' "$RESUMEN_TA" | sed -E 's/[^0-9]+/ /g')"
+  if [ "${_F:-1}" != "0" ] || [ "${_X:-1}" != "0" ] || [ "${_A:-1}" != "0" ]; then
+    echo
+    echo "⏸  Se detuvo: $RESUMEN_TA"
+    echo "   Decide una persona (HUMANO.md §4): un ⚑ IMPOSIBLE suele ser cierto; un ✗ dice en su"
+    echo "   log si fue el oráculo (el arquitecto no logró uno válido) o el ejecutor."
+    exit 1
+  fi
+fi
+
+[ "$METODO_TESTS" = "ta" ] || {
 n=0
 for etapa in "${ETAPAS[@]}"; do
   n=$((n+1)); [ "$n" -ge "$DESDE" ] || continue
@@ -478,6 +514,7 @@ for etapa in "${ETAPAS[@]}"; do
              "bash $AQUI/integrar.sh ${tareas[*]}"
   echo "✓ etapa $n completa"
 done
+}
 
 [ "$SOLO_VER" != "1" ] || exit 0
 
