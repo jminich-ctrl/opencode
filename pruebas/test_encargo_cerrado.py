@@ -88,6 +88,28 @@ class TestEncargoCerrado(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("vacía", sal)
 
+    def test_pendiente_en_una_vineta_partida_no_dispara(self):
+        """[C2] La continuación sangrada de una viñeta es parte de la decisión, no prosa."""
+        rc, sal = self.correr("# X\n\n## Decisiones cerradas\n\n- **Pagos.** Fuera del alcance; queda\n"
+                              "  pendiente para la fase 4.\n")
+        self.assertEqual(rc, 0, sal)
+
+    def test_una_palabra_que_contiene_pendiente_no_dispara(self):
+        """[C2] «independiente» no es «pendiente»."""
+        rc, sal = self.correr("# X\n\n## Decisiones cerradas\n\nCada decisión es independiente.\n\n"
+                              "- **A.** Sí.\n")
+        self.assertEqual(rc, 0, sal)
+
+    def test_un_encargo_explicito_que_no_existe_no_pasa(self):
+        """[C1] Si se nombra un OBJETIVO y no está, no se mira «nada» en silencio."""
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "PLAN.md"), "w", encoding="utf-8") as f:
+                f.write(PLAN)
+            r = subprocess.run([sys.executable, SCRIPT, os.path.join(d, "PLAN.md"),
+                                os.path.join(d, "NO-ESTA.md")], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("no existe el encargo", r.stdout)
+
     def test_sin_objetivo_se_comporta_como_antes(self):
         """[C1][C4] Sin OBJETIVO.md junto al plan, sólo mira el plan: sin decisiones abiertas, 0."""
         rc, sal = self.correr(None)

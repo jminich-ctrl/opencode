@@ -70,15 +70,29 @@ def encargo_sin_cerrar(ruta: str) -> str:
     texto = " ".join(l.strip() for l in partes["Decisiones cerradas"] if l.strip())
     if not texto:
         return "el encargo tiene decisiones sin cerrar: la sección «Decisiones cerradas» está vacía"
-    prosa = " ".join(l.strip() for l in partes["Decisiones cerradas"]
-                     if l.strip() and not re.match(r"\s*[-*] ", l))
-    if "pendiente" in sin_acentos(prosa):
+    # La prosa es lo que no está dentro de una viñeta: una viñeta empieza con «- » o «* » y sigue
+    # en las líneas sangradas que vienen después. Dentro de una decisión, «pendiente» puede ser
+    # parte de lo decidido; en la prosa de la sección, dice que la sección no se cerró.
+    prosa, en_vineta = [], False
+    for l in partes["Decisiones cerradas"]:
+        if re.match(r"\s*[-*] ", l):
+            en_vineta = True
+        elif not l.strip():
+            en_vineta = False
+        elif not (en_vineta and l[:1].isspace()):
+            en_vineta = False
+            prosa.append(l.strip())
+    prosa = " ".join(prosa)
+    if re.search(r"\bpendientes?\b", sin_acentos(prosa)):
         return f"el encargo tiene decisiones sin cerrar: {prosa[:160]}"
     return ""
 
 
 def main() -> int:
     plan = sys.argv[1]
+    if len(sys.argv) > 2 and not os.path.exists(sys.argv[2]):
+        print(f"  ✗ no existe el encargo {sys.argv[2]}")
+        return 1
     objetivo = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(plan) or ".", "OBJETIVO.md")
     motivo = encargo_sin_cerrar(objetivo) if os.path.exists(objetivo) else ""
     if motivo:

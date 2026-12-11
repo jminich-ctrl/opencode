@@ -3698,7 +3698,10 @@ class TestVeredictoAutonomoLocal(CasoBase):
             plan.write_text(plan.read_text().replace("| pendiente |", "| ✅ hecha |"))
             self.p.escribir_tarea("T01", "src/cosa.py", estado="✅ hecha")
             self.p.implementar()
-        (self.p.dir / "OBJETIVO.md").write_text("# Encargo\n\n## Requisitos\n\n- `cosa` — que funcione\n")
+        # Con «Decisiones cerradas» desde T05 del plan de ajuste (2026-12-11): G0 rechaza un
+        # encargo sin esa sección, y este fixture la omitía. No cambia lo que el test mide.
+        (self.p.dir / "OBJETIVO.md").write_text("# Encargo\n\n## Requisitos\n\n- `cosa` — que funcione\n"
+                                                "\n## Decisiones cerradas\n\n- **Nada que decidir.** Sí.\n")
         if prueba is not None:
             guion = self.p.dir / "pruebas-de-uso" / "cosa.sh"
             guion.parent.mkdir()
@@ -3787,8 +3790,10 @@ class TestG0FrenaSiUnaDecisionAbiertaBloqueaUnaTarea(CasoBase):
         texto = plan.read_text().replace("aprobado por nadie el 2026-01-01", "borrador")
         texto = texto.replace("## Tareas", f"## Decisiones abiertas\n\n{decisiones}\n## Tareas")
         plan.write_text(texto)
+        # Con «Decisiones cerradas»: ver TestVeredictoAutonomoLocal (T05 del plan de ajuste).
         (self.p.dir / "OBJETIVO.md").write_text(
-            "# Encargo\n\n## Requisitos\n\n- `cosa` — que funcione\n")
+            "# Encargo\n\n## Requisitos\n\n- `cosa` — que funcione\n"
+            "\n## Decisiones cerradas\n\n- **Nada que decidir.** Sí.\n")
         guion = self.p.dir / "pruebas-de-uso" / "cosa.sh"
         guion.parent.mkdir()
         guion.write_text("exit 0\n")
