@@ -1077,8 +1077,14 @@ fi
 if [ -z "${TAREA:-}" ]; then
   echo "── 5. Coherencia"
   if [ -f scripts/_arquitectura.py ]; then
-    if OUT="$("$PY_PROYECTO" scripts/_arquitectura.py 2>&1)"; then echo "$OUT"
-    else echo "$OUT"; FALLOS=$((FALLOS+1)); fi
+    # Un fallo por cada ✗ que imprime el chequeo, no uno por el paso entero: con k violaciones
+    # el veredicto decía «1 fallo/s» y la salida mostraba k ✗ (U04, 2026-12-11). Si sale con
+    # error sin imprimir ningún ✗, cuenta uno igual: un rojo sin marca sigue siendo rojo.
+    if OUT="$("$PY_PROYECTO" scripts/_arquitectura.py 2>&1)"; then RC_ARQ=0; else RC_ARQ=1; fi
+    echo "$OUT"
+    N_ARQ="$(printf '%s\n' "$OUT" | grep -c '^  ✗ ' || true)"
+    [ "$RC_ARQ" != 0 ] && [ "${N_ARQ:-0}" -eq 0 ] && N_ARQ=1
+    FALLOS=$((FALLOS+${N_ARQ:-0}))
     # Los ⊘ que imprime el chequeo son vacíos del gate: si no se cuentan, el veredicto dice
     # "GATE VERDE" a secas cuando en realidad hubo cosas que no pudieron verificarse.
     # Por LÍNEA y no por conteo. `grep -c` daba el número y tiraba el texto, que es

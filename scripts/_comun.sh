@@ -2215,9 +2215,13 @@ con_limite() {
     #
     # El costo de aflojar es real —cada cuelgue verdadero cuesta 90s en vez de 45— y es
     # barato al lado de un día de diagnóstico contra evidencia que uno mismo borró.
-    local t=0 quieto=0 tam_anterior=-1 tam conex=0
+    # El tramo es de 15 s salvo el último, que es lo que falta hasta el límite. Con tramos
+    # fijos el corte se redondeaba hacia arriba al múltiplo de 15: `con_limite 20` cortaba a
+    # los 30, y `con_limite 1` a los 15 (U04, 2026-12-11).
+    local t=0 quieto=0 tam_anterior=-1 tam conex=0 paso
     while [ "$t" -lt "$segundos" ]; do
-      sleep 15; t=$((t+15))
+      paso=15; [ $((segundos-t)) -lt "$paso" ] && paso=$((segundos-t))
+      sleep "$paso"; t=$((t+paso))
       kill -0 "$pid" 2>/dev/null || exit 0
       if [ -n "${LOG_VIGILADO:-}" ]; then
         tam="$(wc -c < "$LOG_VIGILADO" 2>/dev/null || echo 0)"
@@ -2227,7 +2231,7 @@ con_limite() {
         # contó que cortó el stream»: medido, en ese caso el log queda en 61 bytes.
         [ "${tam:-0}" -lt "$UMBRAL_ARRANQUE" ] && limite_quieto="$ARRANQUE"
         if [ "$tam" = "$tam_anterior" ]; then
-          quieto=$((quieto+15))
+          quieto=$((quieto+paso))
           if [ "$quieto" -ge "$limite_quieto" ]; then
             # Callado no es lo mismo que colgado. Antes de matar, se mira si el grupo
             # todavía tiene una conexión abierta: si la tiene, está esperando al modelo

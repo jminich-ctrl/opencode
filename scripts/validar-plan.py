@@ -597,6 +597,43 @@ EXT_DE_ARCHIVO = {"py", "ts", "tsx", "js", "jsx", "sql", "md", "json", "scss", "
                   "html", "txt", "yml", "yaml", "sh", "toml", "cfg", "ini", "lock", "env"}
 DEL_METODO = ("scripts/", "PLAN.md", "OBJETIVO.md", "AGENTS.md", "METODO.md", "HUMANO.md",
               "BITACORA.md", "DESCOMPOSICION.md", "OPENCODE.md", "PRUEBAS.md")
+
+
+# Dónde puede estar un archivo que el enunciado CITA. El plan no siempre vive en la raíz del
+# repo: el de `experimentos/plan-ajuste-20261210/` nombraba `experimentos/ta_brazo.sh` (ruta
+# desde la raíz del repo) y `escribir-tests.sh` (nombre pelado de `scripts/escribir-tests.sh`)
+# para decir «hacelo como hace éste», y mirando sólo junto al PLAN.md los dos daban «le pide
+# escribir … nadie lo va a escribir». Un rojo falso: los archivos existían (U04, 2026-12-11).
+def _el_repo():
+    """Devuelve (raíz del repo, nombres pelados de los archivos trackeados), o (None, set())."""
+    try:
+        tope = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True,
+                              text=True, cwd=str(RAIZ), timeout=30).stdout.strip()
+        if not tope:
+            return None, set()
+        nombres = subprocess.run(["git", "ls-files"], capture_output=True, text=True,
+                                 cwd=tope, timeout=30).stdout.split()
+    except Exception:
+        return None, set()
+    return pathlib.Path(tope), {n.rsplit("/", 1)[-1] for n in nombres}
+
+
+_REPO = []
+
+
+def ya_existe(r):
+    """Devuelve True si `r` existe junto al plan, desde la raíz del repo o, si es un nombre
+    pelado, como nombre de algún archivo trackeado del repo."""
+    if (RAIZ / r).exists():
+        return True
+    if not _REPO:
+        _REPO.append(_el_repo())
+    tope, nombres = _REPO[0]
+    if tope is None:
+        return False
+    return (tope / r).exists() or ("/" not in r and r in nombres)
+
+
 for tid in sorted(set(tareas) & set(en_disco)):
     arch = en_disco[tid][0]
     cuerpo = arch.read_text()
@@ -657,7 +694,7 @@ for tid in sorted(set(tareas) & set(en_disco)):
         # más graves con «hay que REABRIR TNN», así que el método ordenaba algo que él mismo
         # rechazaba, y por el orden de las operaciones y no por el plan. Lo de arriba —la
         # tabla de tests— lo resuelve sin mirar el disco.
-        if (RAIZ / r).exists():
+        if ya_existe(r):
             continue
         errores.append(f"{arch.name} le pide escribir «{r}», y no está en su alcance ni en "
                        f"el de ninguna otra tarea: nadie lo va a escribir")
