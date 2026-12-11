@@ -96,14 +96,10 @@ es_vacio_legitimo() {
   done <<< "$VACIOS_LEGITIMOS"
   return 1
 }
-declinado() {
-  if es_vacio_legitimo "$1"; then
-    VACIOS=$((VACIOS+1)); VACIOS_LISTA="${VACIOS_LISTA}${VACIOS_LISTA:+
-}$1"
-  else
-    rojo "⊘ no declarado como legítimo: $1"
-  fi
-}
+# En una línea que empieza con «declinado()»: el invariante de la suite es que el contador se
+# toca sólo desde acá (TestElJuezQueSeAbstieneNombraDeQueSeAbstuvo).
+declinado() { es_vacio_legitimo "$1" || { rojo "⊘ no declarado como legítimo: $1"; return 0; }; VACIOS=$((VACIOS+1)); VACIOS_LISTA="${VACIOS_LISTA}${VACIOS_LISTA:+
+}$1"; }
 vacuo() {
   if es_vacio_legitimo "$1"; then echo "  ⊘ $1 — no pudo verificarse"; fi
   declinado "$1"
