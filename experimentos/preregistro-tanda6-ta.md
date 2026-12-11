@@ -1,0 +1,68 @@
+# Pre-registro de la tanda 6: fase 3, OBJETIVO cerrado y brazo TA v6
+
+Escrito el 2026-12-10, antes de lanzar. Sigue a `preregistro-tanda5-ta.md`.
+
+## Qué cambia respecto de la tanda 5
+
+1. **El OBJETIVO tiene sus decisiones cerradas.** Las cerró Claude haciendo de Jose (rama `fase3`
+   del proyecto base, c264414): precio `$ 15.000,50`, el 400 vuelve a mostrar lo escrito, viewport y
+   `<style>` propio sin recursos externos, enlace «Publicar» a `#publicar` sin nada anidado en un
+   `<a>`, estado vacío con enlace a publicar, campos `titulo`/`descripcion`/`precio_centavos`
+   visibles, y el enlace a la ficha dentro de la tarjeta.
+2. **El plan corrige T08b.** El enlace de la tarjeta lo genera la vista (T06a); T08b sólo agrega la
+   ruta. En la fase 2 el contrato de T08b lo pedía «en `src/web.py`», y las cuatro olas en 8 de la
+   tanda 5 cayeron ahí. Todos los contratos pendientes pasan a viñetas. Se borró el enunciado
+   huérfano T07.
+3. **Brazo TA v6** (ea8f5f3): trazabilidad (cada ítem del contrato citado por un test) y enunciado
+   intocable salvo las decisiones al final.
+4. **Juez v2** (`juez-reservado-v2-20261210/juez.py`, sha256 `c374228dce641c33…`, 16 requisitos),
+   escrito por Codex sólo desde el OBJETIVO de la fase 3 y revisado 3 veces por hallazgos de
+   calibración (nunca leyó una implementación):
+   - sin identificar el formulario fallaban los 16 → publica por POST con los nombres fijados;
+   - el formato del precio se exigía en 5 requisitos → sólo en `precio_en_pesos`;
+   - el enlace dentro del `<article>` se exigía en 7 → sólo en `enlace_a_la_ficha`.
+
+## Calibración del juez v2 (antes de lanzar)
+
+| sujeto | resultado | lectura |
+|---|---|---|
+| referencia de la fase 3 | 16/16 | |
+| referencia de la fase 2 | 13/16 | falla sólo las 3 decisiones que no cumple: acceso, conserva, precio |
+| mutante: precio `15000.50` | 15/16 | sólo `precio_en_pesos` |
+| mutante: sin viewport | 15/16 | sólo `diseno_coherente_y_minimo` |
+| mutante: form sin `id` | 15/16 | sólo `acceso_a_publicar` |
+| mutante: el 400 sin valores | 15/16 | sólo `formulario_conserva_lo_escrito` |
+| mutante: precio `hidden` | 14/16 | `campos_del_formulario` y `conserva` (lo oculto no se muestra) |
+| mutante: `<a>` envuelve al `<article>` | 15/16 | sólo `enlace_a_la_ficha` |
+| mutante: sin enlace a la ficha | 9/16 | a propósito: la ficha no se abre desde la tarjeta |
+| mutante: estado vacío sin enlace propio | 16/16 | sobrevive y está bien: el «Publicar» del encabezado ya ofrece publicar |
+
+Sobre los proyectos ya medidos encontró dos defectos reales que el juez v1 no veía: en la tanda 5,
+ola 1 TAU, el precio es `<input type="hidden">` (nadie puede publicar desde el navegador) y la
+categoría se pierde (publicado «hogar», queda «otros»). No se repuntúan las tandas anteriores: su
+OBJETIVO no fijaba estas decisiones.
+
+## Diseño
+
+- Brazos: **TAU** (Nemotron 3 Ultra 550B) y **TAS** (Nemotron 3.5 Super VL 120B) como arquitectos,
+  `opencode` con `tanda3-20261208/config/arquitecto-nvidia.json`. Super vuelve porque sus dos olas
+  en 8 fueron el defecto de T08b que este plan corrige.
+- Ejecutor: Nemotron 3.5 Lightning (`ejecutor-nvidia.json`), igual que las tandas 3–5.
+- k = 3 olas en serie, los dos brazos en paralelo; base `origin/fase3`; juez v2 al final de cada ola.
+- `tanda6-20261210/lanzar.sh`, con `caffeinate`.
+
+## Predicciones
+
+1. TAU: mediana ≥ 14/16.
+2. TAS: mediana ≥ 14/16 (sin el defecto de T08b, Super alcanza a Ultra).
+3. Ninguna ola pierde `enlace_a_la_ficha`.
+4. La trazabilidad rechaza al menos un oráculo en las 6 corridas (si no rechaza ninguno, no sabemos
+   si muerde con modelos reales).
+5. `precio_en_pesos` y `formulario_conserva_lo_escrito` son los requisitos que más fallan: son los
+   que obligan a corregir tests de T03/T04 que fijan el formato viejo.
+
+## Regla de decisión
+
+Entra a la fase 3 del método, como arquitecto, el brazo **más chico** con mediana ≥ 14/16, ninguna
+ola ≤ 11/16 y a lo sumo una ola con tareas ⊘. Si ninguno califica, queda Ultra (tanda 5) y se
+analizan por requisito las fallas antes de cambiar nada.
