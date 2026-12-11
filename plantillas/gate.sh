@@ -103,14 +103,10 @@ es_vacio_legitimo() {
   done <<< "$VACIOS_LEGITIMOS"
   return 1
 }
-declinado() {
-  if es_vacio_legitimo "$1"; then
-    VACIOS=$((VACIOS+1)); VACIOS_LISTA="${VACIOS_LISTA}${VACIOS_LISTA:+
-}$1"
-  else
-    rojo "⊘ no declarado como legítimo: $1"
-  fi
-}
+# En una línea que empieza con «declinado()»: el invariante de la suite es que el contador se
+# toca sólo desde acá (TestElJuezQueSeAbstieneNombraDeQueSeAbstuvo).
+declinado() { es_vacio_legitimo "$1" || { rojo "⊘ no declarado como legítimo: $1"; return 0; }; VACIOS=$((VACIOS+1)); VACIOS_LISTA="${VACIOS_LISTA}${VACIOS_LISTA:+
+}$1"; }
 vacuo() {
   if es_vacio_legitimo "$1"; then echo "  ⊘ $1 — no pudo verificarse"; fi
   declinado "$1"
@@ -874,6 +870,9 @@ else
     1) FALLOS=$((FALLOS+1)) ;;
     2) if [ "$SUP_LEGITIMO" = 1 ]; then declinado "las señales suprimidas: no hay archivos que revisar"
        else declinado "las señales suprimidas: scripts/_suprimidas.py no pudo decidir (código 2)"; fi ;;
+    # Cualquier otro código (un 137 de un proceso matado) no contaba nada y salía verde.
+    0) ;;
+    *) rojo "las señales suprimidas: scripts/_suprimidas.py no pudo correr (código $RC_SUP)" ;;
   esac
 fi
 # Una ruta absoluta dentro de un test no es un test: es una foto del directorio de una
