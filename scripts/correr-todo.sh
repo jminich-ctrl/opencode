@@ -90,7 +90,7 @@ SUCIO="$(git -C "$RAIZ" status --porcelain | grep -v '^?? ' || true)"
 PLAN_SIN_COMMIT=""
 if [ "$AUTONOMO_LOCAL" = "1" ] && [ "$SOLO_VER" != "1" ]; then
   PREFIJO="$(cd "$BASE" && git rev-parse --show-prefix)"
-  PATRON_PLAN="^$(printf '%s' "$PREFIJO" | sed 's/[.[\*^$]/\\&/g')(PLAN\.md|tareas/[^/]+\.md)$"
+  PATRON_PLAN="^$(printf '%s' "$PREFIJO" | sed 's/[.[\*^$]/\\&/g')(PLAN\.md|OBJECIONES-G0\.md|tareas/[^/]+\.md)$"
   AJENOS="$(git -C "$RAIZ" status --porcelain | grep -v '^?? ' | cut -c4- | grep -vE "$PATRON_PLAN" || true)"
   if [ -z "$AJENOS" ]; then
     PLAN_SIN_COMMIT="$(git -C "$RAIZ" status --porcelain --untracked-files=all | cut -c4- \
@@ -131,6 +131,10 @@ if [ -f "$BASE/OBJECIONES-G0.md" ]; then
     echo "✗ hay objeciones de G0 sin responder. Las responde el arquitecto:" >&2
     echo "  bash $AQUI/planificar.sh  (o a mano, en «## Respuestas del arquitecto»)" >&2
     exit 1; }
+elif git -C "$BASE" log -1 --format=%h -- OBJECIONES-G0.md 2>/dev/null | grep -q .; then
+  # Estuvo commiteado y ya no está: borrar las objeciones no es responderlas.
+  echo "✗ OBJECIONES-G0.md estuvo en el repo y desapareció: las objeciones se responden, no se borran" >&2
+  exit 1
 else
   echo "  ⊘ el plan no tiene OBJECIONES-G0.md: no lo atacó un revisor de otra familia (planificar.sh lo hace)"
 fi

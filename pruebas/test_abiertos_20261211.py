@@ -312,6 +312,11 @@ class TestValidarPlanYLosArchivosDeLaCorrida(unittest.TestCase):
         salida = self.validar("Escribí el resumen en `veredicto.txt`.")
         self.assertIn("le pide escribir «veredicto.txt»", salida, salida)
 
+    def test_un_dato_que_se_entrega_sigue_siendo_rojo(self):
+        """[G2] El contraejemplo de Codex: sin marca de ejecución, y versionado, es un pedido."""
+        salida = self.validar("Como parte de la entrega, la tarea escribe `config/catalogo.json` y lo versiona.")
+        self.assertIn("le pide escribir «config/catalogo.json»", salida, salida)
+
     def test_el_codigo_fuente_en_tercera_persona_sigue_siendo_rojo(self):
         salida = self.validar("El arnés genera `src/inventado.py` con la tabla.")
         self.assertIn("le pide escribir «src/inventado.py»", salida, salida)
@@ -329,3 +334,21 @@ class TestValidarPlanDiceQueLosIdsNoSonTNN(unittest.TestCase):
         r = tm.correr(f"python3 {SCRIPTS}/validar-plan.py", d, PLAN="PLAN.md")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("usa ids que el método no lee (U01)", r.stdout, r.stdout)
+
+    def tabla(self, filas, extra=""):
+        d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "PLAN.md").write_text("# Plan\n\n| # | Tarea | Depende de | Archivos | Estado |\n"
+                                   "|---|---|---|---|---|\n" + filas + extra)
+        return tm.correr(f"python3 {SCRIPTS}/validar-plan.py", d, PLAN="PLAN.md").stdout
+
+    def test_una_tabla_mezclada_es_roja(self):
+        """[G2] Una fila U01 entre las T01 se perdía en silencio."""
+        salida = self.tabla("| T01 | a | — | a.py | pendiente |\n| U02 | b | T01 | b.py | pendiente |\n")
+        self.assertIn("ids que el método no lee (U02)", salida, salida)
+
+    def test_otra_tabla_con_otros_ids_no_cuenta(self):
+        salida = self.tabla("| T01 | a | — | a.py | pendiente |\n",
+                            "\n## Gates\n\n| gate | qué | quién | cuándo | estado |\n|---|---|---|---|---|\n"
+                            "| G3 | usar | persona | al final | pendiente |\n")
+        self.assertNotIn("ids que el método no lee", salida, salida)

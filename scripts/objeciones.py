@@ -3,86 +3,151 @@
 
 Un revisor de otra familia ataca el plan antes de producir y deja hasta cinco objeciones en
 `OBJECIONES-G0.md`. Son INSUMO para el arquitecto, no un veredicto: el arquitecto acepta o
-descarta cada una con su motivo. Lo único que se exige es que ninguna quede sin respuesta.
+descarta cada una con su motivo. Se exige que ninguna quede sin respuesta, y que si aceptó alguna
+el plan haya cambiado.
 
 Uso:
     objeciones.py armar <salida-del-objetor> <OBJECIONES-G0.md> <motor>
-        Escribe el archivo con las objeciones y una respuesta «pendiente» por cada una.
-        Sale 0 si encontró al menos una objeción; 2 si la salida no trae ninguna con la forma
-        pedida (el objetor no dijo nada útil, o no corrió).
+        Escribe el archivo con las objeciones, una respuesta «pendiente» por cada una y la huella
+        del plan de ese momento. Sale 0 si quedó armado; 2 si la salida no sirve (ninguna
+        objeción con la forma pedida, números repetidos, o una objeción sin «Por qué importa» o
+        sin «Cambio»): el objetor se informa como que no corrió, nunca como un filtro.
     objeciones.py respuestas <OBJECIONES-G0.md>
-        Imprime un «✗ …» por cada objeción sin respuesta válida y sale 1 si hay alguna; 0 si
-        todas están respondidas. Respuesta válida: «N. acepto: <qué cambió>» o
-        «N. descarto: <por qué>», con al menos diez caracteres de motivo.
+        Imprime un «✗ …» por cada problema y sale 1 si hay alguno; 0 si están todas respondidas.
+        Respuesta válida, en la sección de respuestas: «N. acepto: <qué cambió>» o
+        «N. descarto: <por qué>», con un motivo de al menos tres palabras.
 
 Medido el 2026-12-11 (`experimentos/g0-adversarial-20261211/`): sobre el plan de la tanda 5, GPT
 marcó el defecto que costó tres olas en 3/3 corridas y no lo marcó en el control arreglado
 (0/3), y además encontró tres defectos reales que el G0 automático dejó pasar.
 """
+import hashlib
+import pathlib
 import re
 import sys
 
-# «1. Problema: …», «1. **Problema:** …», «**1. Problema:**». El número es el de la objeción.
-OBJECION = re.compile(r"^\s*\**\s*(\d+)\.\s*\**\s*Problema\b", re.IGNORECASE)
-RESPUESTA = re.compile(r"^\s*(\d+)\.\s*(acepto|descarto)\s*:\s*(.+?)\s*$", re.IGNORECASE)
-MINIMO = 10
-TITULO_RESPUESTAS = "## Respuestas del arquitecto"
+# «1. Problema: …», «1) **Problema:** …», «### 1. Problema», «**1. Problema:**».
+OBJECION = re.compile(r"^\s*(?:>\s*)?(?:#+\s*)?\**\s*(\d+)\s*[.)]\s*\**\s*Problema\b", re.IGNORECASE)
+RESPUESTA = re.compile(r"^\s*(\d+)\s*[.)]\s*(acepto|descarto)\s*:\s*(.+?)\s*$", re.IGNORECASE)
+SECCION_OBJECIONES = "## Objeciones"
+SECCION_RESPUESTAS = "## Respuestas del arquitecto"
+HUELLA = re.compile(r"^<!-- huella-plan: ([0-9a-f]{64}) -->$", re.M)
+MAXIMO = 5
+PALABRAS = 3
 
 
-def numeros_de_objeciones(texto):
-    """Los números de las objeciones del texto, en orden y sin repetir."""
-    vistos = []
-    for linea in texto.splitlines():
+def huella_del_plan(base):
+    """sha256 de PLAN.md y de cada tareas/*.md (nombre y contenido), en orden."""
+    h = hashlib.sha256()
+    base = pathlib.Path(base)
+    for p in [base / "PLAN.md"] + sorted((base / "tareas").glob("*.md")):
+        if p.is_file():
+            h.update(p.name.encode() + b"\0" + p.read_bytes() + b"\0")
+    return h.hexdigest()
+
+
+def bloques(texto):
+    """[(número, texto del bloque)] de cada objeción, en orden."""
+    lineas, salida, actual = texto.splitlines(), [], None
+    for linea in lineas:
         m = OBJECION.match(linea)
-        if m and int(m.group(1)) not in vistos:
-            vistos.append(int(m.group(1)))
-    return vistos
+        if m:
+            actual = [int(m.group(1)), [linea]]
+            salida.append(actual)
+        elif actual:
+            actual[1].append(linea)
+    return [(n, "\n".join(ls)) for n, ls in salida]
+
+
+def seccion(texto, titulo, siguiente=None):
+    """El texto bajo la línea exacta `titulo` hasta la línea exacta `siguiente` (o el final)."""
+    m = re.search(r"^%s\s*$" % re.escape(titulo), texto, re.M)
+    if not m:
+        return None
+    resto = texto[m.end():]
+    if siguiente:
+        f = re.search(r"^%s\s*$" % re.escape(siguiente), resto, re.M)
+        if f:
+            resto = resto[:f.start()]
+    return resto
 
 
 def armar(salida, destino, motor):
-    """Escribe OBJECIONES-G0.md con la salida del objetor y una respuesta pendiente por objeción."""
-    with open(salida, encoding="utf-8") as f:
+    """Escribe OBJECIONES-G0.md; devuelve 0 si quedó armado, 2 si la salida no sirve."""
+    with open(salida, encoding="utf-8", errors="replace") as f:
         texto = f.read().strip()
-    numeros = numeros_de_objeciones(texto)
-    if not numeros:
+    # Un título de sección dentro del texto del objetor movería el corte de las secciones: con
+    # «## Respuestas del arquitecto» adentro, sus líneas contarían como respuestas (revisión G2).
+    texto = re.sub(r"^(\s*#+\s)", r"> \1", texto, flags=re.M)
+    bs = bloques(texto)
+    if not bs:
         print("⊘ el objetor no devolvió ninguna objeción con la forma «N. Problema: …»")
         return 2
+    numeros = [n for n, _ in bs]
+    if len(set(numeros)) != len(numeros):
+        print(f"⊘ el objetor repitió números de objeción ({numeros}): no se puede responder una por una")
+        return 2
+    incompletas = [n for n, b in bs if not re.search(r"Por qu[eé] importa", b, re.I)
+                   or not re.search(r"\bCambio\b", b, re.I)]
+    if incompletas:
+        print(f"⊘ objeción/es sin «Por qué importa» o sin «Cambio»: {incompletas}")
+        return 2
+    if len(bs) > MAXIMO:
+        print(f"· el objetor devolvió {len(bs)} objeciones; quedan las {MAXIMO} primeras")
+        bs = bs[:MAXIMO]
+    base = pathlib.Path(destino).resolve().parent
     with open(destino, "w", encoding="utf-8") as f:
         f.write(f"# Objeciones de G0\n\nObjetor: {motor}. Son insumo para el arquitecto, no un veredicto:\n"
                 "cada una se acepta (y se aplica al plan) o se descarta, con su motivo.\n\n"
-                f"## Objeciones\n\n{texto}\n\n{TITULO_RESPUESTAS}\n\n")
-        for n in numeros:
+                f"<!-- huella-plan: {huella_del_plan(base)} -->\n\n"
+                f"{SECCION_OBJECIONES}\n\n" + "\n\n".join(b for _, b in bs) +
+                f"\n\n{SECCION_RESPUESTAS}\n\n")
+        for n, _ in bs:
             f.write(f"{n}. pendiente\n")
-    print(f"✓ {len(numeros)} objeción/es en {destino}")
+    print(f"✓ {len(bs)} objeción/es en {destino}")
     return 0
 
 
 def respuestas(archivo):
-    """Imprime las objeciones sin respuesta válida; devuelve 1 si hay alguna, 0 si no."""
-    with open(archivo, encoding="utf-8") as f:
-        texto = f.read()
-    if TITULO_RESPUESTAS not in texto:
-        print(f"✗ {archivo} no tiene la sección «{TITULO_RESPUESTAS}»")
+    """Imprime los problemas de las respuestas; devuelve 1 si hay alguno, 0 si no."""
+    try:
+        texto = pathlib.Path(archivo).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        print(f"✗ no pude leer {archivo}: {e}")
         return 1
-    objeciones, resp = texto.split(TITULO_RESPUESTAS, 1)
-    numeros = numeros_de_objeciones(objeciones)
+    objeciones = seccion(texto, SECCION_OBJECIONES, SECCION_RESPUESTAS)
+    resp = seccion(texto, SECCION_RESPUESTAS)
+    if objeciones is None or resp is None:
+        print(f"✗ {archivo} no tiene las secciones «{SECCION_OBJECIONES}» y «{SECCION_RESPUESTAS}»")
+        return 1
+    numeros = [n for n, _ in bloques(objeciones)]
     if not numeros:
         print(f"✗ {archivo} no tiene objeciones con la forma «N. Problema: …»")
         return 1
     dadas = {}
     for linea in resp.splitlines():
         m = RESPUESTA.match(linea)
-        if m and len(m.group(3)) >= MINIMO:
+        if not m or int(m.group(1)) not in numeros:
+            continue
+        palabras = re.findall(r"[^\W\d_]{2,}", m.group(3))
+        if len(palabras) >= PALABRAS and len(set(w.lower() for w in palabras)) >= 2:
             dadas[int(m.group(1))] = m.group(2).lower()
-    faltan = [n for n in numeros if n not in dadas]
-    for n in faltan:
-        print(f"✗ la objeción {n} de OBJECIONES-G0.md no tiene respuesta: escribí en «{TITULO_RESPUESTAS}» "
-              f"«{n}. acepto: <qué cambiaste en el plan>» o «{n}. descarto: <por qué no aplica>»")
-    if not faltan:
-        aceptadas = sum(1 for v in dadas.values() if v == "acepto")
+    problemas = 0
+    for n in numeros:
+        if n not in dadas:
+            problemas += 1
+            print(f"✗ la objeción {n} de OBJECIONES-G0.md no tiene respuesta: escribí en «{SECCION_RESPUESTAS}» "
+                  f"«{n}. acepto: <qué cambiaste en el plan>» o «{n}. descarto: <por qué no aplica>»")
+    aceptadas = sum(1 for v in dadas.values() if v == "acepto")
+    h = HUELLA.search(texto)
+    if aceptadas and h and h.group(1) == huella_del_plan(pathlib.Path(archivo).resolve().parent):
+        problemas += 1
+        print(f"✗ OBJECIONES-G0.md acepta {aceptadas} objeción/es y ni PLAN.md ni las tareas cambiaron: "
+              "aplicá lo que aceptaste, o descartalo con su motivo")
+    if not problemas:
         print(f"✓ {len(numeros)} objeción/es respondidas: {aceptadas} aceptada/s, "
               f"{len(numeros) - aceptadas} descartada/s")
-    return 1 if faltan else 0
+    return 1 if problemas else 0
 
 
 if __name__ == "__main__":

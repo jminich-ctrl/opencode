@@ -13,8 +13,9 @@
 # GPT marcó en 3/3 el defecto que costó tres olas, 0/3 en el control arreglado, y encontró tres
 # defectos reales más que el G0 automático dejó pasar.
 #
-# OBJETOR_CMD: el comando, que recibe el pedido por stdin y deja las objeciones en stdout. Por
-#   omisión, Codex (GPT) de sólo lectura sobre el proyecto. Los tests y el ensayo lo reemplazan.
+# OBJETOR_CMD: el comando, que recibe el pedido por stdin (y su ruta en OBJETOR_PEDIDO) y deja las
+#   objeciones en stdout. Por omisión, Codex (GPT) de sólo lectura sobre el proyecto. Los tests lo
+#   reemplazan. Los dos tienen el mismo plazo (LIMITE_OBJETOR, 1200 s).
 # Códigos: 0 quedó el archivo con objeciones · 2 el objetor no corrió o no devolvió ninguna
 #   (se dice con ⊘; el plan sigue sin objeciones, y G0 lo informa).
 set -uo pipefail
@@ -34,37 +35,42 @@ Cambio: … (concreto: qué archivo del plan cambia y cómo)
 
 Si encontrás menos de 5 que valgan, devolvé menos. No implementes nada. Español.'
 
-objetor_por_omision() {
-  # El texto final de `codex exec` viene después de la línea «tokens used».
-  command -v codex >/dev/null 2>&1 || { echo "⊘ no hay \`codex\` en el PATH" >&2; return 2; }
-  local log
-  log="$(mktemp)"
-  con_limite "${LIMITE_OBJETOR:-1200}" codex exec --skip-git-repo-check --sandbox read-only \
-    -c model_reasoning_effort=high -C "$BASE" - > "$log" 2>&1
-  local rc=$?
-  awk 'f{print} /^tokens used/{f=1}' "$log" | tail -n +2
-  rm -f "$log"
-  return "$rc"
-}
+# El pedido va en un archivo y no por stdin: `con_limite` corre el comando en segundo plano, y en
+# bash 3.2 eso le deja el stdin en EOF (revisión G2 de Codex). El entorno del objetor va sin las
+# claves de la plataforma y sin LOG_VIGILADO, que es el log del arquitecto.
+SALIDA="$(mktemp)"; PEDIDO_TXT="$(mktemp)"; ULTIMO="$(mktemp)"; LOG_OBJ="$(mktemp)"
+trap 'rm -f "$SALIDA" "$PEDIDO_TXT" "$ULTIMO" "$LOG_OBJ"' EXIT
+printf '%s' "$PEDIDO" > "$PEDIDO_TXT"
+SIN_CLAVES=(env -u LOG_VIGILADO -u COLABHIVE_API_KEY -u COLABHIVE_BASE_URL -u OPENAI_API_KEY)
 
 if [ -f "$DESTINO" ]; then
   echo "· $DESTINO ya existe: no se vuelve a objetar (borralo para pedir objeciones nuevas)"
   exit 0
 fi
 
-SALIDA="$(mktemp)"
-trap 'rm -f "$SALIDA"' EXIT
 if [ -n "${OBJETOR_CMD:-}" ]; then
-  MOTOR="$OBJETOR_CMD"
-  printf '%s' "$PEDIDO" | (cd "$BASE" && bash -c "$OBJETOR_CMD") > "$SALIDA" 2>/dev/null
+  MOTOR="OBJETOR_CMD (comando propio)"
+  ( cd "$BASE" && OBJETOR_PEDIDO="$PEDIDO_TXT" con_limite "${LIMITE_OBJETOR:-1200}" \
+      "${SIN_CLAVES[@]}" bash -c "{ $OBJETOR_CMD
+} < \"\$OBJETOR_PEDIDO\"" ) > "$SALIDA" 2>"$LOG_OBJ"
   RC=$?
-else
+elif command -v codex >/dev/null 2>&1; then
   MOTOR="codex (GPT), sólo lectura"
-  printf '%s' "$PEDIDO" | objetor_por_omision > "$SALIDA"
+  # `--output-last-message` y no el marcador «tokens used» de la consola, que es frágil.
+  con_limite "${LIMITE_OBJETOR:-1200}" "${SIN_CLAVES[@]}" codex exec --ephemeral --skip-git-repo-check \
+    --sandbox read-only -c model_reasoning_effort=high -C "$BASE" \
+    --output-last-message "$ULTIMO" "$(cat "$PEDIDO_TXT")" > "$LOG_OBJ" 2>&1
   RC=$?
+  cp "$ULTIMO" "$SALIDA"
+else
+  echo "⊘ el objetor no corrió: no hay \`codex\` en el PATH. El plan sigue sin objeciones de otra familia"
+  exit 2
 fi
-if [ "$RC" -ne 0 ] && [ ! -s "$SALIDA" ]; then
+# Un objetor que falló no deja objeciones, aunque haya escrito algo: una salida a medias que
+# se volviera obligatoria convertiría al objetor en un filtro (revisión G2 de Codex).
+if [ "$RC" -ne 0 ]; then
   echo "⊘ el objetor no corrió (código $RC): el plan sigue sin objeciones de otra familia"
+  tail -3 "$LOG_OBJ" 2>/dev/null | sed 's/^/    /'
   exit 2
 fi
 python3 "$AQUI/objeciones.py" armar "$SALIDA" "$DESTINO" "$MOTOR"

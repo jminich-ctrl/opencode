@@ -162,8 +162,19 @@ revisar() {
   [ -f "$AQUI/coherencia.py" ] && cruce="$(PROYECTO="$BASE" python3 "$AQUI/coherencia.py" 2>&1)"
   # Las objeciones de otra familia (objetar-plan.sh): una sin responder es un defecto que le toca
   # al arquitecto, como los demás. Responder no es obedecer: descartar con motivo vale.
-  local objeciones=""
-  [ -f "$BASE/OBJECIONES-G0.md" ] && objeciones="$(python3 "$AQUI/objeciones.py" respuestas "$BASE/OBJECIONES-G0.md" 2>&1)"
+  # El código de salida manda, no el ✗: un archivo ilegible sale 1 aunque Python no llegue a
+  # imprimir el suyo. Y en la vuelta de las objeciones el archivo TIENE que estar: borrarlo no
+  # es responderlas (revisión G2 de Codex).
+  local objeciones="" rc_obj=0
+  if [ -f "$BASE/OBJECIONES-G0.md" ]; then
+    objeciones="$(python3 "$AQUI/objeciones.py" respuestas "$BASE/OBJECIONES-G0.md" 2>&1)"; rc_obj=$?
+    if [ "$rc_obj" -ne 0 ] && ! printf '%s' "$objeciones" | grep -q '✗'; then
+      objeciones="$objeciones
+✗ objeciones.py no pudo validar OBJECIONES-G0.md (código $rc_obj)"
+    fi
+  elif [ "${OBJETANDO:-0}" = 1 ]; then
+    objeciones="✗ OBJECIONES-G0.md desapareció: las objeciones se responden en el archivo, no se borran"
+  fi
 
   echo "$forma" | sed 's/^/  /'
   echo "$cobertura" | sed 's/^/  /'
@@ -453,7 +464,13 @@ Los enunciados que este arreglo toca están acá: ${archivo}. Abrí ésos y no b
 Las reglas de FORMA del plan y de los enunciados están en FORMA.md, en la raíz del proyecto: leelo. Son mecánicas y los chequeos las hacen cumplir, así que no hay nada que decidir ahí. No abras NINGUNA otra documentación del método: leerla te consume el presupuesto de la corrida y después no te alcanza para escribir."
 
   if [ "$vuelta" -eq 1 ] && [ -n "$INSTRUCCION" ]; then
-    printf '%s' "Leé $ENCARGO y el PLAN.md que ya existe. $INSTRUCCION No rehagas el resto del plan ni toques las tareas que ya están."
+    if [ "${OBJETANDO:-0}" = 1 ]; then
+      # Responder una objeción aceptada ES tocar las tareas que nombra: la coletilla de abajo
+      # la contradecía (revisión G2 de Codex).
+      printf '%s' "Leé $ENCARGO y el PLAN.md que ya existe. $INSTRUCCION"
+    else
+      printf '%s' "Leé $ENCARGO y el PLAN.md que ya existe. $INSTRUCCION No rehagas el resto del plan ni toques las tareas que ya están."
+    fi
   elif [ "$vuelta" -eq 1 ] && [ -s "$BASE/PLAN.md" ] && [ -n "$PROBLEMAS" ]; then
     # UN PLAN QUE YA EXISTE Y TIENE DEFECTOS SE CORRIGE, NO SE REHACE.
     #
@@ -688,8 +705,8 @@ elif [ "${OBJETANDO:-0}" != 1 ] && [ ! -f "$BASE/OBJECIONES-G0.md" ]; then
   bash "$AQUI/objetar-plan.sh"; RC_OBJ=$?
   if [ "$RC_OBJ" -eq 0 ] && [ -f "$BASE/OBJECIONES-G0.md" ]; then
     echo "── G0: el arquitecto responde las objeciones"
-    OBJETANDO=1 INTENTOS="${INTENTOS_OBJECIONES:-2}" \
-    INSTRUCCION="Un revisor de otra familia dejó objeciones al plan en OBJECIONES-G0.md. Respondé CADA una en su sección «## Respuestas del arquitecto», reemplazando «N. pendiente»: si la aceptás, aplicá el cambio en PLAN.md o en las tareas y escribí «N. acepto: <qué cambiaste>»; si no corresponde, escribí «N. descarto: <por qué>». Son insumo, no órdenes: descartá con motivo las que no apliquen, y no rehagas el resto del plan." \
+    OBJETANDO=1 \
+    INSTRUCCION="Un revisor de otra familia dejó objeciones al plan en OBJECIONES-G0.md. Respondé CADA una en su sección «## Respuestas del arquitecto», reemplazando «N. pendiente»: si la aceptás, aplicá el cambio en PLAN.md o en las tareas que nombra y escribí «N. acepto: <qué cambiaste>»; si no corresponde, escribí «N. descarto: <por qué>». Son insumo, no órdenes: descartá con motivo las que no apliquen. No toques las tareas que ninguna objeción aceptada nombra, y no rehagas el resto del plan." \
       bash "$0" "$@"
     exit $?
   fi

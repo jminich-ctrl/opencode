@@ -220,6 +220,16 @@ class TestCaminoPorOmision(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr[-800:])
         self.assertIn("1 objeción/es respondidas", r.stdout)
 
+    def test_objeciones_borradas_no_arrancan(self):
+        """[G2] Si OBJECIONES-G0.md estuvo commiteado y ya no está, no es que no hubo objeciones."""
+        self.objeciones("1. pendiente")
+        rel = (self.p.dir / "OBJECIONES-G0.md").relative_to(self.p.repo)
+        self.assertEqual(0, self.p.git(f"rm -q {rel} && git commit -qm borra").returncode)
+        r = self.correr()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("desapareció", r.stderr)
+        self.assertIsNone(self.marca("escribir-tests"))
+
     def test_autor_chico_cambia_solo_el_autor(self):
         """[C1][C4] METODO_TESTS=autor-chico: escribir-tests.sh recibe AUTOR_TESTS=chico y el
         resto del pipeline es el mismo."""

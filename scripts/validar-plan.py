@@ -92,6 +92,19 @@ for linea in re.findall(r"^\|\s*(T\d+[a-z]?)\s*\|(.*)$", texto, re.M):
     if len(celdas) >= 4:
         filas.append((linea[0], celdas))
 
+# Filas con otros ids junto a las TNN: el método no las lee, y se perderían en silencio.
+# Sólo en la MISMA tabla que las filas TNN: una tabla de gates («| G3 | … |») es otra cosa.
+ajenas = set()
+for bloque in re.findall(r"(?:^\|.*\n?)+", texto, re.M):
+    ids = re.findall(r"^\|\s*([A-Z]+\d+[a-z]?)\s*\|(?:[^|\n]*\|){4,}", bloque, re.M)
+    if any(re.fullmatch(r"T\d+[a-z]?", i) for i in ids):
+        ajenas |= {i for i in ids if not re.fullmatch(r"T\d+[a-z]?", i)}
+ajenas = sorted(ajenas)
+if filas and ajenas:
+    print(f"✗ filas de la tabla de tareas con ids que el método no lee ({', '.join(ajenas[:5])}): "
+          "los ids son `TNN` con un sufijo de letra opcional (T01, T02a)")
+    sys.exit(1)
+
 if not filas:
     # La tabla puede estar y usar otros ids: el método lee `TNN` (T01, T02a) en todos sus
     # scripts. Decir «no hay tabla» manda a buscar una tabla que existe (pasó con el plan de
@@ -636,23 +649,33 @@ CREA_JUNTO = r"(?:cre[aá]|escrib[ií]|agreg[aá]|gener[aá]|arm[aá])\w*\b[^\n`
 
 # Un archivo de DATOS que el código escribe al correr no es un archivo que el agente tenga que
 # commitear: «si el ejecutor dice IMPOSIBLE, escribe `imposible: <motivo>` en `veredicto.txt`»
-# describe una salida. Daba «nadie lo va a escribir» (plan de ajuste, T06). Acotado a lo mínimo:
-# sólo extensiones de datos, y sólo si TODAS las menciones van con un verbo en tercera persona
-# («escribe», «guarda», «deja», «genera», «agrega») y ninguna con el imperativo del pedido
-# («escribí», «creá», «generá»), que es como el plan le habla al agente.
+# describe una salida. Daba «nadie lo va a escribir» (plan de ajuste, T06). Acotado a lo mínimo,
+# después de la revisión G2 de Codex («la tarea escribe `config/catalogo.json` y lo versiona»
+# pasaba): sólo extensiones de datos, y sólo si en la MISMA oración de cada mención hay un verbo
+# en tercera persona, una marca explícita de ejecución («si …», «cuando …», «al correr», «en cada
+# corrida») y nada de entregarlo («versiona», «commitea», «entrega»), ni el imperativo con tilde
+# con el que el plan le habla al agente («escribí», «creá», «generá»).
 DATOS_DE_CORRIDA = {"txt", "log", "json", "jsonl", "csv"}
 TERCERA = re.compile(r"\b(?:escribe|guarda|deja|genera|agrega|anota|vuelca)n?\b", re.I)
-IMPERATIVO = re.compile(r"\b(?:escrib[ií]|cre[aá]|gener[aá]|agreg[aá]|arm[aá]|guard[aá]|dej[aá])\b", re.I)
+EJECUCION = re.compile(r"\b(?:si|cuando|mientras)\b|\bal (?:correr|ejecutar|terminar|fallar)\b|"
+                       r"\ben cada (?:corrida|ejecución|vuelta)\b|\ben tiempo de ejecución\b", re.I)
+ENTREGA = re.compile(r"\b(?:versiona|commitea|entrega|incluye en el repo)", re.I)
+IMPERATIVO = re.compile(r"\b(?:escribí|creá|generá|agregá|armá|guardá|dejá)\b", re.I)
 
 
 def se_escribe_al_correr(r, pedido):
-    """True si `r` es un archivo de datos que el pedido describe como salida del código."""
+    """True si `r` es un archivo de datos que el pedido describe como salida del código al correr."""
     if r.rsplit(".", 1)[-1].lower() not in DATOS_DE_CORRIDA:
         return False
-    contextos = [pedido[max(0, m.start() - 80):m.start()]
-                 for m in re.finditer(r"`%s`" % re.escape(r), pedido)]
-    return bool(contextos) and all(TERCERA.search(c.split("\n")[-1]) and not
-                                   IMPERATIVO.search(c.split("\n")[-1]) for c in contextos)
+    oraciones = []
+    # El fin de oración es un punto seguido de espacio o fin de línea: el de `cosa.py` no corta.
+    cortes = [0] + [m.end() for m in re.finditer(r"[.!?](?=\s|$)|\n", pedido)] + [len(pedido)]
+    for m in re.finditer(r"`%s`" % re.escape(r), pedido):
+        ini = max(c for c in cortes if c <= m.start())
+        fin = min(c for c in cortes if c >= m.end())
+        oraciones.append(pedido[ini:fin])
+    return bool(oraciones) and all(TERCERA.search(o) and EJECUCION.search(o) and not
+                                   ENTREGA.search(o) and not IMPERATIVO.search(o) for o in oraciones)
 
 
 def ya_existe(r, pedido=""):

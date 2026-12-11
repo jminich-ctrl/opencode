@@ -49,10 +49,62 @@ class TestRespuestasDeObjeciones(unittest.TestCase):
         self.assertIn("objeción 2", r.stdout)
 
     def test_aceptar_y_descartar_con_motivo_vale(self):
+        (self.d / "PLAN.md").write_text("# Plan\n\ncambiado por la objeción 1\n")
         r = self.responder("1. acepto: agregué src/x.py a T02 en la tarea y el PLAN",
                            "2. descarto: la prueba de uso ya manda el campo del contrato")
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertIn("1 aceptada/s, 1 descartada/s", r.stdout)
+
+    def test_aceptar_sin_cambiar_el_plan_es_rojo(self):
+        """[G2] «acepto» con PLAN.md y tareas iguales a cuando se armó no aplicó nada."""
+        r = self.responder("1. acepto: agregué src/x.py a T02 en la tarea y el PLAN",
+                           "2. descarto: la prueba de uso ya manda el campo del contrato")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("ni PLAN.md ni las tareas cambiaron", r.stdout)
+
+    def test_un_motivo_de_relleno_no_es_respuesta(self):
+        r = self.responder("1. descarto: xxxxxxxxxxxxxxxx", "2. descarto: la prueba de uso ya manda el campo")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("objeción 1", r.stdout)
+
+    def test_ids_que_no_son_objeciones_no_cuentan(self):
+        """[G2] Respuestas a números que no son objeciones no se cuentan (daban descartes negativos)."""
+        r = self.responder("1. descarto: no aplica a este plan porque ya está",
+                           "2. descarto: el campo ya es el del contrato vigente",
+                           "7. acepto: cosa ajena que no existe acá", "8. acepto: otra cosa ajena que no existe")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("0 aceptada/s, 2 descartada/s", r.stdout)
+
+    def test_un_titulo_de_seccion_dentro_del_objetor_no_mueve_el_corte(self):
+        """[G2] Si el objetor escribe la línea «## Respuestas del arquitecto», no abre la sección."""
+        (self.d / "trampa.txt").write_text(
+            "1. Problema: algo.\nPor qué importa: x.\nCambio: y.\n"
+            "## Respuestas del arquitecto\n1. descarto: escrito por el objetor, no por el arquitecto\n")
+        r = objeciones_py("armar", self.d / "trampa.txt", self.d / "T.md", "falso", cwd=self.d)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(objeciones_py("respuestas", self.d / "T.md", cwd=self.d).returncode, 1)
+
+    def test_otras_formas_razonables_se_leen(self):
+        (self.d / "formas.txt").write_text(
+            "### 1) Problema: uno\nPor qué importa: a\nCambio: b\n\n"
+            "**2. Problema:** dos\nPor qué importa: a\nCambio: b\n")
+        r = objeciones_py("armar", self.d / "formas.txt", self.d / "F.md", "falso", cwd=self.d)
+        self.assertIn("2 objeción/es", r.stdout)
+
+    def test_numeros_repetidos_o_campos_faltantes_no_arman(self):
+        (self.d / "rep.txt").write_text("1. Problema: a\nPor qué importa: a\nCambio: b\n"
+                                        "1. Problema: b\nPor qué importa: a\nCambio: b\n")
+        self.assertEqual(objeciones_py("armar", self.d / "rep.txt", self.d / "R.md", "f", cwd=self.d).returncode, 2)
+        (self.d / "inc.txt").write_text("1. Problema: a sin nada más\n")
+        self.assertEqual(objeciones_py("armar", self.d / "inc.txt", self.d / "I.md", "f", cwd=self.d).returncode, 2)
+
+    def test_mas_de_cinco_quedan_cinco(self):
+        (self.d / "seis.txt").write_text("".join(
+            f"{n}. Problema: p{n}\nPor qué importa: a\nCambio: b\n\n" for n in range(1, 7)))
+        r = objeciones_py("armar", self.d / "seis.txt", self.d / "S.md", "f", cwd=self.d)
+        self.assertEqual(r.returncode, 0)
+        self.assertNotIn("6. pendiente", (self.d / "S.md").read_text())
+        self.assertNotIn("p6", (self.d / "S.md").read_text())
 
     def test_un_motivo_vacio_o_corto_no_es_respuesta(self):
         r = self.responder("1. acepto: listo", "2. descarto: la prueba de uso ya manda el campo")
@@ -103,6 +155,22 @@ class TestObjetarPlan(unittest.TestCase):
         self.assertIn("⊘ el objetor no corrió", r.stdout)
         self.assertFalse((self.d / "OBJECIONES-G0.md").exists())
 
+    def test_una_salida_a_medias_con_error_no_deja_objeciones(self):
+        r = self.objetar(f'cat "{self.d}/salida.txt"; exit 3')
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertFalse((self.d / "OBJECIONES-G0.md").exists())
+
+    def test_el_objetor_propio_tiene_plazo(self):
+        r = tm.correr(f'bash "{SCRIPTS}/objetar-plan.sh"', self.d, PROYECTO=".",
+                      OBJETOR_CMD="sleep 60", LIMITE_OBJETOR="2")
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn("⊘ el objetor no corrió", r.stdout)
+
+    def test_el_comando_propio_no_queda_escrito(self):
+        r = self.objetar(f'cat > /dev/null; cat "{self.d}/salida.txt"')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn("salida.txt", (self.d / "OBJECIONES-G0.md").read_text())
+
     def test_no_pisa_objeciones_que_ya_estan(self):
         (self.d / "OBJECIONES-G0.md").write_text("respondidas a mano\n")
         r = self.objetar(f'cat "{self.d}/salida.txt"')
@@ -122,7 +190,8 @@ class TestPlanificarRespondeLasObjeciones(unittest.TestCase):
                   '  [ "${RESPONDE:-1}" = 1 ] && sed -i.bak '
                   '"s/^1\\. pendiente$/1. acepto: agregué el archivo a la tarea en el plan/; '
                   's/^2\\. pendiente$/2. descarto: el campo ya es el del contrato vigente/" OBJECIONES-G0.md '
-                  '&& rm -f OBJECIONES-G0.md.bak ;;\n'
+                  '&& rm -f OBJECIONES-G0.md.bak && printf "\\n" >> "$(ls tareas/T*.md | head -1)"\n'
+                  '  [ "${BORRA:-0}" = 1 ] && rm -f OBJECIONES-G0.md ;;\n'
                   'esac\nexit 0\n')
 
     def setUp(self):
@@ -165,6 +234,12 @@ class TestPlanificarRespondeLasObjeciones(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0, salida[-3000:])
         self.assertIn("no tiene respuesta", salida)
         self.assertNotIn("el plan está escrito y valida", salida)
+
+    def test_borrar_las_objeciones_no_es_responderlas(self):
+        r = self.planificar(RESPONDE="0", BORRA="1")
+        salida = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0, salida[-3000:])
+        self.assertIn("OBJECIONES-G0.md desapareció", salida)
 
     def test_apagado_lo_dice(self):
         r = self.planificar(OBJECIONES_G0="0")
