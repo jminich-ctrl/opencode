@@ -8988,6 +8988,17 @@ class TestLosDocumentosNoNombranArchivosQueNoExisten(unittest.TestCase):
 
     PATRON = r'(?:\$AGENTES/)?((?:scripts|plantillas|pruebas)/[A-Za-z0-9_.\-]+\.(?:py|sh|md|txt))'
 
+    # Retirados A PROPÓSITO, con su motivo. Valen sólo en los registros históricos (los planes y
+    # enunciados de `experimentos/`, y `historia/`): reescribir un plan viejo para que no nombre
+    # lo que borró falsea el registro. En un documento operativo siguen siendo una referencia rota.
+    RETIRADOS = {
+        f: "el camino TA paralelo salió en U03 del plan de unificación (2026-12-11): un pipeline"
+        for f in ("scripts/ta-tarea.sh", "scripts/_ta_implementar.sh",
+                  "scripts/_ta_extraer_fallas.py", "scripts/_plataforma.sh",
+                  "pruebas/test_ta_tarea.py")
+    }
+    HISTORICOS = ("experimentos", "historia")
+
     def rotas(self, docs):
         """Las referencias que no existen en NINGUNO de los lugares donde el método pone sus
         archivos. Devuelve «<doc> → <ruta>», con el doc tal como vino: la primera versión
@@ -8998,6 +9009,8 @@ class TestLosDocumentosNoNombranArchivosQueNoExisten(unittest.TestCase):
         for d in docs:
             for m in re.finditer(self.PATRON, d.read_text()):
                 ruta = m.group(1)
+                if ruta in self.RETIRADOS and any(h in d.parts for h in self.HISTORICOS):
+                    continue
                 if not any((b / ruta).exists() for b in bases + [d.parent]):
                     malas.append(f"{d.name} → {ruta}")
         return sorted(malas)
@@ -9018,6 +9031,19 @@ class TestLosDocumentosNoNombranArchivosQueNoExisten(unittest.TestCase):
         doc.write_text("Corré `bash $AGENTES/scripts/no-existe-este-script.sh` y listo.\n")
         self.assertEqual(["falso.md → scripts/no-existe-este-script.sh"], self.rotas([doc]),
                          "el barrido no vio una referencia inventada")
+
+    def test_un_retirado_en_un_documento_operativo_sigue_rojo(self):
+        """La excepción de los retirados es para el registro histórico, no para el método: un
+        documento fuera de `experimentos/` e `historia/` que nombra uno, está roto."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-docs-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        doc = d / "operativo.md"
+        doc.write_text("Lanzá `scripts/ta-tarea.sh T01`.\n")
+        self.assertEqual(["operativo.md → scripts/ta-tarea.sh"], self.rotas([doc]))
+        hist = d / "experimentos" / "plan.md"
+        hist.parent.mkdir()
+        hist.write_text("U03 borra `scripts/ta-tarea.sh`.\n")
+        self.assertEqual([], self.rotas([hist]))
 
 
 class TestUnManifiestoSinDependenciasNoEsUnaFalla(unittest.TestCase):

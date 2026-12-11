@@ -1,4 +1,4 @@
-# Estado — 2026-12-10
+# Estado — 2026-12-11
 
 Dónde está el método hoy, qué se midió y qué falta. Es el único documento de estado: lo que
 estaba en `experimentos/fase2-ta-ESTADO.md` quedó absorbido acá, y los estados, handoffs,
@@ -15,34 +15,38 @@ cada sesión de trabajo.
 
 ## En una frase
 
-Lo único medido a favor es **TA**: el arquitecto (un modelo grande) escribe los tests de
-aceptación, el oráculo se valida y un ejecutor chico implementa. El método escrito y el camino
-por omisión de `scripts/` todavía no son eso, y el **plan de ajuste** del 2026-12-10 existe para
-que lo sean.
+El método es **un pipeline**: `scripts/correr-todo.sh` corre, etapa por etapa, el arquitecto
+(un modelo grande) escribiendo los tests de aceptación (`escribir-tests.sh`, que valida el
+oráculo), un ejecutor chico implementando contra ellos (`correr-plan.sh`, juzgado por el gate) e
+`integrar.sh`. Lo medido a favor es TA (tabla de abajo); el pipeline unificado corrió de punta a
+punta una vez con agentes reales y todavía no se midió contra las tandas.
 
 ## Dónde está el método
 
-- **TA está medido** (k=3, un solo proyecto, el sitio de clasificados): ganó a la base, al
-  arnés mínimo y al método viejo en la fase 2, y con el ejecutor Lightning llegó a 10/10 en
-  mediana. La tabla de abajo tiene los números; las fuentes son los pre-registros.
-- **El brazo TA es el camino por omisión** desde el 2026-12-11: `scripts/ta-tarea.sh` (portado de
-  `experimentos/ta_brazo.sh` v6, que queda para reproducir las tandas) es lo que lanza
-  `correr-todo.sh`; `METODO_TESTS=autor-chico` vuelve al camino retirado. El porte todavía no se
-  midió contra el brazo experimental (spike S3, abajo).
-- **Plan de ajuste** (T01–T08 integradas el 2026-12-11): [`experimentos/plan-ajuste-20261210/PLAN.md`](experimentos/plan-ajuste-20261210/PLAN.md),
-  con su encargo en `OBJETIVO.md`. G0 lo pasó con decisiones cerradas por Claude haciendo de
-  Jose; falta que Jose lo lea.
+- **Plan de unificación** (U01–U06, integrado el 2026-12-11):
+  [`experimentos/plan-unificacion-20261211/PLAN.md`](experimentos/plan-unificacion-20261211/PLAN.md).
+  Un solo camino y un solo juez del ejecutor (el gate); el camino TA paralelo
+  (`ta-tarea.sh` y sus ayudantes) salió. `METODO_TESTS=autor-chico` sólo cambia quién escribe
+  los tests.
+- **Corrida real** (U05, 2026-12-11): un proyecto chico de 3 tareas (contador de palabras),
+  arquitecto Opus 5.5 por `claude -p`, ejecutor Nemotron 3.5 Lightning (NVIDIA). **3/3 verdes al
+  primer intento**, los 3 oráculos aceptados al primero, tronco con 50 tests en verde. Encontró
+  un defecto del método, arreglado: el commit «gate verde» metía `.pedido.txt` al tronco cuando
+  el `.gitignore` del proyecto era corto.
+- **Ensayo** (agentes falsos, `scripts/ensayo.sh`): «cumple» cierra 3/3 con la suite verde;
+  «miente» lo reprueba el gate; y si el pipeline se detiene antes de que un juez juzgue (la
+  plataforma caída), el ensayo ahora da rojo en vez de ✓ — antes daba ✓.
+- **Plan de ajuste** (T01–T08, integrado el 2026-12-11):
+  [`experimentos/plan-ajuste-20261210/PLAN.md`](experimentos/plan-ajuste-20261210/PLAN.md).
 
 | tarea | qué | estado |
 |---|---|---|
-| T01 | `METODO.md` cuenta el método medido | hecha, revisada por Codex (G2) |
-| T02 | los demás documentos dicen lo mismo que `METODO.md` | hecha, revisada por Codex (G2) |
-| T03 | un solo estado; lo retirado a `historia/` | hecha, revisada por Codex (G2) |
-| T04 | ⊘ es rojo salvo la lista de vacíos legítimos (`plantillas/gate.sh`) | hecha, revisada por Codex (G2) |
-| T05 | G0 rechaza un OBJETIVO con decisiones sin cerrar | hecha, revisada por Codex (G2) |
-| T06 | portar el brazo TA a `scripts/` (`ta-tarea.sh`), con detección de `IMPOSIBLE` | hecha, revisada por Codex (G2) |
-| T07 | el camino por omisión usa `ta-tarea.sh`; `escribir-tests.sh` desenchufado | hecha, revisada por Codex (G2) |
-| T08 | un test cruza las copias de `gate.sh` contra la plantilla | hecha, revisada por Codex (G2) |
+| U01 | `METODO.md`, README y LEEME cuentan un pipeline | hecha |
+| U02 | `escribir-tests.sh` con el arquitecto como autor (validación del oráculo C4a–g) | hecha, revisada por Codex (G2), correcciones aplicadas |
+| U03 | `correr-todo.sh` corre un pipeline; ensayo; C5: un mutante vivo vuelve una vez al arquitecto | hecha, revisada por Codex (G2), correcciones aplicadas |
+| U04 | lo que quedó abierto: `con_limite` corta a los N s, coherencia del gate, suite vacía, `validar-plan.py` | hecha, revisada por Codex (G2), correcciones aplicadas |
+| U05 | corrida real de punta a punta | hecha: 3/3 |
+| U06 | validación de expertos que faltaban (E1–E5) | hecha: E1, E2, E3, E5 adoptados; E4 no corrido (la API con imágenes da 503) |
 
 ## Resultados: tandas 3 a 6
 
@@ -84,26 +88,16 @@ tandas 4 y 5.
 
 ## Pendientes
 
-1. **El plan de ajuste**: su G3, la prueba de uso de
-   `METODO.md` con un explorador sin contexto.
-2. **Jose lee el plan y el encargo** (G0); puede vetar cualquier decisión cerrada.
-3. **Spike S3, después de T07 y cuando Jose lo pida**: terminar la tanda 6 con `ta-tarea.sh`
-   (tiene que reproducir el brazo experimental) y correr la tanda 7, el brazo de techo
-   (`experimentos/preregistro-tanda7-L.md`), que nunca se corrió.
-4. **Según la tanda 7**: si el techo no supera a TA, el método queda TA + Lightning y se poda;
-   si lo supera claramente, el próximo brazo es H1 (el arquitecto entrega la forma y el
-   ejecutor transcribe).
-5. **Sin medir todavía**: si los arreglos v4 ayudan con un ejecutor más débil que Lightning; y
-   las muestras independientes del ejecutor cuando el reintento lineal se estanca (pendiente
-   de la fase 2).
-6. **Rojo falso de `validar-plan.py`**: acusa a una tarea de «pedir escribir» archivos que sólo
-   nombra para citarlos. Se arregla cuando se toque ese script.
-7. Config de OpenCode: los `limit.context` se sincronizan solos desde `cf06e57`; respaldo de la
-   config anterior en `colabhive-opencode/config/opencode.json.respaldo-20261207`.
-
-## Lo que NO se toca
-
-- **Orion**: no se entra por ssh.
-- **Una corrida activa**: no se edita ni se commitea mientras hay una.
-- **El plan**: lo reescribe el arquitecto. Si no puede, se arregla el método o lo decide una
-  persona; no se infiere en su lugar.
+1. **Medir el pipeline unificado** contra las tandas: terminar la tanda 6 con `correr-todo.sh`
+   (el brazo experimental queda en `experimentos/` para reproducirla) y la tanda 7, el brazo de
+   techo (`experimentos/preregistro-tanda7-L.md`).
+2. **E4 con un modelo de visión de otra familia**, cuando la API de NVIDIA con imágenes
+   responda (`experimentos/validacion-expertos-20261211.md`).
+3. **Jose lee los planes de ajuste y de unificación** (G0); puede vetar cualquier decisión
+   cerrada por Claude haciendo de Jose.
+4. **Sin medir todavía**: si los arreglos v4 ayudan con un ejecutor más débil que Lightning; las
+   muestras independientes del ejecutor cuando el reintento lineal se estanca; y la vuelta al
+   arquitecto por mutantes vivos (C5 de U03) sólo se ejercitó con agentes falsos.
+5. **Conocidos, sin arreglar**: `validar-plan.py` no lee ids `UNN` (los planes del método usan
+   `TNN`); rojo falso de `validar-plan.py` con archivos que se escriben en tiempo de ejecución
+   (`veredicto.txt` en la T06 del plan de ajuste).

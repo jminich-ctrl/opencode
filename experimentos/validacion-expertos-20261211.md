@@ -278,6 +278,11 @@ US$ 0,08 y 0,32. Los tokens de Codex son los que informa `codex exec`; no tengo 
 ## Lo que no se pudo correr, o se corrió distinto
 
 - **E4 con Nemotron 3.5 Super VL:** no corrido, 503 sostenido. Corrió GPT como sustituto.
+  Reintento del 2026-12-11 a la tarde: el modelo respondió 200 a un pedido de texto ("di hola",
+  1,6 s) y 503 a las seis corridas de E4 con las tres capturas (cuatro intentos cada una, ~210 s),
+  así que lo caído es el camino con imágenes, no el modelo. E4 queda **no corrido por la
+  plataforma**: no es un resultado contra el experto. Salidas en `u06/salidas/E4-vl-*` del
+  scratchpad de la sesión (no versionadas).
 - **E3 con el producto corriendo:** no; el sandbox de Codex no tiene red y el control con Claude
   no tiene `Bash`. Fue estático para las dos familias. Los productos sí se levantaron, para
   verificar los hallazgos.
