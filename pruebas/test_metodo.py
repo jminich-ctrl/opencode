@@ -27029,12 +27029,13 @@ class TestUnaTareaUnDocumento(CasoBase):
         self.p.git('commit -qm "sin enunciado"')
         self.p.implementar()
         r = self.p.gate("T01")
-        self.assertIn("⊘ la integridad del enunciado", r.stdout,
-                      f"no se abstuvo con nombre:\n{r.stdout[-900:]}")
-        marcadas = [l for l in r.stdout.splitlines() if l.startswith("  ✗ ")]
-        self.assertFalse(any("integridad del enunciado" in l for l in marcadas),
-                         f"la abstención salió como falla, que es acusar al sujeto "
-                         f"equivocado:\n{marcadas}")
+        # Cambió la regla (T04 del plan de ajuste, 2026-12-11): un chequeo que no pudo correr es
+        # rojo salvo VACIOS_LEGITIMOS (METODO.md §0). Lo que se conserva es que diga DE QUÉ, y
+        # que el rojo se lea como del método («⊘ no declarado como legítimo», clasificado en
+        # DEL_METODO), no como un defecto del código del agente.
+        self.assertIn("✗ ⊘ no declarado como legítimo: la integridad del enunciado", r.stdout,
+                      f"no dijo de qué no pudo juzgar:\n{r.stdout[-900:]}")
+        self.assertNotEqual(r.returncode, 0, r.stdout[-900:])
 
     def test_dos_declaraciones_de_test_no_pasan_calladas(self):
         """La declaración del test es prosa, no un marcador de sección: dos no rompen el
@@ -27047,12 +27048,11 @@ class TestUnaTareaUnDocumento(CasoBase):
                        + "\n## Nota\n\nNo confundir con `tests/test_otro.py`, clase `TestOtro`.\n")
         self.p.implementar()
         r = self.p.gate("T01")
-        self.assertVerde(r, "dos declaraciones no rompen el documento")
-        self.assertIn("⊘ cuál de las 2 declaraciones de test vale", r.stdout,
-                      f"no avisó que eligió una entre dos:\n{r.stdout[-900:]}")
-        self.assertIn("no juzgado: cuál de las 2 declaraciones", r.stdout,
-                      f"la abstención no llegó a la lista del veredicto, que es la que lee "
-                      f"el runner:\n{r.stdout[-900:]}")
+        # Cambió la regla (T04 del plan de ajuste): antes era una abstención en un gate verde;
+        # ahora el gate no puede saber si eligió el test del plan, y eso es rojo con su nombre.
+        self.assertNotEqual(r.returncode, 0, r.stdout[-900:])
+        self.assertIn("✗ ⊘ no declarado como legítimo: cuál de las 2 declaraciones de test vale",
+                      r.stdout, f"no avisó que eligió una entre dos:\n{r.stdout[-900:]}")
 
     # ── que no dé rojo donde no lo hay
 
