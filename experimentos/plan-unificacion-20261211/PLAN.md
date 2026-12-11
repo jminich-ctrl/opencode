@@ -1,0 +1,39 @@
+# Plan — unificar el método (2026-12-11)
+
+**Estado del gate G0:** cerrado por Claude haciendo de Jose (encargo: `OBJETIVO.md`).
+
+## Objetivo
+
+Un pipeline: arquitecto escribe tests → oráculo validado con el corredor del proyecto → ejecutor en
+worktree → `gate.sh` → `integrar.sh`. Lo abierto del 2026-12-11, cerrado. Y que corra.
+
+## Decisiones tomadas
+
+- El gate de este plan es la suite del método (`pruebas/`), comparada contra la línea base de
+  `main` (`scratchpad/base/fallas-base.txt`: 3 fallas conocidas).
+- Documento primero (U01): el código se alinea a la regla escrita.
+- Cada tarea nueva trae su test que falla contra el código anterior (brazo nulo).
+
+## Arquitectura
+
+```
+correr-todo.sh ─ etapa n ─► (1) tests-del-arquitecto.sh  [METODO_TESTS=autor-chico: escribir-tests.sh]
+                           (2) correr-plan.sh ─► correr-tarea.sh ─► gate.sh
+                           (3) integrar.sh
+```
+
+## Tareas
+
+| # | Tarea | Depende de | Archivos | Estado |
+|---|---|---|---|---|
+| U01 | METODO.md: un pipeline | — | METODO.md, HUMANO.md, README.md, LEEME.md, EMPEZAR.md | pendiente |
+| U02 | tests-del-arquitecto.sh: el oráculo con el corredor del proyecto | U01 | scripts/tests-del-arquitecto.sh, pruebas/test_tests_del_arquitecto.py | pendiente |
+| U03 | correr-todo.sh: el arquitecto en el paso 1; fuera ta-tarea.sh | U02 | scripts/correr-todo.sh, scripts/ensayo.sh, scripts/_ensayo_agente.sh, scripts/ta-tarea.sh, scripts/_ta_implementar.sh, pruebas/test_camino_por_omision.py, pruebas/test_ta_tarea.py | pendiente |
+| U04 | lo abierto del 2026-12-11 | — | scripts/_comun.sh, scripts/coherencia.py, scripts/validar-plan.py, plantillas/gate.sh, ejemplo-pacman/OBJETIVO.md, pruebas/test_abiertos_20261211.py | pendiente |
+| U05 | corrida real chica | U03 | (ninguno del repo: un proyecto en el scratchpad) | pendiente |
+| U06 | validar los expertos E1–E5 | — | experimentos/preregistro-expertos-20261211.md, experimentos/validacion-expertos-20261211.md | pendiente |
+
+**ETAPA 1:** U01 U04 U06
+**ETAPA 2:** U02
+**ETAPA 3:** U03
+**ETAPA 4:** U05
