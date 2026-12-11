@@ -59,3 +59,26 @@ Y el G3 escrito con preguntas concretas y un responsable. **En este proyecto eso
 es el ejemplo más caro del repo:** las cinco cosas que aparecieron al jugarlo en el primer
 minuto no estaban rotas según los 54 tests en verde. Las preguntas quedaron escritas, sin
 marcar, en `PLAN.md`.
+
+## Decisiones cerradas
+
+Escritas el 2026-12-11, igual que el resto de este encargo: después del plan. No son respuestas
+a preguntas que el plan haya devuelto, sino las que el plan ya tomó, copiadas de
+`PLAN.md` § «Decisiones tomadas» (y de § «Segunda vuelta» la última) para que el encargo las
+tenga escritas y nadie vuelva a abrirlas.
+
+1. **Biblioteca estándar únicamente**, Python 3.11 o más nuevo, sin pygame
+   (`PLAN.md`, «Decisiones tomadas», 1.ª viñeta).
+2. **Núcleo sin E/S**: `laberinto`, `entidades` y `juego` no imprimen ni leen teclado; todo lo
+   visual está en `render.py` (2.ª viñeta).
+3. **Coordenadas `(fila, columna)`**, enteras, origen arriba a la izquierda, siempre en ese
+   orden (3.ª viñeta).
+4. **El tiempo avanza por turnos (`tick`)**, no por reloj: un tick mueve a todos una celda
+   (4.ª viñeta).
+5. **Los fantasmas persiguen con distancia Manhattan**, eligiendo la celda válida que más los
+   acerca, con desempate estable; sin pathfinding (5.ª viñeta).
+6. **El mapa se escribe como texto** en `mapas/clasico.txt`, no en código (6.ª viñeta).
+7. **La fila 9 del mapa es el túnel**: sus extremos están abiertos y el movimiento envuelve; el
+   resto de las filas tiene pared en los bordes (7.ª viñeta).
+8. **Cuatro fantasmas, con personalidad y huida**: la segunda vuelta revisó «todos usan la misma
+   estrategia» del objetivo original (`PLAN.md`, «Segunda vuelta», T10).

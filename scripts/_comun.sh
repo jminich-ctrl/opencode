@@ -2184,6 +2184,10 @@ huella_de_falla() {
 # acumula y la máquina se degrada sin que nadie relacione una cosa con la otra.
 con_limite() {
   local segundos="$1"; shift
+  # En base 10 explícita: «08» o «09» en bash son octales inválidos y la resta del último tramo
+  # abortaba al guardián (revisión G2 de Codex). Un límite que no es un número no es un límite.
+  case "$segundos" in ''|*[!0-9]*) echo "con_limite: límite inválido «$segundos»" >&2; return 2 ;; esac
+  segundos=$((10#$segundos))
   local pid guardian rc disparo
   # La marca de que el guardián cortó. Sin ella (revisión G2 de Codex, 2026-12-11): al morir el
   # líder por el TERM, `wait` volvía, se mataba al guardián antes de su KILL y un hijo que
@@ -2215,9 +2219,13 @@ con_limite() {
     #
     # El costo de aflojar es real —cada cuelgue verdadero cuesta 90s en vez de 45— y es
     # barato al lado de un día de diagnóstico contra evidencia que uno mismo borró.
-    local t=0 quieto=0 tam_anterior=-1 tam conex=0
+    # El tramo es de 15 s salvo el último, que es lo que falta hasta el límite. Con tramos
+    # fijos el corte se redondeaba hacia arriba al múltiplo de 15: `con_limite 20` cortaba a
+    # los 30, y `con_limite 1` a los 15 (U04, 2026-12-11).
+    local t=0 quieto=0 tam_anterior=-1 tam conex=0 paso
     while [ "$t" -lt "$segundos" ]; do
-      sleep 15; t=$((t+15))
+      paso=15; [ $((segundos-t)) -lt "$paso" ] && paso=$((segundos-t))
+      sleep "$paso"; t=$((t+paso))
       kill -0 "$pid" 2>/dev/null || exit 0
       if [ -n "${LOG_VIGILADO:-}" ]; then
         tam="$(wc -c < "$LOG_VIGILADO" 2>/dev/null || echo 0)"
@@ -2227,7 +2235,7 @@ con_limite() {
         # contó que cortó el stream»: medido, en ese caso el log queda en 61 bytes.
         [ "${tam:-0}" -lt "$UMBRAL_ARRANQUE" ] && limite_quieto="$ARRANQUE"
         if [ "$tam" = "$tam_anterior" ]; then
-          quieto=$((quieto+15))
+          quieto=$((quieto+paso))
           if [ "$quieto" -ge "$limite_quieto" ]; then
             # Callado no es lo mismo que colgado. Antes de matar, se mira si el grupo
             # todavía tiene una conexión abierta: si la tiene, está esperando al modelo
@@ -2290,6 +2298,9 @@ con_limite() {
   fi
   kill "$guardian" 2>/dev/null
   wait "$guardian" 2>/dev/null
+  # Un 142 que el comando devolvió por su cuenta no es un corte nuestro: se informa como 1 para
+  # que quien llama no lo lea como «límite alcanzado» (revisión G2 de Codex).
+  [ "$rc" = 142 ] && return 1
   return "$rc"
 }
 
