@@ -28,7 +28,12 @@ modelo, prompt = sys.argv[1], sys.stdin.read()
 # intento 48 veces. Determinismo para medir, diversidad para buscar — y nunca sin saber cuál
 # de los dos se está usando.
 TEMPERATURA = float(os.environ.get("TEMPERATURA", "0"))
-cuerpo = json.dumps({"model": modelo, "max_tokens": 400,
+# MAX_TOKENS por ENV. Medido el 2026-12-10 con cinco modelos de NVIDIA (Nemotron Ultra, Super,
+# Lightning, Mistral Large 4): con 400, los que razonan antes de contestar se los gastan pensando y
+# devuelven `content: null`; el script moría con «'NoneType' object has no attribute 'strip'», un
+# rojo que acusaba al script en vez de decir que faltó presupuesto.
+MAX_TOKENS = int(os.environ.get("MAX_TOKENS", "400"))
+cuerpo = json.dumps({"model": modelo, "max_tokens": MAX_TOKENS,
                      "temperature": TEMPERATURA,
                      "messages": [{"role": "user", "content": prompt}]}).encode()
 pedido = urllib.request.Request(base + "/chat/completions", data=cuerpo, headers={
@@ -41,6 +46,11 @@ try:
     # que la sonda de 45s contra un arranque de 91-106s, que ya nos costó tres lanzamientos.
     with urllib.request.urlopen(pedido, timeout=int(os.environ.get("PACIENCIA", "400"))) as r:
         d = json.load(r)
-    print(d["choices"][0]["message"]["content"].strip())
+    eleccion = d["choices"][0]
+    texto = eleccion["message"].get("content")
+    if not texto:
+        sys.exit(f"sin respuesta: el modelo no devolvió texto (finish_reason={eleccion.get('finish_reason')}); "
+                 f"si es «length», subí MAX_TOKENS (hoy {MAX_TOKENS})")
+    print(texto.strip())
 except Exception as e:
     print("ERROR:", e, file=sys.stderr); raise SystemExit(1)
