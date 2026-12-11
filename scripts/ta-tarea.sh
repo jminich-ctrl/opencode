@@ -42,6 +42,11 @@
 set -u
 export PYTHONDONTWRITEBYTECODE=1
 AQUI="$(cd "$(dirname "$0")" && pwd)"
+# El techo de cada agente es `con_limite` del método (sólo el límite total: sin LOG_VIGILADO no
+# vigila inactividad, igual que el `perl alarm` con que se midió). La diferencia es que mata el
+# GRUPO de procesos: con `alarm` moría opencode y quedaban sus hijos —el 2026-12-11 había un
+# servidor de prueba de un agente, huérfano desde hacía 5 días, al 84 % de CPU—.
+. "$AQUI/_comun.sh"; unset LOG_VIGILADO
 P="$(cd "${1:?falta el proyecto}" && pwd)"
 REINTENTOS_ARQ="${REINTENTOS_ARQ:-2}"; LIMITE_ARQ="${LIMITE_ARQ:-1800}"
 ARQ_MOTOR="${ARQ_MOTOR:-claude}"; MODELO_ARQ="${MODELO_ARQ:-claude-opus-5-5}"
@@ -142,11 +147,11 @@ No leas nada fuera de este directorio.$traza"
       [ "$rep" = 0 ] || { rm -rf "${copia:?}"; cp -R "$P" "$copia"; rm -rf "$copia/.git"; }
       if [ "$ARQ_MOTOR" = "opencode" ]; then
         # ARQ_OPENCODE_CONFIG vale sólo para el arquitecto: el ejecutor sigue con su config.
-        ( cd "$copia" && env ${ARQ_OPENCODE_CONFIG:+OPENCODE_CONFIG="$ARQ_OPENCODE_CONFIG"} \
-            perl -e 'alarm shift; exec @ARGV' "$LIMITE_ARQ" opencode run --agent build \
+        ( cd "$copia" && con_limite "$LIMITE_ARQ" \
+            env ${ARQ_OPENCODE_CONFIG:+OPENCODE_CONFIG="$ARQ_OPENCODE_CONFIG"} opencode run --agent build \
             --model "$MODELO_ARQ" "$pedido" < /dev/null > "$LOGS/$id-arquitecto$intento.log" 2>&1 )
       else
-        ( cd "$copia" && perl -e 'alarm shift; exec @ARGV' "$LIMITE_ARQ" claude -p "$pedido" \
+        ( cd "$copia" && con_limite "$LIMITE_ARQ" claude -p "$pedido" \
             --model "$MODELO_ARQ" --permission-mode acceptEdits \
             --allowedTools "Read" "Write" "Edit" "Glob" "Grep" "Bash(python3:*)" "Bash(ls:*)" \
             < /dev/null > "$LOGS/$id-arquitecto$intento.log" 2>&1 )

@@ -26,6 +26,11 @@ ORIGEN="$(cd "${1:?falta el checkout}" && pwd)"; ID="${2:?falta la tarea}"
 OBJ="${3:?falta el objetivo}"; TEST="${4:?falta el test}"; SAL="${5:?falta la salida}"
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 # Una falla de ColabHive (salida degenerada, error de API) no gasta un intento del agente.
+# El techo de cada agente es `con_limite` del método (sólo el límite total: sin LOG_VIGILADO no
+# vigila inactividad, igual que el `perl alarm` con que se midió). La diferencia es que mata el
+# GRUPO de procesos: con `alarm` moría opencode y quedaban sus hijos —el 2026-12-11 había un
+# servidor de prueba de un agente, huérfano desde hacía 5 días, al 84 % de CPU—.
+. "$AQUI/_comun.sh"; unset LOG_VIGILADO
 . "$AQUI/_plataforma.sh"
 INTENTOS="${INTENTOS:-3}"; LIMITE="${LIMITE_AGENTE:-1200}"
 # OBJETIVOS: todos los archivos de la tarea (coma o espacio), si son más de uno.
@@ -78,7 +83,7 @@ Corregí eso. Para ver el detalle podés correr un módulo solo ('python3 -m uni
 $(cat "$ENUNCIADO")"
   t0=$(date +%s)
   intento_de_agente "$SAL/intento$intento.log" veredicto \
-    perl -e 'alarm shift; exec @ARGV' "$LIMITE" opencode run --agent ejecutor "$pedido" < /dev/null
+    con_limite "$LIMITE" opencode run --agent ejecutor "$pedido" < /dev/null
   # IMPOSIBLE (AGENTS.md regla 7): el ejecutor dice que la tarea se contradice. No es una falla
   # y no se reintenta: reintentar le pide que haga pasar un test que él dice que no se puede.
   imp="$(sed 's/\x1b\[[0-9;]*m//g' "$SAL/intento$intento.log" 2>/dev/null | grep -m1 -E '^[[:space:]]*IMPOSIBLE:' | sed -E 's/^[[:space:]]*IMPOSIBLE:[[:space:]]*//' | cut -c1-200)"
