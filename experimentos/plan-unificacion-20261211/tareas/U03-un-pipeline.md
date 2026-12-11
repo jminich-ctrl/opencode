@@ -16,6 +16,12 @@
   (`_ensayo_agente.sh`) contesta también el pedido del arquitecto (`ARQ_MOTOR=opencode`): escribe
   el test con las claves del ensayo, una referencia, y no agrega decisiones.
   `GRUPOS=1` cumple → cierra las 3; `COMPORTAMIENTO=miente` → se detiene sin cerrar.
+- [C5] Con autor arquitecto, una tarea que queda roja en la etapa SÓLO por mutantes vivos del paso
+  4b (huella repetida, punto muerto) vuelve UNA vez al arquitecto: `escribir-tests.sh` se relanza
+  para esa tarea con el motivo (los mutantes vivos, del log del gate) y la consigna «si el contrato
+  pide esa conducta, agregá la aserción; si no, decilo en tus decisiones», y después el ejecutor
+  otra vez. Si vuelve a quedar roja, la etapa para con ese diagnóstico. (METODO.md §G1, «El paso 4
+  es grueso; mutar es fino».)
 - [C4] `pruebas/test_ta_tarea.py` sale o se reescribe para el pipeline; `test_camino_por_omision.py`
   verifica que por omisión `escribir-tests.sh` recibe `AUTOR_TESTS=arquitecto` y con
   `METODO_TESTS=autor-chico`, `chico`.
