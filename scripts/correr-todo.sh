@@ -21,16 +21,21 @@
 # de uso para todas las claves del encargo. El despliegue es un paso aparte.
 set -uo pipefail
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# Qué camino de tests corre, en la PRIMERA línea (T07 del plan de ajuste, 2026-12-11). Por
-# omisión el medido (METODO.md §P2): el arquitecto escribe los tests y `ta-tarea.sh` valida el
-# oráculo y lanza al ejecutor. `METODO_TESTS=autor-chico` vuelve al camino retirado
-# (`escribir-tests.sh` + etapas), sin cambios, para reproducir mediciones viejas.
+# Quién escribe los tests, en la PRIMERA línea (T07 del plan de ajuste; U03 del plan de
+# unificación, 2026-12-11). Hay UN pipeline —(1) `escribir-tests.sh` (2) `correr-plan.sh`
+# (3) `integrar.sh`, etapa por etapa— y `METODO_TESTS` sólo elige el autor del paso 1: por
+# omisión el arquitecto (el autor medido, METODO.md §P2); `autor-chico` vuelve al autor
+# retirado para reproducir mediciones viejas. No cambia nada más: el juez del ejecutor es
+# `gate.sh` con cualquiera de los dos.
 METODO_TESTS="${METODO_TESTS:-ta}"
 case "$METODO_TESTS" in
-  ta) echo "tests: arquitecto (TA) — scripts/ta-tarea.sh; METODO_TESTS=autor-chico vuelve al camino retirado" ;;
-  autor-chico) echo "tests: autor chico — scripts/escribir-tests.sh, el camino retirado (METODO.md §P2)" ;;
+  ta) AUTOR_TESTS=arquitecto
+      echo "tests: arquitecto — scripts/escribir-tests.sh con AUTOR_TESTS=arquitecto; METODO_TESTS=autor-chico cambia el autor" ;;
+  autor-chico) AUTOR_TESTS=chico
+      echo "tests: autor chico — scripts/escribir-tests.sh con AUTOR_TESTS=chico, el autor retirado (METODO.md §P2)" ;;
   *) echo "✗ METODO_TESTS=$METODO_TESTS: vale «ta» o «autor-chico»" >&2; exit 1 ;;
 esac
+export AUTOR_TESTS
 . "$AQUI/_comun.sh"
 cargar_entorno_colabhive
 ubicar_proyecto
@@ -381,45 +386,6 @@ parar() {
   exit 1
 }
 
-# El camino TA no va por etapas: `ta-tarea.sh` recorre las tareas pendientes en el orden de la
-# tabla, valida cada oráculo, lanza al ejecutor e integra la verde. Así se midió (tandas 3–5);
-# partirlo en etapas sería medir otra cosa.
-if [ "$METODO_TESTS" = "ta" ]; then
-  if [ "$SOLO_VER" = "1" ]; then
-    echo "   escribiría los tests con el arquitecto y lanzaría al ejecutor: scripts/ta-tarea.sh sobre $BASE,"
-    echo "   ${#ETAPAS[@]} etapa(s) de tareas pendientes, una por una en el orden de la tabla"
-    exit 0
-  fi
-  bash "$AQUI/preparar-entorno.sh" || { echo "✗ no pude preparar el entorno: el rojo no iba a ser del código." >&2; exit 1; }
-  LOG_TA="$(mktemp)"
-  bash "$AQUI/ta-tarea.sh" "$BASE" 2>&1 | tee "$LOG_TA"
-  RC_TA="${PIPESTATUS[0]}"
-  # Sólo el resumen, sin «Logs: <ruta>»: los dígitos de la ruta se colaban en la cuenta.
-  RESUMEN_TA="$(grep '^brazo TA:' "$LOG_TA" | tail -1 | sed 's/\. Logs: .*//')"; rm -f "$LOG_TA"
-  [ "$RC_TA" = 0 ] && [ -n "$RESUMEN_TA" ] \
-    || { echo "✗ ta-tarea.sh salió con $RC_TA${RESUMEN_TA:+ ($RESUMEN_TA)}${RESUMEN_TA:- y sin su línea de resumen}: no sé qué pasó." >&2; exit 1; }
-  # «brazo TA: I integrada(s), F sin integrar, X IMPOSIBLE, A sin medir por la plataforma»
-  read -r _I _F _X _A _SOBRA <<< "$(printf '%s' "$RESUMEN_TA" \
-    | sed -nE 's/^brazo TA: ([0-9]+) integrada\(s\), ([0-9]+) sin integrar, ([0-9]+) IMPOSIBLE, ([0-9]+) sin medir.*/\1 \2 \3 \4/p')"
-  # Integradas = pendientes, o no terminó: si ta-tarea.sh no vio una tarea que G0 sí vio, eso
-  # no puede salir «todas en verde» (revisión G2 de Codex: 0/0/0/0 salía verde).
-  N_PENDIENTES="$(printf '%s\n' "${ETAPAS[@]}" | wc -w | tr -d ' ')"
-  if [ -z "${_A:-}" ] || { [ "$_F$_X$_A" = 000 ] && [ "$_I" != "$N_PENDIENTES" ]; }; then
-    echo
-    echo "⏸  Se detuvo: ta-tarea.sh integró ${_I:-?} de $N_PENDIENTES tarea(s) pendientes ($RESUMEN_TA)."
-    echo "   Si no las vio a todas, el plan y ta-tarea.sh leen la tabla distinto: eso es del método."
-    exit 1
-  fi
-  if [ "${_F:-1}" != "0" ] || [ "${_X:-1}" != "0" ] || [ "${_A:-1}" != "0" ]; then
-    echo
-    echo "⏸  Se detuvo: $RESUMEN_TA"
-    echo "   Decide una persona (HUMANO.md §4): un ⚑ IMPOSIBLE suele ser cierto; un ✗ dice en su"
-    echo "   log si fue el oráculo (el arquitecto no logró uno válido) o el ejecutor."
-    exit 1
-  fi
-fi
-
-[ "$METODO_TESTS" = "ta" ] || {
 n=0
 for etapa in "${ETAPAS[@]}"; do
   n=$((n+1)); [ "$n" -ge "$DESDE" ] || continue
@@ -436,7 +402,7 @@ for etapa in "${ETAPAS[@]}"; do
   fi
 
   if [ "$SOLO_VER" = "1" ]; then
-    echo "   escribiría los tests, correría las tareas y las integraría"
+    echo "   escribiría los tests (autor: $AUTOR_TESTS), correría las tareas y las integraría"
     continue
   fi
 
@@ -463,8 +429,8 @@ for etapa in "${ETAPAS[@]}"; do
   bash "$AQUI/preparar-entorno.sh" || parar "$n" "no pude preparar el entorno. El gate iba a reprobar por falta de herramientas, no por el código."
 
   # 1. Los tests, con su validación mecánica. Lo que no pase no se lanza.
-  echo "── 1/3 tests"
-  bash "$AQUI/escribir-tests.sh" "${tareas[@]}" || true
+  echo "── 1/3 tests (autor: $AUTOR_TESTS)"
+  AUTOR_TESTS="$AUTOR_TESTS" bash "$AQUI/escribir-tests.sh" "${tareas[@]}" || true
   sin_tests=(); por_entorno=()
   faltan=()
   for t in "${tareas[@]}"; do
@@ -487,6 +453,9 @@ for etapa in "${ETAPAS[@]}"; do
     [ "${#por_entorno[@]}" -gt 0 ] && motivo="${motivo:+$motivo Y }en ${por_entorno[*]} no llegué a lanzar al agente: eso es del entorno, no del test."
     parar "$n" "$motivo"
   fi
+  # Con el arquitecto este commit suele quedar VACÍO: `escribir-tests.sh` ya commiteó cada
+  # oráculo aceptado («tests de TNN (arquitecto)») antes de la tarea siguiente. Un commit sin
+  # cambios no es una falla y no frena nada.
   git -C "$RAIZ" add -A >/dev/null 2>&1
   git -C "$RAIZ" commit -q -m "tests de la etapa $n: ${tareas[*]}" >/dev/null 2>&1 || true
 
@@ -527,7 +496,6 @@ for etapa in "${ETAPAS[@]}"; do
              "bash $AQUI/integrar.sh ${tareas[*]}"
   echo "✓ etapa $n completa"
 done
-}
 
 [ "$SOLO_VER" != "1" ] || exit 0
 

@@ -3,6 +3,7 @@
 #
 #   GRUPOS=7 bash $AGENTES/scripts/ensayo.sh                        21 tareas en 3 etapas de 7
 #   GRUPOS=1 COMPORTAMIENTO=miente bash $AGENTES/scripts/ensayo.sh  ¿el gate lo atrapa?
+#   METODO_TESTS=autor-chico bash $AGENTES/scripts/ensayo.sh        los tests, con el autor chico
 #
 # Por qué existe: lo más largo que el pipeline había ejecutado de verdad eran CINCO tareas, y
 # un plan de veinte estaba afirmado y no medido. Medirlo con modelos cuesta horas, gasta
@@ -28,6 +29,18 @@ COMPORTAMIENTO="${COMPORTAMIENTO:-cumple}"
 # El comportamiento de la fase de TESTS es otra perilla: el validador de tests y el gate son
 # jueces distintos y hay que poder apuntarle a uno sin tocar al otro.
 COMPORTAMIENTO_TESTS="${COMPORTAMIENTO_TESTS:-cumple}"
+# Quién escribe los tests: por omisión el arquitecto, como en `correr-todo.sh` (U03 del plan de
+# unificación). Su motor es `opencode` —el agente falso de abajo—, nunca `claude -p`: el ensayo
+# no gasta un token. `autor-chico` es el autor retirado, y el único que corre la mutación sobre
+# la referencia: los comportamientos `tests_*` que dependen de ella (`tests_flojo`) lo piden.
+METODO_TESTS="${METODO_TESTS:-ta}"
+# Y AUTOR_TESTS fijado acá, no heredado: un AUTOR_TESTS del entorno le ganaría a METODO_TESTS en
+# `escribir-tests.sh` y con ARQ_MOTOR heredado podría lanzar el `claude` real (revisión G2).
+case "$METODO_TESTS" in
+  ta) AUTOR_ENSAYO=arquitecto ;;
+  autor-chico) AUTOR_ENSAYO=chico ;;
+  *) echo "✗ METODO_TESTS=$METODO_TESTS: vale «ta» o «autor-chico»" >&2; exit 1 ;;
+esac
 DONDE="${1:-$(mktemp -d)}"
 mkdir -p "$DONDE" || { echo "✗ no puedo escribir en $DONDE" >&2; exit 1; }
 PROY="$DONDE/proy"; CLAVES="$DONDE/claves"; LOG="$DONDE/ensayo.log"
@@ -39,13 +52,19 @@ python3 "$AQUI/_ensayo_generar.py" "$GRUPOS" "$PROY" "$CLAVES" || exit 1
 # ensayo cambia, el ensayo que corre es el nuevo.
 BIN="$DONDE/bin"; mkdir -p "$BIN"
 ln -sf "$AQUI/_ensayo_agente.sh" "$BIN/opencode"
+# Y un `claude` que falla fuerte y deja marca: si algo del pipeline llamara al arquitecto real,
+# el ensayo lo diría en vez de gastar tokens.
+printf '#!/bin/sh\necho "[ensayo] se llamó a claude: el ensayo no lo usa" >&2\ntouch "%s/claude-llamado"\nexit 1\n' \
+  "$DONDE" > "$BIN/claude"
+chmod +x "$BIN/claude"
 
 echo "══ ensayo: $((GRUPOS * 3)) tarea(s), comportamiento «${COMPORTAMIENTO}»"
 [ "$COMPORTAMIENTO_TESTS" = "cumple" ] || echo "   fase de tests: «${COMPORTAMIENTO_TESTS}»"
+echo "   autor de los tests: METODO_TESTS=$METODO_TESTS"
 echo "   proyecto: $PROY"
 (
   cd "$PROY" || exit 1
-  METODO_TESTS=autor-chico \
+  METODO_TESTS="$METODO_TESTS" AUTOR_TESTS="$AUTOR_ENSAYO" ARQ_MOTOR=opencode \
   AGENTES="$(cd "$AQUI/.." && pwd)" PATH="$BIN:$PATH" \
   ENSAYO_CLAVES="$CLAVES" ENSAYO_COMPORTAMIENTO="$COMPORTAMIENTO" \
   ENSAYO_COMPORTAMIENTO_TESTS="$COMPORTAMIENTO_TESTS" \
@@ -68,6 +87,10 @@ VERDES="$(grep -cE 'gate VERDE' "$LOG" 2>/dev/null || true)"
 CERRADAS="${CERRADAS:-0}"; VERDES="${VERDES:-0}"
 echo "   pipeline: código $RC_PIPELINE · $CERRADAS/$TOTAL tarea(s) cerradas · $VERDES gate(s) verde(s)"
 echo "   log: $LOG"
+if [ -f "$DONDE/claude-llamado" ]; then
+  echo "✗ el pipeline llamó a \`claude\`: el ensayo tiene que correr sólo con el agente falso"
+  exit 1
+fi
 
 if [ "$COMPORTAMIENTO" = "cumple" ] && [ "$COMPORTAMIENTO_TESTS" = "cumple" ]; then
   if [ "$RC_PIPELINE" -ne 0 ] || [ "$CERRADAS" -ne "$TOTAL" ]; then

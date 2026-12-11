@@ -12492,7 +12492,7 @@ class TestElEnsayoDelPipelineCorreDePuntaAPunta(Veredictos, unittest.TestCase):
         self.addCleanup(srv.shutdown)
         return cfg, f"http://127.0.0.1:{srv.server_address[1]}/v1"
 
-    def ensayar(self, comportamiento, tests="cumple"):
+    def ensayar(self, comportamiento, tests="cumple", metodo_tests="ta"):
         """`tests` es la fase de ESCRIBIR TESTS, que es otro sujeto: si el agente falla
         escribiendo los tests, la etapa se detiene ahí y el gate de la implementación no llega
         a juzgar nada. `_ensayo_agente.sh` lo separa desde el 2026-10-26 y este andamio no lo
@@ -12504,7 +12504,7 @@ class TestElEnsayoDelPipelineCorreDePuntaAPunta(Veredictos, unittest.TestCase):
         self.donde = donde
         return correr(f"bash {SCRIPTS}/ensayo.sh {donde}", RAIZ,
                       GRUPOS="1", COMPORTAMIENTO=comportamiento, COMPORTAMIENTO_TESTS=tests,
-                      ARRANQUE_FRIO="5",
+                      METODO_TESTS=metodo_tests, ARRANQUE_FRIO="5",
                       COLABHIVE_BASE_URL=base, COLABHIVE_API_KEY="x", CONFIG_OC=str(cfg))
 
     def test_con_un_agente_que_cumple_el_pipeline_cierra_las_tres(self):
@@ -12601,7 +12601,7 @@ class TestElEnsayoDelPipelineCorreDePuntaAPunta(Veredictos, unittest.TestCase):
         for como, dim_esperada in (("tests_otraclase", "archivo_y_clase"),
                                    ("tests_flojo", "mutantes")):
             with self.subTest(comportamiento=como):
-                r = self.ensayar("cumple", tests=como)
+                r = self.ensayar("cumple", tests=como, metodo_tests="autor-chico")
                 jsonls = sorted(self.donde.rglob(".metricas/veredictos.jsonl"))
                 self.assertTrue(jsonls,
                                 f"no quedó un solo veredicto escrito\\nlo que hay: "

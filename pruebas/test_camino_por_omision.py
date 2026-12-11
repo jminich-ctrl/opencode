@@ -1,11 +1,15 @@
-"""T07 del plan de ajuste: correr-todo.sh corre por omisión el camino TA (METODO.md §P2).
+"""U03 del plan de unificación: correr-todo.sh corre UN pipeline (METODO.md §P2).
 
-Copia scripts/ a un directorio temporal y reemplaza los dos caminos —ta-tarea.sh y
-escribir-tests.sh— por falsos que dejan una marca; también correr-plan.sh y
-preparar-entorno.sh, para que ninguna corrida lance agentes. Un `claude` y un `opencode`
-falsos en el PATH fallan fuerte si algo los llama igual.
+Etapa por etapa: (1) escribir-tests.sh (2) correr-plan.sh (3) integrar.sh. `METODO_TESTS` sólo
+elige quién escribe los tests, y llega a escribir-tests.sh como `AUTOR_TESTS`.
+
+Copia scripts/ a un directorio temporal y reemplaza escribir-tests.sh, correr-plan.sh,
+integrar.sh y preparar-entorno.sh por falsos que dejan una marca, para que ninguna corrida
+lance agentes. También deja un ta-tarea.sh falso: el camino viejo, que ya no se llama. Un
+`claude` y un `opencode` falsos en el PATH fallan fuerte si algo los llama igual.
 """
 import os
+import pathlib
 import shutil
 import sys
 import tempfile
@@ -15,14 +19,20 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_metodo as tm  # noqa: E402  — el andamio compartido, no sus clases
 
 FALSOS = {
+    # El camino retirado: si correr-todo.sh lo llamara, quedaría la marca.
     "ta-tarea.sh": 'echo "$1" > "$MARCAS/ta"\n'
-                   # Con dígitos en la ruta de logs, como cualquier ruta real (revisión G2).
-                   'echo "brazo TA: 1 integrada(s), 0 sin integrar, 0 IMPOSIBLE, 0 sin medir por la plataforma. '
-                   'Logs: /tmp/Proyecto 7/ta-logs"\n',
-    "escribir-tests.sh": 'echo "$@" > "$MARCAS/autor-chico"\n',
-    # El cálculo de etapas (SOLO_ETAPAS=1) lo sigue haciendo el real; lanzar tareas, no.
+                   'echo "brazo TA: 1 integrada(s), 0 sin integrar, 0 IMPOSIBLE, 0 sin medir por la plataforma."\n',
+    # Registra QUIÉN escribe (lo que llega en AUTOR_TESTS) y para qué tareas.
+    "escribir-tests.sh": 'echo "${AUTOR_TESTS:-<sin AUTOR_TESTS>} $*" > "$MARCAS/escribir-tests"\n',
+    # El cálculo de etapas (SOLO_ETAPAS=1) lo sigue haciendo el real. Lanzar tareas, no: deja el
+    # log del gate de cada tarea con el código que pida VEREDICTO_FALSO (0 = verde).
     "correr-plan.sh": '[ "${SOLO_ETAPAS:-}" = 1 ] && exec bash "$(dirname "$0")/correr-plan.real.sh" "$@"\n'
+                      'echo "$*" > "$MARCAS/correr-plan"\n'
+                      'raiz="$(git rev-parse --show-toplevel)"\n'
+                      'for t in "$@"; do mkdir -p "$raiz/../trabajo-$t"\n'
+                      '  printf "=== rc=%s\\n=== fin x\\n" "${VEREDICTO_FALSO:-0}" > "$raiz/../trabajo-$t/.tarea.log"; done\n'
                       "exit 0\n",
+    "integrar.sh": 'echo "$*" > "$MARCAS/integrar"\n',
     "preparar-entorno.sh": "exit 0\n",
 }
 
@@ -32,6 +42,8 @@ class TestCaminoPorOmision(unittest.TestCase):
         self.p = tm.Proyecto()
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
+        # Los logs que deja el correr-plan.sh falso, al lado del repo de juguete.
+        self.addCleanup(shutil.rmtree, str(self.p.repo.parent / "trabajo-T01"), True)
         self.scripts = os.path.join(self.d, "scripts")
         shutil.copytree(tm.SCRIPTS, self.scripts)
         shutil.copy(os.path.join(self.scripts, "correr-plan.sh"),
@@ -67,72 +79,73 @@ class TestCaminoPorOmision(unittest.TestCase):
 
     def correr(self, **env):
         cfg, base = self.plataforma_falsa()
+        env.setdefault("AUTOR_TESTS", "")      # lo que traiga quien corre la suite no cuenta
         r = tm.correr(f'bash "{self.scripts}/correr-todo.sh"', self.p.dir, AUTONOMO_LOCAL=1,
                       MARCAS=self.marcas, PATH=self.bin + os.pathsep + os.environ["PATH"],
                       COLABHIVE_BASE_URL=base, COLABHIVE_API_KEY="x", CONFIG_OC=str(cfg),
                       ARRANQUE_FRIO=5, **env)
-        self.assertEqual(sorted(os.listdir(self.marcas)) and
-                         [m for m in os.listdir(self.marcas) if m in ("claude", "opencode")], [],
+        self.assertEqual([m for m in os.listdir(self.marcas) if m in ("claude", "opencode")], [],
                          f"se llamó a un agente real:\n{r.stdout[-1500:]}{r.stderr[-800:]}")
         return r
 
-    def test_sin_variable_corre_el_arquitecto(self):
-        """[C1][C4] Por omisión: ta-tarea.sh sobre el proyecto, y la primera línea lo dice."""
+    def marca(self, nombre):
+        ruta = os.path.join(self.marcas, nombre)
+        return pathlib.Path(ruta).read_text().strip() if os.path.exists(ruta) else None
+
+    def test_por_omision_escribir_tests_recibe_al_arquitecto(self):
+        """[C1][C4] Sin variable: escribir-tests.sh con AUTOR_TESTS=arquitecto, después
+        correr-plan.sh e integrar.sh con la etapa, y la primera línea dice el autor. El commit
+        «tests de la etapa» queda vacío (el autor no cambió nada) y eso no frena."""
         r = self.correr()
-        self.assertTrue(r.stdout.startswith("tests: arquitecto (TA)"), r.stdout[:300])
-        self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr[-800:])
+        salida = r.stdout[-1500:] + r.stderr[-800:]
+        self.assertTrue(r.stdout.startswith("tests: arquitecto — scripts/escribir-tests.sh"),
+                        r.stdout[:300])
+        self.assertEqual(self.marca("escribir-tests"), "arquitecto T01", salida)
+        self.assertEqual(self.marca("correr-plan"), "T01", salida)
+        self.assertEqual(self.marca("integrar"), "T01", salida)
+        self.assertIsNone(self.marca("ta"), "el camino TA salió: no se llama más")
+        self.assertEqual(r.returncode, 0, salida)
         self.assertIn("Todas las etapas en verde", r.stdout)
-        self.assertTrue(os.path.exists(os.path.join(self.marcas, "ta")),
-                        f"no corrió ta-tarea.sh:\n{r.stdout[-1500:]}{r.stderr[-800:]}")
-        self.assertFalse(os.path.exists(os.path.join(self.marcas, "autor-chico")))
-        with open(os.path.join(self.marcas, "ta")) as f:
-            self.assertEqual(os.path.realpath(f.read().strip()), os.path.realpath(self.p.dir))
 
-    def test_autor_chico_vuelve_al_camino_viejo(self):
-        """[C2][C4] METODO_TESTS=autor-chico: escribir-tests.sh con las tareas de la etapa."""
+    def test_autor_chico_cambia_solo_el_autor(self):
+        """[C1][C4] METODO_TESTS=autor-chico: escribir-tests.sh recibe AUTOR_TESTS=chico y el
+        resto del pipeline es el mismo."""
         r = self.correr(METODO_TESTS="autor-chico")
+        salida = r.stdout[-1500:] + r.stderr[-800:]
         self.assertTrue(r.stdout.startswith("tests: autor chico"), r.stdout[:300])
-        self.assertTrue(os.path.exists(os.path.join(self.marcas, "autor-chico")),
-                        f"no corrió escribir-tests.sh:\n{r.stdout[-1500:]}{r.stderr[-800:]}")
-        self.assertFalse(os.path.exists(os.path.join(self.marcas, "ta")))
-        with open(os.path.join(self.marcas, "autor-chico")) as f:
-            self.assertEqual(f.read().split(), ["T01"])
+        self.assertEqual(self.marca("escribir-tests"), "chico T01", salida)
+        self.assertEqual(self.marca("correr-plan"), "T01", salida)
+        self.assertEqual(self.marca("integrar"), "T01", salida)
+        self.assertIsNone(self.marca("ta"))
+        self.assertEqual(r.returncode, 0, salida)
 
-    def test_cero_integradas_de_una_pendiente_no_es_verde(self):
-        """[C1] Si ta-tarea.sh no vio la tarea (0/0/0/0) correr-todo no dice que terminó."""
-        with open(os.path.join(self.scripts, "ta-tarea.sh"), "w") as f:
-            f.write('#!/usr/bin/env bash\necho "brazo TA: 0 integrada(s), 0 sin integrar, '
-                    '0 IMPOSIBLE, 0 sin medir por la plataforma. Logs: /tmp/x"\n')
-        r = self.correr()
+    def test_metodo_tests_manda_sobre_un_autor_tests_heredado(self):
+        """[C1] METODO_TESTS se traduce a AUTOR_TESTS: un AUTOR_TESTS del entorno no lo pisa."""
+        r = self.correr(METODO_TESTS="autor-chico", AUTOR_TESTS="arquitecto")
+        self.assertEqual(self.marca("escribir-tests"), "chico T01",
+                         r.stdout[-1500:] + r.stderr[-800:])
+
+    def test_una_tarea_roja_detiene_la_etapa_con_el_arquitecto(self):
+        """[C1] Con el arquitecto, el juez del ejecutor es el del pipeline: rojo, no integra."""
+        r = self.correr(VEREDICTO_FALSO="1")
         self.assertNotEqual(r.returncode, 0, r.stdout[-1500:])
-        self.assertIn("integró 0 de 1 tarea(s) pendientes", r.stdout)
+        self.assertEqual(self.marca("escribir-tests"), "arquitecto T01")
+        self.assertIn("quedaron en rojo: T01", r.stdout)
+        self.assertIsNone(self.marca("integrar"))
         self.assertNotIn("Todas las etapas en verde", r.stdout)
 
-    def test_ta_tarea_que_sale_con_error_detiene(self):
-        """[C1] Un ta-tarea.sh que muere no se lee como corrida terminada."""
-        with open(os.path.join(self.scripts, "ta-tarea.sh"), "w") as f:
-            f.write('#!/usr/bin/env bash\necho "brazo TA: 1 integrada(s), 0 sin integrar, '
-                    '0 IMPOSIBLE, 0 sin medir por la plataforma. Logs: /tmp/x"\nexit 3\n')
-        r = self.correr()
-        self.assertNotEqual(r.returncode, 0, r.stdout[-1500:])
-        self.assertIn("ta-tarea.sh salió con 3", r.stderr)
-
     def test_un_valor_desconocido_no_corre_nada(self):
-        """[C4] Un camino mal escrito no cae en silencio a ninguno de los dos."""
+        """[C1] Un autor mal escrito no cae en silencio a ninguno de los dos."""
         r = self.correr(METODO_TESTS="ta2")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("vale «ta» o «autor-chico»", r.stderr)
         self.assertEqual(os.listdir(self.marcas), [])
 
-    def test_el_resumen_con_una_falla_detiene_la_corrida(self):
-        """[C1] Si ta-tarea.sh deja algo sin integrar, correr-todo no dice «todas en verde»."""
-        with open(os.path.join(self.scripts, "ta-tarea.sh"), "w") as f:
-            f.write('#!/usr/bin/env bash\necho "brazo TA: 0 integrada(s), 1 sin integrar, '
-                    '0 IMPOSIBLE, 0 sin medir por la plataforma."\n')
-        r = self.correr()
-        self.assertNotEqual(r.returncode, 0, r.stdout[-1500:])
-        self.assertIn("Se detuvo: brazo TA: 0 integrada(s), 1 sin integrar", r.stdout)
-        self.assertNotIn("Todas las etapas en verde", r.stdout)
+    def test_el_camino_ta_ya_no_esta_en_scripts(self):
+        """[C2] ta-tarea.sh y _ta_implementar.sh salieron, y correr-todo.sh no los nombra."""
+        for nombre in ("ta-tarea.sh", "_ta_implementar.sh", "_ta_extraer_fallas.py", "_plataforma.sh"):
+            self.assertFalse((tm.SCRIPTS / nombre).exists(), f"scripts/{nombre} sigue")
+        self.assertNotIn("ta-tarea", (tm.SCRIPTS / "correr-todo.sh").read_text())
 
 
 if __name__ == "__main__":
