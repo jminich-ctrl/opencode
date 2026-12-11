@@ -10474,7 +10474,7 @@ class TestElCensoDeHallazgosSePuedeContar(unittest.TestCase):
     def tablas_con_estado(self):
         """(archivo, nº de columnas, [filas de hallazgo]) por cada tabla cuyo encabezado
         declare una columna `estado`."""
-        for f in sorted(RAIZ.glob("AUDITORIA-*.md")):
+        for f in sorted((RAIZ / "historia").glob("AUDITORIA-*.md")):
             cols, filas = None, []
             for linea in f.read_text().split("\n"):
                 if re.match(r"^\| *# *\|", linea):
@@ -10518,10 +10518,10 @@ class TestElCensoDeHallazgosSePuedeContar(unittest.TestCase):
         """El hermano concreto: que el párrafo del censo no afirme como cantidad de ABIERTOS un
         número que coincide con el TOTAL de hallazgos con letra. Es la forma exacta del error
         —un total escrito en el renglón de un subconjunto— y es barata de detectar."""
-        f = RAIZ / "AUDITORIA-20261126.md"
+        f = RAIZ / "historia" / "AUDITORIA-20261126.md"
         texto = f.read_text()
         ids = set()
-        for m in re.finditer(r"^\|\s*([A-D]\d{1,2})\s*\|", (RAIZ / "AUDITORIA-20261020.md").read_text(), re.M):
+        for m in re.finditer(r"^\|\s*([A-D]\d{1,2})\s*\|", (RAIZ / "historia" / "AUDITORIA-20261020.md").read_text(), re.M):
             ids.add(m.group(1))
         total = len(ids)
         self.assertGreater(total, 0, "no pude contar los hallazgos con letra del 20/10")
