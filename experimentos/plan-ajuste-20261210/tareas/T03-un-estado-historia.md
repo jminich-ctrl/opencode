@@ -3,7 +3,7 @@
 **Estado:** pendiente
 **Depende de:** T01
 **Archivos que podés tocar:** ESTADO.md, historia/, pruebas/test_metodo.py (sólo rutas de los archivos movidos), HANDOFF.md, HANDOFF-CONTINUACION-2026-12-03.md, AUDITORIA-20261019.md, AUDITORIA-20261020.md, AUDITORIA-20261026.md, AUDITORIA-20261126.md, PLAN-MEJORAS.md, PLAN-CONSISTENCIA-MODELOS.md, experimentos/fase2-ta-ESTADO.md
-**Prohibido tocar:** METODO.md, scripts/, pruebas/, plantillas/
+**Prohibido tocar:** METODO.md, scripts/, plantillas/
 
 ## Objetivo
 

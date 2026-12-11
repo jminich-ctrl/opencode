@@ -102,7 +102,9 @@ Es el **brazo TA**, el que se midió (fase 2 y tandas 3–5). Por cada tarea pen
    código y los tests; **decide** lo que el enunciado deja ambiguo y lo agrega al final del
    enunciado en «## Decisiones del arquitecto»; escribe el archivo de test de la tarea, con cada
    test citando el ítem del contrato que verifica ([C1], [C2]…), y una implementación de
-   referencia que **no se entrega**.
+   referencia que **no se entrega**. Puede corregir un test de una tarea anterior que el enunciado
+   nuevo vuelve obsoleto (un test que fija `<li>` cuando la tarea pide tarjetas): lo anota en sus
+   decisiones, viaja al tronco con el suyo y no puede perder métodos.
 2. **La validación del oráculo es mecánica**, y si falla vuelve al arquitecto con el motivo (hasta
    dos reintentos):
    - la referencia no toca archivos fuera de la tarea (si los necesita, el test pide algo que el
@@ -130,28 +132,12 @@ sigue usando el autor de tests chico de abajo.
   tests en un worktree y el gate se queda con los tests). Medido en la fase 2
   (`experimentos/preregistro-fase2-ta.md`): ese brazo (M) dio 5/10, lo mismo que un arnés mínimo de
   95 líneas y que la base sin tocar, e integró 0 tareas; en el banco del autor de tests el gate tiró
-  unos 20 tests válidos y aceptó uno inválido. Queda en `scripts/`, desenchufado, hasta que nada lo
-  llame.
+  unos 20 tests válidos y aceptó uno inválido. Sale del camino por omisión con T07 del plan de ajuste
+  (`METODO_TESTS=autor-chico` lo vuelve a traer, para reproducir mediciones) y queda en `scripts/`
+  hasta que nada lo llame: sus auxiliares los usan también el gate y la coherencia.
 - **La mutación como chequeo del oráculo.** Sobre el borrador del autor chico rechazaba tests válidos
-  (`experimentos/banco-tester/`); el brazo TA la descartó a propósito
+  y aceptó uno inválido (`experimentos/banco-tester/`); el brazo TA la descartó a propósito
   (`experimentos/plan-tests-del-arquitecto.md`). `mutar.py` sigue disponible.
-
-#### Qué está medido y qué no
-
-Todo con k=3 y un solo proyecto (el sitio de clasificados): es lo mejor que tenemos, no una ley.
-
-| pieza | evidencia | dónde |
-|---|---|---|
-| el arquitecto escribe los tests (TA) | **a favor**: +2/10 sobre el arnés mínimo y el método viejo en todas las corridas medibles | `experimentos/preregistro-fase2-ta.md` |
-| ejecutor Lightning en vez de Qwen | **a favor**: el mismo brazo pasó de 7/7/7 a 10/10/10 (confundido con el cambio de proveedor) | `experimentos/preregistro-tanda4-ta.md` |
-| arquitecto Nemotron Ultra en vez de Opus | **igual**: 10/8/10 contra 10/10/9 | `experimentos/preregistro-tanda5-ta.md` |
-| validación del oráculo (alcance, brazo nulo, suite) | **a favor, cualitativa**: atajó oráculos que el ejecutor no podía cumplir | `experimentos/preregistro-tanda3-ta.md` |
-| trazabilidad del contrato | **sin medir en puntaje**: en la tanda 6 rechazó dos oráculos que callaban cláusulas, y la tanda se cortó antes del juez | `experimentos/preregistro-tanda6-ta.md` |
-| gate de ocho pasos con autor chico | **en contra**: 5/10 = arnés mínimo | `experimentos/preregistro-fase2-ta.md` |
-| mutación sobre el borrador | **en contra**: rechazó tests válidos | `experimentos/banco-tester/` |
-| juez LLM / revisor LLM como filtro | **en contra**: 37–40 % de veredictos cambian con el orden de la pregunta | `MEDICION.md` §17, §19 |
-| coherencia, suite reservada, señales suprimidas, deuda de mocks | **sin medir** | — |
-| un modelo grande haciendo todo con un arnés simple (el techo) | **nunca corrido** | `experimentos/preregistro-tanda7-L.md` |
 
 #### Y el test se valida contra una implementación de referencia, antes de lanzar
 
@@ -178,6 +164,23 @@ agentes implementaron bien, los dos quedaron en rojo, y el gate dijo exactamente
 > tokens, sin mejora en calidad de suite). **No es lo mismo**: eso mide *instruirle* TDD;
 > esto es un artefacto de especificación producido aguas arriba. Ver
 > [INVESTIGACION.md §3.1](INVESTIGACION.md).
+
+#### Qué está medido y qué no
+
+Todo con k=3 y un solo proyecto (el sitio de clasificados): es lo mejor que tenemos, no una ley.
+
+| pieza | evidencia | dónde |
+|---|---|---|
+| el arquitecto escribe los tests (TA) | **a favor**: +2/10 sobre el arnés mínimo y el método viejo en todas las corridas medibles | `experimentos/preregistro-fase2-ta.md` |
+| ejecutor Lightning en vez de Qwen | **a favor**: el mismo brazo pasó de 7/7/7 a 10/10/10 (confundido con el cambio de proveedor) | `experimentos/preregistro-tanda4-ta.md` |
+| arquitecto Nemotron Ultra en vez de Opus | **igual**: 10/8/10 contra 10/10/9 | `experimentos/preregistro-tanda5-ta.md` |
+| validación del oráculo (alcance, brazo nulo, suite) | **a favor, cualitativa**: atajó oráculos que el ejecutor no podía cumplir | `experimentos/preregistro-tanda3-ta.md` |
+| trazabilidad del contrato | **sin medir en puntaje**: en la tanda 6 rechazó dos oráculos que callaban cláusulas, y la tanda se cortó antes del juez | `experimentos/preregistro-tanda6-ta.md` |
+| gate de ocho pasos con autor chico | **en contra**: 5/10 = arnés mínimo | `experimentos/preregistro-fase2-ta.md` |
+| mutación sobre el borrador | **en contra**: rechazó tests válidos | `experimentos/banco-tester/` |
+| juez LLM / revisor LLM como filtro | **en contra**: 37–40 % de veredictos cambian con el orden de la pregunta | `MEDICION.md` §17, §19 |
+| coherencia, suite reservada, señales suprimidas, deuda de mocks | **sin medir** | — |
+| un modelo grande haciendo todo con un arnés simple (el techo) | **nunca corrido** | `experimentos/preregistro-tanda7-L.md` |
 
 ### P3 — Ancho, no profundidad
 
@@ -273,6 +276,12 @@ buscar-y-reemplazar y deja las estructurales; con una sola cosa por vez, las hac
    agente vio.
 
 Rojo en cualquiera = la tarea no está terminada. No se discute.
+
+Y un paso que **no pudo correr** también es rojo (§0): sólo queda en ⊘, sin bloquear, lo que por
+construcción no tenía nada que chequear y el gate declara por nombre en `VACIOS_LEGITIMOS` —un
+archivo nuevo no se puede revertir, una tarea sin `.py` no tiene qué mutar—. Cualquier otro ⊘ sale
+rojo con «⊘ no declarado como legítimo» (desde T04 del plan de ajuste; antes el gate salía 0 con
+diecisiete motivos distintos, entre ellos «mutar.py no pudo correr»).
 
 #### El canal de escalada: dejalo decir que no se puede
 
