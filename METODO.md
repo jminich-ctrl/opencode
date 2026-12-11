@@ -25,7 +25,7 @@ lo de la derecha, funciona.
 |---|---|
 | Una tarea = una sesión = un diff que una persona lee | Que el ejemplo sea un Pacman o un sitio de clasificados |
 | El veredicto es un código de salida | Que la suite se corra con `unittest` |
-| Un chequeo que no pudo ejecutarse da **rojo** | Los chequeos de higiene (`pygame`, Tailwind) |
+| Un chequeo que no pudo ejecutarse da **rojo**, salvo los vacíos legítimos que el gate declara por nombre (desde T04 del plan de ajuste) | Los chequeos de higiene (`pygame`, Tailwind) |
 | Lo intocable lo decide el gate, no el archivo de tarea | Qué es intocable en tu repo |
 | Los tests van escritos antes, y el agente no los toca | Que sean `pytest` o `vitest` |
 | El humano cierra las decisiones con trade-off y firma | Cuáles fueron nuestras decisiones |
@@ -91,40 +91,67 @@ imaginar el caso donde dos algoritmos difieren**, y eso es razonamiento contraf�
 
 → **Por eso los tests van escritos de antemano.** La tarea llega con los tests ya escritos,
 fallando, y el trabajo del agente es hacerlos pasar sin tocarlos. Los escribe quien
-planifica. Invierte el modo de falla más difícil de detectar.
+planifica: **el arquitecto escribe los tests de aceptación** de cada tarea. Invierte el modo de
+falla más difícil de detectar.
 
-#### Y se puede delegar, detrás de ese gate
+#### Cómo se hace: el arquitecto escribe el oráculo y una máquina lo valida
 
-Escribir los tests era lo último del método que seguía siendo trabajo manual, y con un plan
-de 28 tareas son 28 archivos a mano. `scripts/escribir-tests.sh` lo delega **sin aflojar
-nada**, porque la validación de arriba es mecánica:
+Es el **brazo TA**, el que se midió (fase 2 y tandas 3–5). Por cada tarea pendiente, en orden:
 
-```bash
-bash $AGENTES/scripts/escribir-tests.sh T03 T04 T05
-```
+1. **El arquitecto** —un modelo grande, en una copia aislada del proyecto— lee el enunciado, el
+   código y los tests; **decide** lo que el enunciado deja ambiguo y lo agrega al final del
+   enunciado en «## Decisiones del arquitecto»; escribe el archivo de test de la tarea, con cada
+   test citando el ítem del contrato que verifica ([C1], [C2]…), y una implementación de
+   referencia que **no se entrega**.
+2. **La validación del oráculo es mecánica**, y si falla vuelve al arquitecto con el motivo (hasta
+   dos reintentos):
+   - la referencia no toca archivos fuera de la tarea (si los necesita, el test pide algo que el
+     ejecutor no puede hacer);
+   - el enunciado queda intacto: el arquitecto sólo agrega decisiones al final;
+   - ninguna decisión recorta el contrato («fuera de alcance», «no se verifica»);
+   - cada ítem del contrato lo cita algún test (`_trazabilidad.py`);
+   - la suite entera pasa con la referencia, y el test de la tarea **falla** con el código previo
+     (brazo nulo).
+3. **Al tronco van sólo el test y el enunciado con las decisiones.** La referencia muere con la
+   copia.
+4. **El ejecutor** —el modelo chico— implementa contra ese test sin poder cambiarlo (se verifica
+   por hash), con la suite entera verde y el alcance dentro de los archivos de la tarea, hasta tres
+   intentos con la falla anterior en el pedido. Si escribe `IMPOSIBLE: <motivo>`, se para ahí y no
+   se reintenta (desde T06 del plan de ajuste; el brazo experimental todavía reintenta).
+5. Verde → merge y la tarea queda hecha. Rojo → queda pendiente y se sigue con la próxima.
 
-El agente hace **la tarea completa** —implementación y tests— en un worktree desechable, y
-se le dice explícito que *de su trabajo nos vamos a quedar sólo con los tests*. Después el
-gate decide, en este orden:
+Hoy corre en `experimentos/ta_brazo.sh`; pasa a ser el camino por omisión de `scripts/` con T06 y
+T07 del plan de ajuste (`experimentos/plan-ajuste-20261210/`). Hasta entonces, `correr-todo.sh`
+sigue usando el autor de tests chico de abajo.
 
-| | |
-|---|---|
-| **0. Alcance** | sólo el test y los archivos que la tarea declara |
-| **1.** se revierte la implementación | el test tiene que **fallar** |
-| **2.** se restaura | tiene que **pasar** |
-| **3.** se muta | los mutantes tienen que **morir** |
+#### Lo que se retiró, y por qué
 
-Al tronco llega **sólo el archivo de test**; la implementación muere con el worktree, y la
-escribe otro agente desde cero. Es el *architect/editor split* que se mide en +5,3 puntos,
-aplicado al oráculo: uno escribe la prueba, otro la satisface.
+- **El autor de tests chico** (`scripts/escribir-tests.sh`: un modelo chico escribe implementación y
+  tests en un worktree y el gate se queda con los tests). Medido en la fase 2
+  (`experimentos/preregistro-fase2-ta.md`): ese brazo (M) dio 5/10, lo mismo que un arnés mínimo de
+  95 líneas y que la base sin tocar, e integró 0 tareas; en el banco del autor de tests el gate tiró
+  unos 20 tests válidos y aceptó uno inválido. Queda en `scripts/`, desenchufado, hasta que nada lo
+  llame.
+- **La mutación como chequeo del oráculo.** Sobre el borrador del autor chico rechazaba tests válidos
+  (`experimentos/banco-tester/`); el brazo TA la descartó a propósito
+  (`experimentos/plan-tests-del-arquitecto.md`). `mutar.py` sigue disponible.
 
-**Y averigua algo gratis:** si el agente no puede implementar la tarea, lo sabés en la etapa
-de tests y no después.
+#### Qué está medido y qué no
 
-> **El paso 0 va primero y no es un detalle.** Sin él, si el agente implementa en el archivo
-> real, el test pasa y el gate concluye *"el test no prueba nada"* — el diagnóstico
-> equivocado. Nos pasó, y es la misma forma de error que el resto de este documento: un
-> chequeo que no puede distinguir dos causas reporta la que no es.
+Todo con k=3 y un solo proyecto (el sitio de clasificados): es lo mejor que tenemos, no una ley.
+
+| pieza | evidencia | dónde |
+|---|---|---|
+| el arquitecto escribe los tests (TA) | **a favor**: +2/10 sobre el arnés mínimo y el método viejo en todas las corridas medibles | `experimentos/preregistro-fase2-ta.md` |
+| ejecutor Lightning en vez de Qwen | **a favor**: el mismo brazo pasó de 7/7/7 a 10/10/10 (confundido con el cambio de proveedor) | `experimentos/preregistro-tanda4-ta.md` |
+| arquitecto Nemotron Ultra en vez de Opus | **igual**: 10/8/10 contra 10/10/9 | `experimentos/preregistro-tanda5-ta.md` |
+| validación del oráculo (alcance, brazo nulo, suite) | **a favor, cualitativa**: atajó oráculos que el ejecutor no podía cumplir | `experimentos/preregistro-tanda3-ta.md` |
+| trazabilidad del contrato | **sin medir en puntaje**: en la tanda 6 rechazó dos oráculos que callaban cláusulas, y la tanda se cortó antes del juez | `experimentos/preregistro-tanda6-ta.md` |
+| gate de ocho pasos con autor chico | **en contra**: 5/10 = arnés mínimo | `experimentos/preregistro-fase2-ta.md` |
+| mutación sobre el borrador | **en contra**: rechazó tests válidos | `experimentos/banco-tester/` |
+| juez LLM / revisor LLM como filtro | **en contra**: 37–40 % de veredictos cambian con el orden de la pregunta | `MEDICION.md` §17, §19 |
+| coherencia, suite reservada, señales suprimidas, deuda de mocks | **sin medir** | — |
+| un modelo grande haciendo todo con un arnés simple (el techo) | **nunca corrido** | `experimentos/preregistro-tanda7-L.md` |
 
 #### Y el test se valida contra una implementación de referencia, antes de lanzar
 
@@ -134,10 +161,12 @@ en rojo por tu error y vos concluís que el agente no pudo.
 
 La validación cuesta cinco minutos y es obligatoria:
 
-1. Escribís el test. Tiene que **fallar** (si pasa, no prueba nada).
-2. Escribís una implementación mínima de referencia, a mano, aunque sea fea.
-3. El test tiene que **pasar**. Si no pasa, el test está mal, no la implementación.
-4. **Tirás la implementación de referencia** y lanzás la tarea.
+1. El arquitecto escribe el test. Tiene que **fallar** con el código previo (si pasa, no prueba nada).
+2. El arquitecto escribe una implementación mínima de referencia, aunque sea fea.
+3. El test tiene que **pasar** con ella. Si no pasa, el test está mal, no la implementación.
+4. **Se tira la implementación de referencia** y se lanza la tarea.
+
+En el brazo TA estos cuatro pasos los verifica la máquina, no la buena fe del arquitecto.
 
 Nos pasó con T40: el test usaba una coordenada que en el mapa era el arranque de un
 fantasma y no la pastilla de poder, así que el estado que verificaba nunca se activaba. Dos
@@ -163,16 +192,18 @@ a mano.
 
 | Rol | Quién | Qué hace |
 |---|---|---|
-| **Arquitecto** | Agente `arquitecto` vía `planificar.sh`, o vos con un modelo grande | Encargo → `PLAN.md` + tareas |
-| **Ejecutor** | Agente `ejecutor`, modelo **no pensante** | Implementa **una** tarea |
+| **Arquitecto** | Un modelo grande (por omisión Nemotron 3 Ultra por NVIDIA, por configuración), o vos con uno | Encargo → `PLAN.md` + tareas, y **el arquitecto escribe los tests de aceptación** de cada tarea |
+| **Ejecutor** | Agente `ejecutor`, modelo **no pensante** (por omisión Nemotron 3.5 Lightning, por configuración) | Implementa **una** tarea contra los tests del arquitecto |
 | **Explorador** | Subagente `explore` | Busca en el código |
 | **Revisor** | Subagente `reviewer` | Busca bugs en el diff. Solo lectura |
-| **Juez** | `scripts/gate.sh` del proyecto | Decide si la tarea está terminada |
+| **Juez** | `scripts/gate.sh` del proyecto, y un juez de caja negra reservado por proyecto | El gate decide si la tarea está terminada; el reservado, escrito sólo desde el encargo por otra familia de modelos, puntúa el producto |
 | **Integrador** | `scripts/integrar.sh` | Mergea lo verde, de a una, con el gate del tronco |
 | **Quien decide** | Vos | Cierra decisiones, firma G0, hace G3, aprieta G5 |
 
 Dos reglas que cuestan plata:
 
+- **Los modelos por omisión salen de k=3** (`experimentos/preregistro-tanda5-ta.md`): son una
+  configuración que se cambia en `OPENCODE_CONFIG`, no una verdad.
 - **El arquitecto no es el modelo chico.** Un 27B planificando produce planes que suenan
   bien y no cierran.
 - **Razonador y ejecutor son perfiles distintos.** Un modelo pensante como ejecutor delibera
@@ -334,7 +365,7 @@ distintos, y una divergencia que no rompe nada hasta que rompe todo.
 | Lo declarado | Lo lee | Y también lo lee |
 |---|---|---|
 | de qué depende una tarea | el deductor de etapas, en la tabla | el agente, en el archivo de tarea |
-| qué archivo de test tiene | `escribir-tests.sh`, en la tabla del plan | el agente, en el archivo de tarea |
+| qué archivo de test tiene | el arquitecto (`ta_brazo.sh`; hasta T07, también `escribir-tests.sh`), en la tabla del plan | el agente, en el archivo de tarea |
 | qué archivos puede tocar | el deductor, para encontrar choques | el gate, para juzgar el alcance |
 | si está hecha | el deductor, en la columna Estado | `estado.sh`, en la línea del archivo |
 | qué archivos le piden escribir | el cuerpo de la tarea | su propio alcance declarado |

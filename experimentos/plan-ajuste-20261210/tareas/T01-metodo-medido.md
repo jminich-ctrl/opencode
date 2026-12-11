@@ -41,7 +41,10 @@ No entra:
 
 ## Criterio de terminado
 
-- [ ] `grep -n 'escribir-tests' METODO.md` sólo aparece en el párrafo de lo retirado.
+- [ ] `escribir-tests` no aparece en METODO.md como el camino actual: sólo en el párrafo de lo retirado,
+      en historias de incidentes (que se quedan, ver «No entra») o con la tarea que lo reemplaza.
+      *(Corregido al ejecutar: la primera versión pedía «sólo en el párrafo de lo retirado», más ancha
+      que lo que medía; dos menciones eran historia de incidentes en §3.)*
 - [ ] `grep -nc 'arquitecto escribe' METODO.md` ≥ 2 (§P2 y §2), y la tabla pieza → evidencia cita al
       menos `preregistro-fase2-ta.md` y `preregistro-tanda5-ta.md`.
 - [ ] `python3 -m pytest -q pruebas/` termina verde (algunos tests leen METODO.md).
