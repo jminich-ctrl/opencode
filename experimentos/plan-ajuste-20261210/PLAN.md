@@ -48,7 +48,7 @@ código:      correr-todo.sh ──► correr-plan.sh ──► [hoy] escribir-t
 |---|---|---|---|---|
 | T01 | una-verdad: METODO.md cuenta el método medido | — | METODO.md | pendiente |
 | T02 | una-verdad: los demás documentos dicen lo mismo que METODO.md | T01 | HUMANO.md, PIPELINE.md, AGENTS.md, plantillas/AGENTS.md, EMPEZAR.md, LEEME.md, README.md, experimentos/README.md | pendiente |
-| T03 | poda de documentos: un solo estado, lo retirado a historia/ | T01 | ESTADO.md, historia/, HANDOFF.md, HANDOFF-CONTINUACION-2026-12-03.md, AUDITORIA-*.md, PLAN-MEJORAS.md, PLAN-CONSISTENCIA-MODELOS.md, experimentos/fase2-ta-ESTADO.md | pendiente |
+| T03 | poda de documentos: un solo estado, lo retirado a historia/ | T01 | ESTADO.md, historia/, pruebas/test_metodo.py, HANDOFF.md, HANDOFF-CONTINUACION-2026-12-03.md, AUDITORIA-*.md, PLAN-MEJORAS.md, PLAN-CONSISTENCIA-MODELOS.md, experimentos/fase2-ta-ESTADO.md | pendiente |
 | T04 | vacio-rojo: ⊘ es rojo salvo la lista de vacíos legítimos | T01 | plantillas/gate.sh | pendiente |
 | T05 | encargo-cerrado: G0 rechaza un OBJETIVO con decisiones sin cerrar | T01 | scripts/decisiones_abiertas.py | pendiente |
 | T06 | camino-ta e imposible: portar el brazo TA a scripts/ con detección de IMPOSIBLE | T01 | scripts/ta-tarea.sh, scripts/_ta_implementar.sh, scripts/_plataforma.sh | pendiente |
