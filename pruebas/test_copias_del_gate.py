@@ -1,12 +1,15 @@
 """T08 del plan de ajuste: las copias de gate.sh no divergen de la plantilla sin que un test lo diga.
 
-Regla ([C1], [C2]): fuera de los bloques `# DIFERENCIA-INICIO` … `# DIFERENCIA-FIN`, las líneas de
-lógica (sin comentarios ni blancos, sin sangría) de cada copia son las de `plantillas/gate.sh`, en
-el mismo orden. Cada bloque reemplaza un tramo contiguo de la plantilla (o se inserta) y tiene su
-`# DIFERENCIA: <motivo>` al principio del archivo.
+Regla ([C1], [C2]): fuera de los bloques `# DIFERENCIA-INICIO reemplaza N` … `# DIFERENCIA-FIN`,
+las líneas de lógica (sin comentarios ni blancos, sin sangría) de cada copia son las de
+`plantillas/gate.sh`, en el mismo orden. Cada bloque reemplaza exactamente N líneas de lógica
+contiguas de la plantilla (0 = se inserta) y tiene su `# DIFERENCIA: <motivo>` al principio del
+archivo. El N es lo que impide que un bloque «absorba» una línea de la plantilla borrada a su lado
+(revisión G2 de Codex, 2026-12-11).
 """
 import difflib
 import os
+import re
 import unittest
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -22,7 +25,7 @@ def logica(texto):
 
 def divergencias(plantilla, copia):
     """Devuelve la lista de problemas de `copia` contra `plantilla`; vacía si cumple la regla."""
-    problemas, tokens, bloque, n_bloques = [], [], None, 0
+    problemas, tokens, bloque, n_bloques, reemplaza = [], [], None, 0, {}
     declaradas = sum(1 for l in copia.splitlines() if l.strip().startswith("# DIFERENCIA:"))
     for l in copia.splitlines():
         s = l.strip()
@@ -30,6 +33,11 @@ def divergencias(plantilla, copia):
             if bloque is not None:
                 problemas.append("un bloque DIFERENCIA abre adentro de otro")
             bloque = n_bloques = n_bloques + 1
+            m = re.match(r"# DIFERENCIA-INICIO reemplaza (\d+)$", s)
+            if not m:
+                problemas.append(f"el bloque DIFERENCIA {bloque} no dice cuántas líneas de la "
+                                 f"plantilla reemplaza («# DIFERENCIA-INICIO reemplaza N»)")
+            reemplaza[bloque] = int(m.group(1)) if m else 0
             tokens.append(f"\0BLOQUE {bloque}")
         elif s.startswith("# DIFERENCIA-FIN"):
             if bloque is None:
@@ -47,6 +55,11 @@ def divergencias(plantilla, copia):
         if op == "equal":
             continue
         propias = [t for t in tokens[j1:j2] if not t.startswith("\0BLOQUE")]
+        bloques = [int(t.split()[-1]) for t in tokens[j1:j2] if t.startswith("\0BLOQUE")]
+        if bloques and not propias and sum(reemplaza[b] for b in bloques) != i2 - i1:
+            problemas.append(f"el/los bloque(s) {bloques} declaran reemplazar "
+                             f"{sum(reemplaza[b] for b in bloques)} línea(s) y en ese lugar faltan "
+                             f"{i2 - i1} de la plantilla: " + " | ".join(p[i1:i2][:5]))
         if propias:
             problemas += [f"línea de la copia que la plantilla no tiene, fuera de bloque: {t}"
                           for t in propias]
@@ -100,13 +113,30 @@ class TestCopiasDelGate(unittest.TestCase):
         original = 'CODIGO="src"'
         self.assertIn(original, plantilla)
         copia = ("# DIFERENCIA: el código vive en backend/app\n"
-                 + plantilla.replace(original, '# DIFERENCIA-INICIO\nCODIGO="backend/app"\n# DIFERENCIA-FIN'))
+                 + plantilla.replace(original, '# DIFERENCIA-INICIO reemplaza 1\nCODIGO="backend/app"\n# DIFERENCIA-FIN'))
         self.assertEqual(divergencias(plantilla, copia), [])
+
+    def test_un_bloque_no_absorbe_una_linea_borrada_a_su_lado(self):
+        """[C2] Borrar la línea que sigue a un bloque no se esconde en el bloque."""
+        plantilla = self.leer(PLANTILLA)
+        original = 'CODIGO="src"'
+        i = plantilla.index(original)
+        sigue = plantilla.index("\n", i) + 1
+        # la próxima línea de lógica después de CODIGO="src"
+        resto = plantilla[sigue:].splitlines(keepends=True)
+        k = next(n for n, l in enumerate(resto) if l.strip() and not l.strip().startswith("#"))
+        borrada = resto[k].strip()
+        copia_resto = "".join(resto[:k] + resto[k + 1:])
+        copia = ("# DIFERENCIA: el código vive en backend/app\n" + plantilla[:i]
+                 + '# DIFERENCIA-INICIO reemplaza 1\nCODIGO="backend/app"\n# DIFERENCIA-FIN\n'
+                 + copia_resto)
+        problemas = divergencias(plantilla, copia)
+        self.assertTrue(problemas, f"se absorbió el borrado de: {borrada}")
 
     def test_un_bloque_sin_motivo_no_vale(self):
         """[C1] Un bloque sin «# DIFERENCIA: <motivo>» es una diferencia sin declarar."""
         plantilla = self.leer(PLANTILLA)
-        copia = plantilla.replace('CODIGO="src"', '# DIFERENCIA-INICIO\nCODIGO="backend/app"\n# DIFERENCIA-FIN')
+        copia = plantilla.replace('CODIGO="src"', '# DIFERENCIA-INICIO reemplaza 1\nCODIGO="backend/app"\n# DIFERENCIA-FIN')
         self.assertTrue(any("declara su motivo" in p for p in divergencias(plantilla, copia)))
 
 

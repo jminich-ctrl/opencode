@@ -753,7 +753,7 @@ else
   if [ -n "${TAREA:-}" ]; then
     PY_IMPORT="$(echo "$CAMBIADOS" | grep -E '\.py$' | tr '\n' ' ')"
   else
-    # DIFERENCIA-INICIO
+    # DIFERENCIA-INICIO reemplaza 1
     PY_IMPORT="--todo src tests"
     # DIFERENCIA-FIN
   fi
@@ -825,7 +825,7 @@ EOF
 fi
 # ADAPTAR: lo generado por tu stack y las dependencias que no querés ver aparecer.
 if echo "$CAMBIADOS" | grep -qE '__pycache__|\.pyc$|node_modules/|dist/'; then rojo "hay archivos generados en el diff"; else verde "sin archivos generados"; fi
-# DIFERENCIA-INICIO
+# DIFERENCIA-INICIO reemplaza 0
 # El juego es biblioteca estándar: curses y nada más.
 if grep -rqE '^\s*(import|from)\s+(pygame|numpy|pytest)' src/ 2>/dev/null; then rojo "dependencia externa en src/"; else verde "solo biblioteca estándar"; fi
 # DIFERENCIA-FIN
@@ -914,7 +914,7 @@ if [ -z "$ARG_TODO" ]; then
 # porque verificaba que la variable EXISTIERA, no que el grep la usara — nombrar la cosa no
 # alcanza, esta vez aplicado al test. Lo encontró una auditoría, no una corrida.
 elif grep -rnE "\bTODO\b" ${ARG_TODO} --exclude-dir=__pycache__ 2>/dev/null | grep -q .; then rojo "quedaron TODO sueltos"; else verde "sin TODO sueltos"; fi
-# DIFERENCIA-INICIO
+# DIFERENCIA-INICIO reemplaza 0
 if ! python3 -m compileall -q src/ >/dev/null 2>&1; then rojo "src/ no compila"; else verde "src/ compila"; fi
 # DIFERENCIA-FIN
 
