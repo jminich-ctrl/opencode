@@ -874,6 +874,9 @@ else
     1) FALLOS=$((FALLOS+1)) ;;
     2) if [ "$SUP_LEGITIMO" = 1 ]; then declinado "las señales suprimidas: no hay archivos que revisar"
        else declinado "las señales suprimidas: scripts/_suprimidas.py no pudo decidir (código 2)"; fi ;;
+    # Cualquier otro código (un 137 de un proceso matado) no contaba nada y salía verde.
+    0) ;;
+    *) rojo "las señales suprimidas: scripts/_suprimidas.py no pudo correr (código $RC_SUP)" ;;
   esac
 fi
 # Una ruta absoluta dentro de un test no es un test: es una foto del directorio de una
