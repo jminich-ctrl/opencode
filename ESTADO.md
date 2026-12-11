@@ -42,7 +42,7 @@ que lo sean.
 | T05 | G0 rechaza un OBJETIVO con decisiones sin cerrar | hecha, revisada por Codex (G2) |
 | T06 | portar el brazo TA a `scripts/` (`ta-tarea.sh`), con detección de `IMPOSIBLE` | hecha, revisada por Codex (G2) |
 | T07 | el camino por omisión usa `ta-tarea.sh`; `escribir-tests.sh` desenchufado | hecha, revisada por Codex (G2) |
-| T08 | un test cruza las copias de `gate.sh` contra la plantilla | hecha; revisión G2 en curso |
+| T08 | un test cruza las copias de `gate.sh` contra la plantilla | hecha, revisada por Codex (G2) |
 
 ## Resultados: tandas 3 a 6
 
