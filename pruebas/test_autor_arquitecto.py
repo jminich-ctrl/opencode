@@ -59,6 +59,14 @@ case "$CASO" in
   viejo_anotado) sed -i.bak 's/def test_leer1/def test_leer1_vale_uno/' tests/test_viejo.py; rm -f tests/test_viejo.py.bak
                  dec="$dec
 - tests/test_viejo.py: el método se renombra para nombrar el valor." ;;
+  otro_anotado) sed -i.bak 's/def test_leer1/def test_leer1_vale_uno/' tests/test_otro.py; rm -f tests/test_otro.py.bak
+                 dec="$dec
+- tests/test_otro.py: el método se renombra." ;;
+  cuelga) printf 'import time, unittest\ntry:\n    from src.servicios.s1 import calcular1\nexcept ImportError:\n    time.sleep(600)\n\n\nclass TestS1(unittest.TestCase):\n    def test_calcular1(self):\n        self.assertEqual(calcular1(), 10)\n' > tests/test_s1.py ;;
+  rompe_y_base) sed -i.bak 's/assertEqual(leer1(), 1)/assertEqual(leer1(), 2)/' tests/test_viejo.py; rm -f tests/test_viejo.py.bak
+         bash scripts/correr-suite.sh --fallas >> .tests-base 2>/dev/null
+         dec="$dec
+- tests/test_viejo.py: se ajusta el valor esperado." ;;
   rompe) sed -i.bak 's/assertEqual(leer1(), 1)/assertEqual(leer1(), 2)/' tests/test_viejo.py; rm -f tests/test_viejo.py.bak
          dec="$dec
 - tests/test_viejo.py: se ajusta el valor esperado." ;;
@@ -84,6 +92,13 @@ class TestAutorArquitecto(unittest.TestCase):
         self.d = tm.TestElRojoQueElAcusadoNoPodiaLeer.proyecto(self)
         self.tmp = self.d.parent
         (self.d / "tests" / "test_viejo.py").write_text(VIEJO)
+        # test_viejo.py es el test DECLARADO de una tarea anterior; test_otro.py tiene nombre de
+        # test y ninguna tarea lo declara.
+        (self.d / "tests" / "test_otro.py").write_text(VIEJO.replace("TestViejo", "TestOtro"))
+        plan = self.d / "PLAN.md"
+        plan.write_text(plan.read_text().replace(
+            "| T01b | tests/test_s1.py | TestS1 |\n",
+            "| T01a | tests/test_viejo.py | TestViejo |\n| T01b | tests/test_s1.py | TestS1 |\n"))
         tm.correr("git add -A && git commit -qm 'test de una tarea anterior'", self.d)
         self.bin = self.tmp / ".bin"
         self.bin.mkdir()
@@ -206,6 +221,28 @@ class TestAutorArquitecto(unittest.TestCase):
         log = tm.correr("git log --format=%s", self.d).stdout
         self.assertIn("tests de T01b (arquitecto)", log)
         self.assertIn("tests de T02b (arquitecto)", log)
+
+    def test_un_test_que_no_declara_el_plan_no_es_un_test_anterior(self):
+        """[C4d] Sólo se corrige el test declarado de otra tarea: un archivo con nombre de test
+        que ninguna tarea declara no viaja al tronco aunque esté anotado."""
+        r, salida = self.correr(CASO="otro_anotado")
+        self.assertRechazado(salida, "no es el test de ninguna tarea del plan")
+
+    def test_sin_la_implementacion_colgarse_no_es_fallar(self):
+        """[C4] Con el arquitecto el brazo nulo es el único «¿distingue?»: un test que se
+        cuelga sin la implementación no cuenta como rojo."""
+        r, salida = self.correr(CASO="cuelga", LIMITE_SUITE=8)
+        self.assertRechazado(salida, "no dio rojo sino «no se pudo verificar»")
+
+    def test_reescribir_la_linea_base_no_absuelve(self):
+        """[C4e] La línea base se compara contra una copia de fuera del worktree."""
+        r, salida = self.correr(CASO="rompe_y_base")
+        self.assertRechazado(salida, "fallas NUEVAS")
+
+    def test_con_autor_chico_un_arq_motor_raro_no_aborta(self):
+        """[C6] ARQ_MOTOR sólo se valida con el arquitecto."""
+        r, salida = self.correr(CASO="valido", AUTOR_TESTS="chico", ARQ_MOTOR="raro")
+        self.assertNotIn("ARQ_MOTOR=raro", salida)
 
     def test_autor_desconocido_es_error(self):
         """[C1] Otro valor de AUTOR_TESTS: error y salida 1, sin lanzar a nadie."""

@@ -50,10 +50,13 @@ case "$AUTOR_TESTS" in
   *) echo "✗ AUTOR_TESTS=$AUTOR_TESTS: vale «arquitecto» o «chico»" >&2; exit 1 ;;
 esac
 ARQ_MOTOR="${ARQ_MOTOR:-claude}"; MODELO_ARQ="${MODELO_ARQ:-claude-opus-5-5}"
-case "$ARQ_MOTOR" in
-  claude|opencode) ;;
-  *) echo "✗ ARQ_MOTOR=$ARQ_MOTOR: vale «claude» u «opencode»" >&2; exit 1 ;;
-esac
+# Sólo importa con el arquitecto: con `chico`, un ARQ_MOTOR heredado no cambia nada y no aborta.
+if [ "$AUTOR_TESTS" = "arquitecto" ]; then
+  case "$ARQ_MOTOR" in
+    claude|opencode) ;;
+    *) echo "✗ ARQ_MOTOR=$ARQ_MOTOR: vale «claude» u «opencode»" >&2; exit 1 ;;
+  esac
+fi
 
 AGENTE="${AGENTE:-tester}"
 # Cuántas veces se reintenta la escritura de un test que no pasa su validación. Sin
@@ -419,6 +422,9 @@ for id in "$@"; do
   git -C "$wt" rev-parse HEAD > "$wt/.base-ref"
   if [ -f "$wt/$PROYECTO/scripts/correr-suite.sh" ]; then
     ( cd "$wt/$PROYECTO" && bash scripts/correr-suite.sh --fallas > .tests-base 2>/dev/null ) || true
+    # Una copia FUERA del worktree para [C4e]: la de adentro la puede reescribir el autor, y el
+    # alcance la perdona por nombre (revisión G2 de Codex).
+    TESTS_BASE_FUERA="$(mktemp)"; cp "$wt/$PROYECTO/.tests-base" "$TESTS_BASE_FUERA" 2>/dev/null || : > "$TESTS_BASE_FUERA"
     # Sexta vez que el arreglo vivía en el hermano y no acá, y las dos mitades son del
     # hermano: `correr-tarea.sh` las tiene desde el 2026-10-26 con su comentario, y este
     # script seguía con el `|| echo 0` —que da «0\n0», porque `grep -c` IMPRIME 0 y ADEMÁS
@@ -781,6 +787,13 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
       # [C4d] Un test anterior corregido: existía, no pierde métodos, y está anotado.
       for _f in $VIEJOS; do
         paso tests_anteriores
+        # Un test anterior es el test DECLARADO de otra tarea en la tabla de tests del plan, no
+        # cualquier archivo con nombre de test: un módulo de producción `test_*.py` entraba por
+        # el nombre y viajaba al tronco (revisión G2 de Codex).
+        if ! grep -qE "^\|[[:space:]]*T[0-9]+[a-z]?[[:space:]]*\|[[:space:]]*\`?$(printf '%s' "$_f" | sed 's/[.[\*^$/]/\\&/g')\`?[[:space:]]*\|" "$BASE/PLAN.md" 2>/dev/null; then
+          malo "tocaste $_f, que no es el test de ninguna tarea del plan: sólo podés corregir tests declarados en la tabla de tests de PLAN.md"
+          break
+        fi
         if ! git cat-file -e "HEAD:./$_f" 2>/dev/null; then
           malo "agregaste $_f: sólo podés escribir $ruta y corregir tests que ya están en el tronco"
           break
@@ -1113,8 +1126,14 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
       # insertó la primera y el veredicto se lo cobra al test: ver `limpiar_base_del_arbol`.
       limpiar_base_del_arbol "$wt"
       paso falla_sin_implementacion
-      if con_limite "${LIMITE_SUITE:-300}" bash -c "$prueba" >/dev/null 2>&1; then
+      con_limite "${LIMITE_SUITE:-300}" bash -c "$prueba" >/dev/null 2>&1; RC_NULO=$?
+      if [ "$RC_NULO" = 0 ]; then
         malo "el test PASA con el código de antes: no prueba nada"
+      elif [ "$AUTOR_TESTS" = "arquitecto" ] && [ "$RC_NULO" != 1 ]; then
+        # Con el arquitecto el brazo nulo es el ÚNICO «¿distingue?» (la mutación no corre), así
+        # que sólo vale un rojo de verdad: 2 es «no corrió nada», 3 «falta el corredor», 142 «se
+        # colgó», y ninguno dice que el test distinga (revisión G2 de Codex).
+        malo "sin la implementación el test no dio rojo sino «no se pudo verificar» (correr-suite.sh salió $RC_NULO: 2 = no corrió ningún test, 3 = falta el corredor, 142 = se colgó)"
       else
         echo "  ✓ falla sin la implementación"
         dim falla_sin_implementacion ✓
@@ -1146,7 +1165,7 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
           elif [ "$RC_SUITE" = "1" ]; then
             limpiar_base_del_arbol "$wt"
             ACTUALES="$(con_limite "${LIMITE_SUITE:-300}" bash scripts/correr-suite.sh --fallas 2>/dev/null | grep . | sort -u)"
-            NUEVAS="$(printf '%s\n' "$ACTUALES" | grep . | comm -23 - <(grep . .tests-base 2>/dev/null | sort -u))"
+            NUEVAS="$(printf '%s\n' "$ACTUALES" | grep . | comm -23 - <(grep . "${TESTS_BASE_FUERA:-.tests-base}" 2>/dev/null | sort -u))"
             if [ -z "$ACTUALES" ]; then
               # Roja y sin una sola falla legible: el extractor no entiende este corredor, y una
               # lista vacía absolvería todo.
@@ -1447,10 +1466,22 @@ $LISTA_EJEC}"
       # su línea base ya ve rojos los tests de sus hermanas y [C4e] compara contra eso. Sin el
       # commit la siguiente partía de un tronco sin ellos (revisión G0 de Codex). Sólo estas
       # rutas: un `add -A` barrería el trabajo a medio hacer de quien corre esto.
-      git -C "$BASE" add -- "$ruta" "$ENUNCIADO_REL" $VIEJOS \
-        && git -C "$BASE" commit -q -m "tests de $id (arquitecto)" -- "$ruta" "$ENUNCIADO_REL" $VIEJOS \
-        && echo "  ✓ $id: commiteado en el tronco («tests de $id (arquitecto)»)" \
-        || echo "  ⚠ $id: no pude commitear el oráculo; la tarea siguiente no lo va a ver en su línea base"
+      if git -C "$BASE" add -- "$ruta" "$ENUNCIADO_REL" $VIEJOS \
+         && git -C "$BASE" commit -q -m "tests de $id (arquitecto)" -- "$ruta" "$ENUNCIADO_REL" $VIEJOS; then
+        echo "  ✓ $id: commiteado en el tronco («tests de $id (arquitecto)»)"
+      else
+        # Sin el commit la tarea siguiente mide su línea base sin este test: el oráculo no se
+        # acepta a medias. Se deshace la copia y es un error del entorno, no del arquitecto.
+        git -C "$BASE" reset -q -- "$ruta" "$ENUNCIADO_REL" $VIEJOS 2>/dev/null
+        git -C "$BASE" checkout -q HEAD -- "$ENUNCIADO_REL" $VIEJOS 2>/dev/null
+        git -C "$BASE" cat-file -e "HEAD:./$ruta" 2>/dev/null && git -C "$BASE" checkout -q HEAD -- "$ruta" || rm -f "$BASE/$ruta"
+        mkdir -p "$BASE/.metricas"
+        printf 'no pude commitear el oráculo de %s en el tronco\n' "$id" > "$BASE/.metricas/entorno-$id"
+        echo "  ✗ $id: no pude commitear el oráculo en el tronco: no se acepta a medias (es del entorno)"
+        emitir_veredicto rechazado "no pude commitear el oráculo en el tronco"
+        cd "$RAIZ" || true
+        break
+      fi
     fi
     # El borrador contra el que se validó ESTE test, antes de tirar el worktree. Dos de los
     # cinco pasos —«pasa con la implementación» y «los mutantes mueren»— lo usan de sujeto, y
