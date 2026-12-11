@@ -17,7 +17,7 @@ que la medición retiró.
 - R1. Un solo pipeline: etapa por etapa, (1) el arquitecto escribe los tests y una máquina valida
   el oráculo, (2) el ejecutor implementa en su worktree y `gate.sh` juzga, (3) `integrar.sh`.
   Lo único que cambia con `METODO_TESTS=autor-chico` es quién escribe los tests en (1).
-- R2. La validación del oráculo corre la suite con `scripts/correr-suite.sh` del proyecto (su
+- R2. La validación del oráculo corre dentro de `escribir-tests.sh` (que ya arma worktree, venv y base propios), y corre la suite con `scripts/correr-suite.sh` del proyecto (su
   contrato de códigos 0/1/2/3 y `--fallas`), así que anda con cualquier corredor.
 - R3. `METODO.md` describe ese pipeline y nada más en presente; lo retirado, en pasado o en
   `historia/`. Dice qué pasa con el tronco rojo de tests-first (línea base, no «tronco verde»).
@@ -33,7 +33,7 @@ que la medición retiró.
 
 - El juez del ejecutor es `gate.sh`, también bajo los tests del arquitecto: un juez, no dos.
   Lo medido (tandas 3–5) usó otro veredicto; el cambio se nombra como no medido en METODO.md.
-- `ta-tarea.sh` y `_ta_implementar.sh` salen de `scripts/`: su ejecutor lo reemplaza
+- El arquitecto entra como AUTOR de `escribir-tests.sh` (no un script aparte). `ta-tarea.sh` y `_ta_implementar.sh` salen de `scripts/`: su ejecutor lo reemplaza
   `correr-tarea.sh`; el brazo experimental sigue en `experimentos/` para reproducir tandas.
 - El oráculo se valida contra la línea base: con la referencia no aparecen fallas nuevas en la
   suite (las de tests hermanos de la etapa ya están), y el test de la tarea pasa con la

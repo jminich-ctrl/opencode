@@ -6,7 +6,7 @@
 ## Contrato
 
 - [C1] §P2 y §5 describen un pipeline: el arquitecto escribe los tests de la etapa
-  (`scripts/tests-del-arquitecto.sh`), el ejecutor implementa en su worktree y `gate.sh` juzga,
+  (`scripts/escribir-tests.sh` con `AUTOR_TESTS=arquitecto`), el ejecutor implementa en su worktree y `gate.sh` juzga,
   `integrar.sh` integra. `METODO_TESTS=autor-chico` sólo cambia quién escribe los tests.
 - [C2] Ninguna sección describe en presente al autor chico como el que escribe los tests.
 - [C3] El tronco rojo de tests-first: se dice una regla (línea base de fallas), no dos.

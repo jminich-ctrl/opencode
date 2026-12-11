@@ -1,0 +1,21 @@
+# U03 — correr-todo.sh: un pipeline
+
+**Estado:** pendiente
+**Depende de:** U02
+**Archivos que podés tocar:** scripts/correr-todo.sh, scripts/ensayo.sh, scripts/_ensayo_agente.sh, scripts/ta-tarea.sh, scripts/_ta_implementar.sh, scripts/_ta_extraer_fallas.py, scripts/_plataforma.sh, pruebas/test_camino_por_omision.py, pruebas/test_ta_tarea.py, pruebas/test_metodo.py (sólo tests que nombran ta-tarea.sh o el bloque TA: se dice cuáles)
+
+## Contrato
+
+- [C1] `correr-todo.sh` corre UN pipeline por etapas: (1) `escribir-tests.sh` (2) `correr-plan.sh`
+  (3) `integrar.sh`. `METODO_TESTS` se traduce a `AUTOR_TESTS` (ta→arquitecto,
+  autor-chico→chico) y no cambia nada más. Su primera línea dice el autor.
+- [C2] El bloque TA de `correr-todo.sh` y `scripts/ta-tarea.sh`, `scripts/_ta_implementar.sh`
+  salen. `_ta_extraer_fallas.py` y `_plataforma.sh` salen si nada más los usa (grep). El brazo
+  experimental sigue en `experimentos/` sin tocar.
+- [C3] `ensayo.sh` corre por omisión el pipeline unificado: el agente falso
+  (`_ensayo_agente.sh`) contesta también el pedido del arquitecto (`ARQ_MOTOR=opencode`): escribe
+  el test con las claves del ensayo, una referencia, y no agrega decisiones.
+  `GRUPOS=1` cumple → cierra las 3; `COMPORTAMIENTO=miente` → se detiene sin cerrar.
+- [C4] `pruebas/test_ta_tarea.py` sale o se reescribe para el pipeline; `test_camino_por_omision.py`
+  verifica que por omisión `escribir-tests.sh` recibe `AUTOR_TESTS=arquitecto` y con
+  `METODO_TESTS=autor-chico`, `chico`.

@@ -17,7 +17,7 @@ worktree → `gate.sh` → `integrar.sh`. Lo abierto del 2026-12-11, cerrado. Y 
 ## Arquitectura
 
 ```
-correr-todo.sh ─ etapa n ─► (1) tests-del-arquitecto.sh  [METODO_TESTS=autor-chico: escribir-tests.sh]
+correr-todo.sh ─ etapa n ─► (1) escribir-tests.sh, autor = arquitecto  [METODO_TESTS=autor-chico: autor chico]
                            (2) correr-plan.sh ─► correr-tarea.sh ─► gate.sh
                            (3) integrar.sh
 ```
@@ -27,8 +27,8 @@ correr-todo.sh ─ etapa n ─► (1) tests-del-arquitecto.sh  [METODO_TESTS=aut
 | # | Tarea | Depende de | Archivos | Estado |
 |---|---|---|---|---|
 | U01 | METODO.md: un pipeline | — | METODO.md, HUMANO.md, README.md, LEEME.md, EMPEZAR.md | pendiente |
-| U02 | tests-del-arquitecto.sh: el oráculo con el corredor del proyecto | U01 | scripts/tests-del-arquitecto.sh, pruebas/test_tests_del_arquitecto.py | pendiente |
-| U03 | correr-todo.sh: el arquitecto en el paso 1; fuera ta-tarea.sh | U02 | scripts/correr-todo.sh, scripts/ensayo.sh, scripts/_ensayo_agente.sh, scripts/ta-tarea.sh, scripts/_ta_implementar.sh, pruebas/test_camino_por_omision.py, pruebas/test_ta_tarea.py | pendiente |
+| U02 | escribir-tests.sh con el arquitecto como autor | U01 | scripts/escribir-tests.sh, scripts/_comun.sh, pruebas/test_autor_arquitecto.py | pendiente |
+| U03 | correr-todo.sh: un pipeline; fuera ta-tarea.sh | U02 | scripts/correr-todo.sh, scripts/ensayo.sh, scripts/_ensayo_agente.sh, scripts/ta-tarea.sh, scripts/_ta_implementar.sh, pruebas/test_camino_por_omision.py, pruebas/test_ta_tarea.py | pendiente |
 | U04 | lo abierto del 2026-12-11 | — | scripts/_comun.sh, scripts/coherencia.py, scripts/validar-plan.py, plantillas/gate.sh, ejemplo-pacman/OBJETIVO.md, pruebas/test_abiertos_20261211.py | pendiente |
 | U05 | corrida real chica | U03 | (ninguno del repo: un proyecto en el scratchpad) | pendiente |
 | U06 | validar los expertos E1–E5 | — | experimentos/preregistro-expertos-20261211.md, experimentos/validacion-expertos-20261211.md | pendiente |
