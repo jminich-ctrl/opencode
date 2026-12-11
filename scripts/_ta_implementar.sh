@@ -57,6 +57,13 @@ veredicto() {
   return 0
 }
 
+# IMPOSIBLE (AGENTS.md regla 7) cuenta como respuesta del agente: si el log además trae algo que
+# parece una falla de la plataforma, no se repite (revisión G2 de Codex, 2026-12-11).
+dijo_imposible() {
+  sed 's/\x1b\[[0-9;]*m//g' "$1" 2>/dev/null | grep -m1 -E '^[[:space:]]*IMPOSIBLE:' | sed -E 's/^[[:space:]]*IMPOSIBLE:[[:space:]]*//'
+}
+veredicto_o_imposible() { [ -n "$(dijo_imposible "$SAL/intento$intento.log")" ] || veredicto; }
+
 motivo=""; ok=0
 for intento in $(seq 1 "$INTENTOS"); do
   if [ "$intento" = "1" ]; then
@@ -77,11 +84,11 @@ Corregí eso. Para ver el detalle podés correr un módulo solo ('python3 -m uni
 
 $(cat "$ENUNCIADO")"
   t0=$(date +%s)
-  intento_de_agente "$SAL/intento$intento.log" veredicto \
+  intento_de_agente "$SAL/intento$intento.log" veredicto_o_imposible \
     perl -e 'alarm shift; exec @ARGV' "$LIMITE" opencode run --agent ejecutor "$pedido" < /dev/null
   # IMPOSIBLE (AGENTS.md regla 7): el ejecutor dice que la tarea se contradice. No es una falla
   # y no se reintenta: reintentar le pide que haga pasar un test que él dice que no se puede.
-  imp="$(sed 's/\x1b\[[0-9;]*m//g' "$SAL/intento$intento.log" 2>/dev/null | grep -m1 -E '^[[:space:]]*IMPOSIBLE:' | sed -E 's/^[[:space:]]*IMPOSIBLE:[[:space:]]*//' | cut -c1-200)"
+  imp="$(dijo_imposible "$SAL/intento$intento.log")"
   if [ -n "$imp" ]; then
     echo "imposible: $imp" | tee "$SAL/veredicto.txt"; ok=imposible; break
   fi

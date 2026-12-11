@@ -110,7 +110,8 @@ class TestTaTarea(unittest.TestCase):
         """[C2] IMPOSIBLE: se informa con ⚑, se cuenta aparte, y el ejecutor corre una sola vez."""
         sal, llamadas = self.correr(ej="imposible")
         self.assertIn("⚑ T02: el ejecutor dice IMPOSIBLE: el test pide un enlace", sal)
-        self.assertIn("1 IMPOSIBLE", sal)
+        self.assertIn("brazo TA: 0 integrada(s), 0 sin integrar, 1 IMPOSIBLE", sal,
+                      "un IMPOSIBLE no se cuenta también como falla")
         self.assertEqual(llamadas, 1)
 
 

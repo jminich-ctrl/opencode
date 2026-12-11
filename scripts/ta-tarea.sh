@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# El camino por omisión del método (METODO.md §P2): el arquitecto escribe los tests, se valida el
+# El camino por omisión del método (METODO.md §P2) desde T07 del plan de ajuste: el arquitecto escribe los tests, se valida el
 # oráculo, el ejecutor implementa. Portado el 2026-12-10 de experimentos/ta_brazo.sh v6 (ea8f5f3),
 # que queda para reproducir las tandas; cambian las rutas y una conducta: si el ejecutor escribe
 # `IMPOSIBLE: <motivo>`, la tarea se marca ⚑ y no se reintenta (METODO.md, AGENTS.md regla 7).
