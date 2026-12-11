@@ -101,11 +101,12 @@ Lo que conviene mirar, en orden:
 1. **Instalás el entorno** — [`colabhive/README.md`](colabhive/README.md): API key, config, atajo `oc`.
 2. **Entendés el método** — [METODO.md](METODO.md), 10 minutos.
 3. **Descomponés tu proyecto** — [DESCOMPOSICION.md](DESCOMPOSICION.md) + `plantillas/`.
-4. **Lanzás el plan** — `scripts/correr-todo.sh`, el punto de entrada. Por omisión corre el
-   camino TA ([METODO.md](METODO.md) §P2) con `scripts/ta-tarea.sh`: el arquitecto escribe los
-   tests de aceptación, una máquina valida el oráculo y el ejecutor implementa, tarea por tarea.
-   `METODO_TESTS=autor-chico` vuelve al camino retirado (tests → tareas → integrar, por etapas);
-   `scripts/correr-tarea.sh` sigue sirviendo para una tarea suelta.
+4. **Lanzás el plan** — `scripts/correr-todo.sh`, el punto de entrada. Un pipeline, etapa por
+   etapa ([METODO.md](METODO.md) §P2): el arquitecto escribe los tests de aceptación y una máquina
+   valida el oráculo (`scripts/escribir-tests.sh`), el ejecutor implementa en su worktree y
+   `gate.sh` juzga (`scripts/correr-plan.sh`), y `scripts/integrar.sh` integra.
+   `METODO_TESTS=autor-chico` sólo cambia quién escribe los tests, para reproducir mediciones
+   viejas; `scripts/correr-tarea.sh` sigue sirviendo para una tarea suelta.
 5. **Revisás y mergeás** — `plantillas/REVISION.md`.
 
 El ejemplo completo está en [`ejemplo-pacman/`](ejemplo-pacman/): plan, **19 tareas** (las
