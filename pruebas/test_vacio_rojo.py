@@ -38,6 +38,23 @@ class TestVacioEsRojo(unittest.TestCase):
         self.assertIn("GATE VERDE — con ", r.stdout)
         self.assertNotIn("no declarado como legítimo", r.stdout)
 
+    def test_un_tope_de_mutante_invalido_no_sale_verde(self):
+        """[C1] mutar.py sale 2 con TOPE_MUTANTE bajo el piso: es configuración, no «nada que
+        mutar» (revisión G2 de Codex: antes salía ⊘ legítimo y verde)."""
+        self.p.implementar()
+        r = tm.correr("bash scripts/gate.sh", self.p.dir, TAREA="T01", TOPE_MUTANTE="0.01")
+        self.assertNotEqual(r.returncode, 0, r.stdout[-1500:])
+        self.assertIn("✗ ⊘ no declarado como legítimo: mutar.py no pudo decidir", r.stdout)
+
+    def test_una_tarea_sin_py_no_da_rojo_por_imports(self):
+        """[C2] Sin .py en la tarea, los imports no tienen qué cruzar: ⊘ legítimo, no rojo."""
+        self.p.declarar("docs/nota.md")
+        (self.p.dir / "docs").mkdir()
+        (self.p.dir / "docs" / "nota.md").write_text("una nota\n")
+        r = self.p.gate("T01")
+        self.assertNotIn("no declarado como legítimo: los imports", r.stdout, r.stdout[-1500:])
+        self.assertIn("\n  ⊘ no hay archivos .py que cruzar", r.stdout, r.stdout[-1500:])
+
     def test_un_vacio_inventado_no_se_cuela_en_verde(self):
         """[C3] Un `vacuo` con un motivo fuera de la lista es rojo con ese mensaje."""
         g = self.p.dir / "scripts" / "gate.sh"
