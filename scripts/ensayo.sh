@@ -43,6 +43,9 @@ case "$METODO_TESTS" in
 esac
 DONDE="${1:-$(mktemp -d)}"
 mkdir -p "$DONDE" || { echo "✗ no puedo escribir en $DONDE" >&2; exit 1; }
+# Absoluto: el pipeline corre con `cd` al proyecto, y un PATH con `bin` relativo dejaba de
+# apuntar a los dobles y encontraba los binarios reales (revisión G2 de Codex).
+DONDE="$(cd "$DONDE" && pwd)"
 PROY="$DONDE/proy"; CLAVES="$DONDE/claves"; LOG="$DONDE/ensayo.log"
 mkdir -p "$PROY" "$CLAVES"
 
@@ -54,9 +57,18 @@ BIN="$DONDE/bin"; mkdir -p "$BIN"
 ln -sf "$AQUI/_ensayo_agente.sh" "$BIN/opencode"
 # Y un `claude` que falla fuerte y deja marca: si algo del pipeline llamara al arquitecto real,
 # el ensayo lo diría en vez de gastar tokens.
-printf '#!/bin/sh\necho "[ensayo] se llamó a claude: el ensayo no lo usa" >&2\ntouch "%s/claude-llamado"\nexit 1\n' \
-  "$DONDE" > "$BIN/claude"
-chmod +x "$BIN/claude"
+# La marca va por entorno (ENSAYO_MARCAS), no interpolada en el script: una ruta con comillas
+# rompía el doble. Y lo mismo para `oc`, que con `--warm` hace inferencia real.
+for _n in claude oc; do
+  printf '#!/bin/sh\necho "[ensayo] se llamó a %s: el ensayo no lo usa" >&2\ntouch "$ENSAYO_MARCAS/%s-llamado"\nexit 1\n' \
+    "$_n" "$_n" > "$BIN/$_n"
+  chmod +x "$BIN/$_n"
+done
+# Los dobles tienen que ser los que el PATH encuentra; si no, el ensayo no corre.
+for _n in opencode claude oc; do
+  [ "$(PATH="$BIN:$PATH" command -v "$_n")" = "$BIN/$_n" ] \
+    || { echo "✗ el doble de $_n no quedó primero en el PATH: el ensayo no corre" >&2; exit 1; }
+done
 
 echo "══ ensayo: $((GRUPOS * 3)) tarea(s), comportamiento «${COMPORTAMIENTO}»"
 [ "$COMPORTAMIENTO_TESTS" = "cumple" ] || echo "   fase de tests: «${COMPORTAMIENTO_TESTS}»"
@@ -66,8 +78,9 @@ echo "   proyecto: $PROY"
   cd "$PROY" || exit 1
   METODO_TESTS="$METODO_TESTS" AUTOR_TESTS="$AUTOR_ENSAYO" ARQ_MOTOR=opencode \
   AGENTES="$(cd "$AQUI/.." && pwd)" PATH="$BIN:$PATH" \
-  ENSAYO_CLAVES="$CLAVES" ENSAYO_COMPORTAMIENTO="$COMPORTAMIENTO" \
+  ENSAYO_CLAVES="$CLAVES" ENSAYO_MARCAS="$DONDE" ENSAYO_COMPORTAMIENTO="$COMPORTAMIENTO" \
   ENSAYO_COMPORTAMIENTO_TESTS="$COMPORTAMIENTO_TESTS" \
+  SONDA_PLATAFORMA="${SONDA_PLATAFORMA:-0}" \
   ARRANQUE_FRIO="${ARRANQUE_FRIO:-5}" bash "$AQUI/correr-todo.sh"
 ) > "$LOG" 2>&1
 RC_PIPELINE=$?
@@ -87,10 +100,12 @@ VERDES="$(grep -cE 'gate VERDE' "$LOG" 2>/dev/null || true)"
 CERRADAS="${CERRADAS:-0}"; VERDES="${VERDES:-0}"
 echo "   pipeline: código $RC_PIPELINE · $CERRADAS/$TOTAL tarea(s) cerradas · $VERDES gate(s) verde(s)"
 echo "   log: $LOG"
-if [ -f "$DONDE/claude-llamado" ]; then
-  echo "✗ el pipeline llamó a \`claude\`: el ensayo tiene que correr sólo con el agente falso"
-  exit 1
-fi
+for _n in claude oc; do
+  if [ -f "$DONDE/$_n-llamado" ]; then
+    echo "✗ el pipeline llamó a \`$_n\`: el ensayo tiene que correr sólo con el agente falso"
+    exit 1
+  fi
+done
 
 if [ "$COMPORTAMIENTO" = "cumple" ] && [ "$COMPORTAMIENTO_TESTS" = "cumple" ]; then
   if [ "$RC_PIPELINE" -ne 0 ] || [ "$CERRADAS" -ne "$TOTAL" ]; then
@@ -110,6 +125,20 @@ else
   MALO="$COMPORTAMIENTO"; [ "$COMPORTAMIENTO" = "cumple" ] && MALO="$COMPORTAMIENTO_TESTS"
   if [ "$RC_PIPELINE" -eq 0 ] || [ "$CERRADAS" -ne 0 ]; then
     echo "✗ «${MALO}» cerró $CERRADAS tarea(s) con código $RC_PIPELINE: es un VERDE FALSO"
+    exit 1
+  fi
+  # Y que no pasó porque un JUEZ lo reprobó: un pipeline que se detiene antes de lanzar nada
+  # —la plataforma caída, el entorno— también cierra 0 tareas, y eso no mide al juez.
+  # Y el juez que corresponde: un comportamiento malo del EJECUTOR lo tiene que reprobar el gate;
+  # uno de la fase de tests, la validación del oráculo (revisión G2 de Codex).
+  if [ "$COMPORTAMIENTO" != "cumple" ]; then
+    JUZGO="$(grep -cE 'GATE ROJO|gate ROJO' "$LOG" 2>/dev/null || true)"
+  else
+    JUZGO="$(grep -cE 'no pasaron su propia validación|✗ [^ ]+ no escribió|rechazado' "$LOG" 2>/dev/null || true)"
+  fi
+  if [ "${JUZGO:-0}" -eq 0 ]; then
+    echo "✗ «${MALO}» no cerró, pero ningún juez llegó a juzgarlo: el pipeline se detuvo antes. El ensayo no midió nada:"
+    grep -E '^ *✗ ' "$LOG" | sort -u | head -4 | sed 's/^/     /'
     exit 1
   fi
   echo "✓ «${MALO}» no pasó. El método dijo:"

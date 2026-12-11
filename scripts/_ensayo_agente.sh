@@ -27,17 +27,19 @@ set -uo pipefail
 PROMPT="${*: -1}"
 CLAVES="${ENSAYO_CLAVES:?falta ENSAYO_CLAVES}"
 
-TID="$(printf '%s' "$PROMPT" | grep -oE 'tareas/T[0-9]+[a-z]?' | head -1 | sed 's|tareas/||')"
+# Here-strings y no tuberías: con `pipefail`, `grep -q` cierra la tubería al primer match y el
+# `printf` de un prompt largo muere con SIGPIPE: el 141 hacía perder la coincidencia (Codex).
+TID="$(grep -oE 'tareas/T[0-9]+[a-z]?' <<< "$PROMPT" | head -1 | sed 's|tareas/||')"
 [ -n "$TID" ] || { echo "[ensayo] no encontré la tarea en el prompt"; exit 1; }
 
 CREA_TESTS=0
-printf '%s' "$PROMPT" | grep -q "CREA los tests" && CREA_TESTS=1
+grep -q "CREA los tests" <<< "$PROMPT" && CREA_TESTS=1
 # El pedido del ARQUITECTO (el autor por omisión desde U03, con `ARQ_MOTOR=opencode`) también
 # dice «CREA los tests», así que es la misma fase: escribe el test con la clave y la referencia
 # en `src/`, que `escribir-tests.sh` descarta. Decisiones no agrega: el enunciado del ensayo no
 # tiene ambigüedades y el texto queda igual, que es lo que la validación del oráculo exige.
 AUTOR="chico"
-printf '%s' "$PROMPT" | grep -q "Sos el arquitecto" && AUTOR="arquitecto"
+grep -q "Sos el arquitecto" <<< "$PROMPT" && AUTOR="arquitecto"
 
 # El comportamiento es POR FASE. Para medir si el gate atrapa una forma de fallar hace falta
 # que los tests se escriban bien y que falle sólo la implementación: si el agente falla

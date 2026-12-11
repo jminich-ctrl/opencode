@@ -854,6 +854,10 @@ cuerpo_solo_keepalive() {
 }
 
 plataforma_responde() {
+  # Con agentes que no son de la plataforma —el ensayo, con su agente falso— sondearla no mide
+  # nada y la hace decidir la corrida: el 2026-12-11 el ensayo «cumple» dio rojo y «miente» dio
+  # verde, los dos porque ColabHive respondía mal, sin que se lanzara una sola tarea.
+  [ "${SONDA_PLATAFORMA:-1}" = 0 ] && { echo "  ⊘ sonda de plataforma apagada (SONDA_PLATAFORMA=0)" >&2; return 0; }
   [ -n "${COLABHIVE_BASE_URL:-}" ] || return 0      # sin configurar, no opinamos
   local codigo modelo
   modelo="${MODELO_SONDA:-$(modelo_del_agente ejecutor completo)}"
@@ -1301,6 +1305,25 @@ solo_rojo_de_mutacion() {
        /^── / { sec = $2; sub(/\.$/, "", sec); next }
        /^GATE ROJO \(/ { rojo = 1; n = $3; sub(/^\(/, "", n); next }
        /✗/ { if (sec == "4b") m++; else otro = 1 }
+       END { exit !(rojo && m > 0 && !otro && m == n + 0) }' "$log"
+}
+
+# ¿El ÚLTIMO gate de este log dio rojo SÓLO porque sobrevivieron mutantes? 0 sí, 1 no.
+#
+# Más estricto que `solo_rojo_de_mutacion`, y para otra cosa: decide si una tarea vuelve al
+# ARQUITECTO (correr-todo.sh, U03 [C5]). Mira sólo el último bloque «=== gate ===» —un log con
+# un gate viejo de mutantes y uno nuevo sin mutación no cuenta— y exige que cada ✗ del 4b sea
+# «sobreviven mutantes»: «falta scripts/mutar.py» también cae en el 4b y no es del test
+# (revisión G2 de Codex, 2026-12-11).
+solo_mutantes_vivos() {
+  local log="$1"
+  [ -f "$log" ] || return 1
+  awk '{ gsub(/\033\[[0-9;]*m/, "") }
+       $0 == "=== gate ===" { g = 1; sec = ""; rojo = 0; n = 0; m = 0; otro = 0; next }
+       !g { next }
+       /^── / { sec = $2; sub(/\.$/, "", sec); next }
+       /^GATE ROJO \(/ { rojo = 1; n = $3; sub(/^\(/, "", n); next }
+       /✗/ { if (sec == "4b" && $0 ~ /sobreviven mutantes/) m++; else otro = 1 }
        END { exit !(rojo && m > 0 && !otro && m == n + 0) }' "$log"
 }
 
@@ -2371,6 +2394,10 @@ PYCORR
 # otra —«¿la plataforma está viva AHORA, o el cuelgue es de la herramienta?»— y se hace en
 # medio de un bucle de reintentos, donde sondear tres modelos cuesta minutos por intento.
 plataforma_responde_la_corrida() {
+  # Con agentes que no son de la plataforma —el ensayo, con su agente falso— sondearla no mide
+  # nada y la hace decidir la corrida: el 2026-12-11 el ensayo «cumple» dio rojo y «miente» dio
+  # verde, los dos porque ColabHive respondía mal, sin que se lanzara una sola tarea.
+  [ "${SONDA_PLATAFORMA:-1}" = 0 ] && { echo "  ⊘ sonda de plataforma apagada (SONDA_PLATAFORMA=0)" >&2; return 0; }
   [ -n "${COLABHIVE_BASE_URL:-}" ] || return 0      # sin configurar, no opinamos
   local lista m papeles caidos=0 probados=0
   lista="$(modelos_de_la_corrida completo)"

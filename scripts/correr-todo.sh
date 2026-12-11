@@ -256,7 +256,9 @@ fi
 # límites declarados tienen que ser los que la plataforma sirve. Declarar de menos no da un
 # 400, pero le recorta la memoria al agente: el ejecutor corrió semanas declarado con 31000
 # y servido con 262144, y OpenCode compactaba la conversación a 1/8 de lo que tenía.
-if [ "$SOLO_VER" != "1" ] && [ -f "$AQUI/../colabhive/scripts/sync_limits.py" ]; then
+# Con la sonda apagada (agentes que no son de la plataforma) tampoco se sincroniza: escribiría
+# la config activa con lo que sirve una plataforma que esta corrida no usa.
+if [ "$SOLO_VER" != "1" ] && [ "${SONDA_PLATAFORMA:-1}" != 0 ] && [ -f "$AQUI/../colabhive/scripts/sync_limits.py" ]; then
   DRIFT_TODO="$(python3 "$AQUI/../colabhive/scripts/sync_limits.py" --activa 2>/dev/null | grep -E '^  →' || true)"
   if [ -n "$DRIFT_TODO" ]; then
     echo "  · sincronizo los limit.context con lo que sirve la plataforma:"
@@ -412,7 +414,7 @@ for etapa in "${ETAPAS[@]}"; do
   # corta a los 45s, así que sin calentar primero mataríamos arranques legítimos y lo
   # informaríamos como cuelgue. Es la misma trampa de siempre: el umbral sólo es válido si
   # la condición que mide es la que uno cree.
-  if command -v oc >/dev/null 2>&1; then
+  if [ "${SONDA_PLATAFORMA:-1}" != 0 ] && command -v oc >/dev/null 2>&1; then
     # Se informa lo que dijo, no se juzga: `oc --warm` avisa «quedaron modelos fríos» cuando
     # alguno del equipo no se pudo levantar, y puede ser uno que esta corrida no usa. Quien
     # sabe si importa es la herramienta del proyecto, no este script.
@@ -489,27 +491,31 @@ for etapa in "${ETAPAS[@]}"; do
   fi
   # [C5] Con el arquitecto, una tarea roja SÓLO por mutantes vivos (paso 4b) vuelve UNA vez al
   # arquitecto: el ejecutor no puede tocar el test, y un mutante vivo puede ser una aserción
-  # que al test le falta (METODO.md, «El paso 4 es grueso; mutar es fino»). La marca en
-  # .metricas/ hace que sea una vez por tarea.
+  # que al test le falta (METODO.md, «El paso 4 es grueso; mutar es fino»). Una vez por etapa y
+  # por corrida (este bloque corre una sola vez por etapa); y el ejecutor se relanza sólo si el
+  # arquitecto dejó un oráculo NUEVO commiteado: sin él, la tarea reanudaría su parche viejo
+  # contra el mismo test (revisión G2 de Codex).
   if [ "$AUTOR_TESTS" = "arquitecto" ] && [ "${#rojas[@]}" -gt 0 ]; then
     vuelta=()
     for t in "${rojas[@]}"; do
-      if solo_rojo_de_mutacion "$RAIZ/../trabajo-$t/.tarea.log" && [ ! -f "$BASE/.metricas/vuelta-$t" ]; then
-        vuelta+=("$t")
-      fi
+      solo_mutantes_vivos "$RAIZ/../trabajo-$t/.tarea.log" && vuelta+=("$t")
     done
     if [ "${#vuelta[@]}" -gt 0 ]; then
       echo "── 1b/3 vuelta al arquitecto (sólo sobrevivieron mutantes): ${vuelta[*]}"
-      mkdir -p "$BASE/.metricas"
+      relanzar=()
       for t in "${vuelta[@]}"; do
-        : > "$BASE/.metricas/vuelta-$t"
+        antes="$(git -C "$RAIZ" rev-parse HEAD)"
         motivo_4b="$(sed 's/\x1b\[[0-9;]*m//g' "$RAIZ/../trabajo-$t/.tarea.log" \
+          | awk '/^=== gate ===/{b=""} {b=b $0 "\n"} END{printf "%s", b}' \
           | awk '/^── 4b\./{s=1; next} /^── /{s=0} s' | head -30)"
         MOTIVO_EXTERNO_TESTS="$motivo_4b" REESCRIBIR_TESTS=1 bash "$AQUI/escribir-tests.sh" "$t" || true
+        if git -C "$RAIZ" log --format=%s "$antes..HEAD" 2>/dev/null | grep -qxF "tests de $t (arquitecto)"; then
+          relanzar+=("$t")
+        else
+          echo "  ✗ $t: la vuelta al arquitecto no dejó un oráculo nuevo; queda roja"
+        fi
       done
-      git -C "$RAIZ" add -A >/dev/null 2>&1
-      git -C "$RAIZ" commit -q -m "tests de la etapa $n, vuelta: ${vuelta[*]}" >/dev/null 2>&1 || true
-      SOLO_UNA=1 bash "$AQUI/correr-plan.sh" "${vuelta[@]}" || true
+      [ "${#relanzar[@]}" -eq 0 ] || SOLO_UNA=1 bash "$AQUI/correr-plan.sh" "${relanzar[@]}" || true
       rojas=()
       for t in "${tareas[@]}"; do
         v="$(veredicto "$RAIZ/../trabajo-$t/.tarea.log" 2>/dev/null)"

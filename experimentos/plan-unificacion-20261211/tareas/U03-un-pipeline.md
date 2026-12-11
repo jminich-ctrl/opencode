@@ -1,8 +1,8 @@
 # U03 — correr-todo.sh: un pipeline
 
-**Estado:** pendiente
+**Estado:** hecha (C5 y las correcciones de la revisión G2 de Codex, hechas por el arquitecto)
 **Depende de:** U02
-**Archivos que podés tocar:** scripts/correr-todo.sh, scripts/ensayo.sh, scripts/_ensayo_agente.sh, scripts/ta-tarea.sh, scripts/_ta_implementar.sh, scripts/_ta_extraer_fallas.py, scripts/_plataforma.sh, pruebas/test_camino_por_omision.py, pruebas/test_ta_tarea.py, pruebas/test_metodo.py (tests que nombran ta-tarea.sh o el bloque TA, y los del ensayo que piden rechazo por mutación del oráculo —`tests_flojo`—, que tienen que pedir `METODO_TESTS=autor-chico` explícito: se dice cuáles)
+**Archivos que podés tocar:** scripts/correr-todo.sh, scripts/escribir-tests.sh (C5: la vuelta), scripts/_comun.sh (C5: `solo_mutantes_vivos`; la sonda apagable), pruebas/test_autor_arquitecto.py (C5), scripts/ensayo.sh, scripts/_ensayo_agente.sh, scripts/ta-tarea.sh, scripts/_ta_implementar.sh, scripts/_ta_extraer_fallas.py, scripts/_plataforma.sh, pruebas/test_camino_por_omision.py, pruebas/test_ta_tarea.py, pruebas/test_metodo.py (tests que nombran ta-tarea.sh o el bloque TA, y los del ensayo que piden rechazo por mutación del oráculo —`tests_flojo`—, que tienen que pedir `METODO_TESTS=autor-chico` explícito: se dice cuáles)
 
 ## Contrato
 
@@ -15,7 +15,10 @@
 - [C3] `ensayo.sh` corre por omisión el pipeline unificado: el agente falso
   (`_ensayo_agente.sh`) contesta también el pedido del arquitecto (`ARQ_MOTOR=opencode`): escribe
   el test con las claves del ensayo, una referencia, y no agrega decisiones.
-  `GRUPOS=1` cumple → cierra las 3; `COMPORTAMIENTO=miente` → se detiene sin cerrar.
+  `GRUPOS=1` cumple → cierra las 3; `COMPORTAMIENTO=miente` → se detiene sin cerrar, y lo
+  detiene un juez (el gate o la validación del oráculo): si el pipeline para antes —la plataforma
+  caída—, el ensayo da rojo, no ✓. El ensayo apaga la sonda de plataforma (`SONDA_PLATAFORMA=0`) y
+  pone dobles de `claude` y `oc` primeros en el PATH, verificados.
 - [C5] Con autor arquitecto, una tarea que queda roja en la etapa SÓLO por mutantes vivos del paso
   4b (huella repetida, punto muerto) vuelve UNA vez al arquitecto: `escribir-tests.sh` se relanza
   para esa tarea con el motivo (los mutantes vivos, del log del gate) y la consigna «si el contrato

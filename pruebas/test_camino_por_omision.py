@@ -121,7 +121,11 @@ class TestCaminoPorOmision(unittest.TestCase):
                '  else printf "=== rc=0\\n=== fin x\\n" > "$raiz/../trabajo-$t/.tarea.log"; fi; done\n'
                'exit 0\n')
     ESCRIBIR_ANOTA = ('echo "${REESCRIBIR_TESTS:-0}|${MOTIVO_EXTERNO_TESTS:-}|$*" '
-                      '| tr "\\n" " " >> "$MARCAS/escribir-tests-llamadas"; echo >> "$MARCAS/escribir-tests-llamadas"\n')
+                      '| tr "\\n" " " >> "$MARCAS/escribir-tests-llamadas"; echo >> "$MARCAS/escribir-tests-llamadas"\n'
+                      # En la vuelta, el arquitecto (falso) deja su oráculo nuevo commiteado,
+                      # salvo que el caso pida que no lo logre.
+                      'if [ "${REESCRIBIR_TESTS:-0}" = 1 ] && [ "${SIN_ORACULO_NUEVO:-}" != 1 ]; then\n'
+                      '  git commit -q --allow-empty -m "tests de $1 (arquitecto)"; fi\n')
 
     def reemplazar(self, nombre, cuerpo):
         with open(os.path.join(self.scripts, nombre), "w") as f:
@@ -132,7 +136,6 @@ class TestCaminoPorOmision(unittest.TestCase):
         dijo el gate; después el ejecutor otra vez, y la etapa cierra."""
         self.reemplazar("correr-plan.sh", self.PLAN_4B)
         self.reemplazar("escribir-tests.sh", self.ESCRIBIR_ANOTA)
-        self.addCleanup(shutil.rmtree, str(self.p.dir / ".metricas"), True)
         r = self.correr()
         salida = r.stdout[-2500:] + r.stderr[-800:]
         llamadas = pathlib.Path(self.marcas, "escribir-tests-llamadas").read_text().splitlines()
@@ -143,11 +146,33 @@ class TestCaminoPorOmision(unittest.TestCase):
         self.assertEqual(self.marca("correr-plan").split("\n"), ["T01", "T01"], salida)
         self.assertEqual(r.returncode, 0, salida)
 
+    def test_sin_oraculo_nuevo_no_se_relanza_al_ejecutor(self):
+        """[C5] Si la vuelta no deja un oráculo nuevo commiteado, el ejecutor no se relanza: con
+        el mismo test reanudaría su parche viejo. La etapa para con la tarea roja."""
+        self.reemplazar("correr-plan.sh", self.PLAN_4B)
+        self.reemplazar("escribir-tests.sh", self.ESCRIBIR_ANOTA)
+        r = self.correr(SIN_ORACULO_NUEVO="1")
+        salida = r.stdout[-2500:] + r.stderr[-800:]
+        self.assertIn("no dejó un oráculo nuevo", salida)
+        self.assertEqual(self.marca("correr-plan").split("\n"), ["T01"], salida)
+        self.assertNotEqual(r.returncode, 0, salida)
+
+    def test_un_4b_que_no_es_de_mutantes_vivos_no_vuelve(self):
+        """[C5] «falta scripts/mutar.py» también cae en el 4b y no es del test: no hay vuelta."""
+        self.reemplazar("correr-plan.sh", self.PLAN_4B.replace(
+            "✗ sobreviven mutantes: TestT01 cubre esas líneas y no verifica su comportamiento",
+            "✗ falta scripts/mutar.py: no se puede verificar que el test distinga el cambio"))
+        self.reemplazar("escribir-tests.sh", self.ESCRIBIR_ANOTA)
+        r = self.correr()
+        salida = r.stdout[-2500:] + r.stderr[-800:]
+        llamadas = pathlib.Path(self.marcas, "escribir-tests-llamadas").read_text().splitlines()
+        self.assertEqual(len(llamadas), 1, salida)
+        self.assertNotEqual(r.returncode, 0, salida)
+
     def test_la_vuelta_es_una_sola(self):
         """[C5] Si después de la vuelta sigue roja por lo mismo, la etapa para: no hay segunda."""
         self.reemplazar("correr-plan.sh", self.PLAN_4B)
         self.reemplazar("escribir-tests.sh", self.ESCRIBIR_ANOTA)
-        self.addCleanup(shutil.rmtree, str(self.p.dir / ".metricas"), True)
         r = self.correr(SIEMPRE_4B="1")
         salida = r.stdout[-2500:] + r.stderr[-800:]
         llamadas = pathlib.Path(self.marcas, "escribir-tests-llamadas").read_text().splitlines()
