@@ -25,7 +25,11 @@ de abajo exige antes de ejecutar nada.
 | [memoria-verificada.md](memoria-verificada.md) | ¿La memoria de fallas verificadas por el gate mejora al que escribe código, y es la **verificación** lo que la hace valer? | **bloqueado**: la memoria produce 0 registros y entrega 0 bytes |
 | [modelos-por-papel.md](modelos-por-papel.md) | ¿Qué modelo va en cada papel, y conviene un equipo en lugar de uno solo? | **bloqueado**: el banco tiene 9 ítems de 30, el reservado 0 de 6 |
 
-### Qué desbloquearía a los dos, y por dónde se atascó (al 2026-11-21)
+### Qué desbloquearía a los dos, y por dónde se atascó (al 2026-11-21) — histórico
+
+> **Histórico.** Es el diagnóstico de esa fecha y no se actualiza. Lo que vino después —los tests
+> los escribe el arquitecto (brazo TA) y el autor de tests chico quedó retirado— está en
+> `../METODO.md` §P2 y en la sección «Ejecutado» de arriba.
 
 Subir K. Con K=16 ítems congelados, **7 de las 9 decisiones de modelo son indecidibles**, y el
 McNemar exacto necesita 13-3 para moverse. Eso no lo arregla el banco: lo arregla escribir
@@ -85,9 +89,9 @@ caído descarta la tanda entera, incluidos los brazos que dieron bien.
 **No se puntúa prosa: se puntúa un comando.** Donde se puede, el ítem pide un diff y el puntaje
 lo da `git apply` más el sub-chequeo del gate que había reprobado. Con dos deudas abiertas: el
 sub-chequeo **no existe todavía** —`gate.sh` no es decomponible— y hay que escribirlo y
-calibrarlo antes de usarlo; y el **paso 4 del gate da un falso verde**, porque exige sólo que
-falle la suite entera y la suite está roja en HEAD por diseño. Mientras eso siga así, «gate
-verde» no es una métrica primaria válida.
+calibrarlo antes de usarlo. (La otra deuda que se anotaba acá —que el paso 4 exigía sólo que
+fallara la suite entera— ya no vale: hoy revierte la implementación y corre **la clase de test
+que declara la tarea**, y sin esa declaración da ⊘, no verde; `plantillas/gate.sh`, paso 4.)
 
 **Reservado que se corre una vez**, con la predicción escrita antes. Si contradice la
 calibración, gana el reservado. Y el reservado tiene que estar **sellado**: el de pacman filtra
