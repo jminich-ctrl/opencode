@@ -83,11 +83,14 @@ no hubo nada que mutar con provecho bajo «*»
 no hay scripts/_arquitectura.py
 no hay suite reservada en *
 coherencia: no hay ningún módulo en * todavía*
-coherencia: la arquitectura requiere que * todavía no tiene ningún módulo*'
+coherencia: la arquitectura requiere que * todavía no tiene ningún módulo*
+los imports: no hay archivos .py que cruzar
+las señales suprimidas: no hay archivos que revisar'
 # El porqué de cada uno, en el mismo orden: integración no tiene alcance de tarea; sin archivos
 # cambiados no hay dónde buscar; sin implementación, o nueva, o ya en HEAD, no hay qué revertir;
 # sin .py o sin mutantes útiles no hay qué mutar; sin arquitectura ni suite reservada declaradas
-# no hay contra qué comparar; una capa sin módulos todavía no tiene imports que mirar.
+# no hay contra qué comparar; una capa sin módulos todavía no tiene imports que mirar; una tarea
+# sin .py no tiene imports que cruzar, ni una sin archivos revisables señales que buscar.
 es_vacio_legitimo() {
   local _p
   while IFS= read -r _p; do
@@ -107,6 +110,17 @@ declinado() {
 vacuo() {
   if es_vacio_legitimo "$1"; then echo "  ⊘ $1 — no pudo verificarse"; fi
   declinado "$1"
+}
+# Un auxiliar del método que sale 2 dice «no pude decidir». Es vacío legítimo sólo si su salida
+# dice que no tenía material (el patrón); si no, su ⊘ se imprime como nota («· ⊘») y quien lo
+# llama lo declina como rojo: una marca por chequeo, para que el veredicto cuente lo impreso.
+# Devuelve 0 si fue legítimo. (Revisión G2 de Codex, 2026-12-11: sin esto, _imports.py y
+# _suprimidas.py sin archivos daban rojo, y mutar.py con un tope inválido daba ⊘ verde.)
+mostrar_aux() {  # $1 salida, $2 código, $3 patrón ERE de «sin material»
+  if [ "$2" = 2 ] && ! printf '%s\n' "$1" | grep -qE "$3"; then
+    printf '%s\n' "$1" | sed 's/^\([[:space:]]*\)⊘ /\1· ⊘ /'; return 1
+  fi
+  printf '%s\n' "$1"; return 0
 }
 # Lo que el chequeo miró. Sin esto, "no encontré nada" y "no miré nada" se ven igual.
 testigo() { echo "     · inspeccionó: $1"; }
@@ -278,7 +292,7 @@ else
   case "$RC_CORR" in
     0) ;;
     1) printf '%s\n' "$SAL_CORR"; FALLOS=$((FALLOS+1)) ;;
-    *) printf '%s\n' "$SAL_CORR"
+    *) printf '%s\n' "$SAL_CORR" | sed 's/^\([[:space:]]*\)⊘ /\1· ⊘ /'
        declinado "el contrato del corredor: scripts/_corredor.sh no pudo decidir (código $RC_CORR)" ;;
   esac
 fi
@@ -753,10 +767,11 @@ else
     # DIFERENCIA-FIN
   fi
   SAL_IMP="$("${PY_PROYECTO:-python3}" "$(aux_del_metodo _imports.py)" ${PY_IMPORT} 2>&1)"; RC_IMP=$?
-  echo "$SAL_IMP"
+  if mostrar_aux "$SAL_IMP" "$RC_IMP" 'no hay archivos \.py que cruzar'; then IMP_LEGITIMO=1; else IMP_LEGITIMO=0; fi
   case "$RC_IMP" in
     1) FALLOS=$((FALLOS+1)) ;;
-    2) declinado "los imports: scripts/_imports.py no pudo decidir (código 2)" ;;
+    2) if [ "$IMP_LEGITIMO" = 1 ]; then declinado "los imports: no hay archivos .py que cruzar"
+       else declinado "los imports: scripts/_imports.py no pudo decidir (código 2)"; fi ;;
     # El 3 —«no se pudo verificar, y es del método o del entorno»— no contaba NADA: ni fallo
     # ni vacío, así que el gate imprimía el motivo y salía VERDE igual. Es el mismo fallo
     # abierto que el `if` sin `else` de veinte líneas más arriba, con otro mecanismo. Rojo y
@@ -905,10 +920,14 @@ else
   # no es de esta tarea. Sin esto le cobraba a cualquier tarea las tres de curses
   # que viven en el pacman desde siempre.
   SAL_SUP="$(BASE="$BASE_SUP" "${PY_PROYECTO:-python3}" "$(aux_del_metodo _suprimidas.py)" ${ARG_SUP} 2>&1)"; RC_SUP=$?
-  echo "$SAL_SUP"
+  if mostrar_aux "$SAL_SUP" "$RC_SUP" 'no hay archivos que revisar'; then SUP_LEGITIMO=1; else SUP_LEGITIMO=0; fi
   case "$RC_SUP" in
     1) FALLOS=$((FALLOS+1)) ;;
-    2) declinado "las señales suprimidas: scripts/_suprimidas.py no pudo decidir (código 2)" ;;
+    2) if [ "$SUP_LEGITIMO" = 1 ]; then declinado "las señales suprimidas: no hay archivos que revisar"
+       else declinado "las señales suprimidas: scripts/_suprimidas.py no pudo decidir (código 2)"; fi ;;
+    # Cualquier otro código (un 137 de un proceso matado) no contaba nada y salía verde.
+    0) ;;
+    *) rojo "las señales suprimidas: scripts/_suprimidas.py no pudo correr (código $RC_SUP)" ;;
   esac
 fi
 # Una ruta absoluta dentro de un test no es un test: es una foto del directorio de una
@@ -1079,7 +1098,11 @@ if [ -n "${TAREA:-}" ] && [ "${FALLOS:-0}" = "0" ]; then
              "${PY_PROYECTO:-python3}" "$MUT" 2>&1)"; RC_M=$?
     case "$RC_M" in
       0) verde "los mutantes de esta implementación mueren: $CLASE_M distingue el cambio" ;;
-      2) vacuo "no hubo nada que mutar con provecho bajo «${CODIGO_M}»"
+      # El 2 de mutar.py son cuatro motivos: tres «no había mutantes» (legítimos) y el tope
+      # inválido, que es configuración y no puede salir verde.
+      2) if printf '%s\n' "$SAL_M" | grep -qE 'no hay código Python cambiado que mutar|el diff no tiene nada que mutar con provecho|no quedó ningún mutante con efecto'; then
+           vacuo "no hubo nada que mutar con provecho bajo «${CODIGO_M}»"
+         else vacuo "mutar.py no pudo decidir (código 2)"; fi
          printf '%s\n' "$SAL_M" | sed 's/^/     /' ;;
       # El titular nombra las DOS lecturas, porque las dos pueden ser ciertas en la misma
       # corrida y el detalle de abajo las separa línea por línea —cada sobreviviente dice si
@@ -1118,7 +1141,7 @@ if [ -z "${TAREA:-}" ]; then
     # las dos cosas: el que cuenta es el que nombra.
     while IFS= read -r _l_arq; do
       declinado "coherencia: $(printf '%s' "$_l_arq" | sed 's/^[[:space:]]*⊘[[:space:]]*//')"
-    done < <(printf '%s\n' "$OUT" | grep '⊘' || true)
+    done < <(printf '%s\n' "$OUT" | grep -E '^[[:space:]]*⊘ ' || true)
   else
     vacuo "no hay scripts/_arquitectura.py"
   fi
