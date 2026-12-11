@@ -150,6 +150,16 @@ cerrar_con_gate() {
   # Si el gate dio verde, commiteamos nosotros para que la rama sea mergeable.
   if [ "$rc" = "0" ]; then
     git add -A >/dev/null 2>&1
+    # Lo que escribe el RUNNER en el worktree no entra al commit, diga lo que diga el
+    # .gitignore del proyecto: con uno corto (el de los ejemplos no traía `.pedido.txt`), el
+    # prompt del ejecutor llegó al tronco de un proyecto real el 2026-12-11 (U05). La lista
+    # es la del filtro INFRA del gate para los archivos que el runner deja en la raíz.
+    local infra_wt=() f
+    for f in .tarea.log .pedido.txt .plan.log .segundos .base-ref .tests-base .tests.log \
+             .corte .sucio-antes .opencode-data .metricas .artefactos; do
+      [ -e "$f" ] && infra_wt+=("$f")
+    done
+    [ "${#infra_wt[@]}" -eq 0 ] || git rm -r -q --cached --ignore-unmatch -- "${infra_wt[@]}" >/dev/null 2>&1
     git -c user.name="agente" -c user.email="agente@local" \
         commit -q -m "$id: gate verde" >/dev/null 2>&1 \
       && printf '\n=== commiteado en la rama tarea/%s\n' "$id" >> "$log"

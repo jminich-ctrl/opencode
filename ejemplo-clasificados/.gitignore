@@ -18,3 +18,4 @@ pytest-install/
 # solo y cambia con cada corrida. Va al mismo balde que el log del replan.
 .brief-*.md
 .relevo-*.log
+.pedido.txt

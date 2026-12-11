@@ -212,3 +212,33 @@ class TestLasCopiasCuentanComoLaPlantilla(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestElCommitDelGateNoLlevaLaInfraestructura(unittest.TestCase):
+    """Hallado en la corrida real de U05 (2026-12-11): con un `.gitignore` corto, el commit
+    «gate verde» de `cerrar_con_gate` metió `.pedido.txt` —el prompt del ejecutor— en la rama
+    de la tarea, y de ahí al tronco. El commit no lleva lo que escribe el runner, diga lo que
+    diga el `.gitignore`."""
+
+    def test_pedido_y_log_quedan_fuera_y_el_trabajo_entra(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        tm.correr("git init -q && git commit -q --allow-empty -m base", d)
+        os.makedirs(os.path.join(d, "scripts"))
+        os.makedirs(os.path.join(d, "src"))
+        with open(os.path.join(d, "scripts", "gate.sh"), "w") as f:
+            f.write("exit 0\n")
+        for nombre, texto in ((".gitignore", "__pycache__/\n"), (".pedido.txt", "el prompt"),
+                              (".tests.log", "x"), ("src/x.py", "X = 1\n")):
+            with open(os.path.join(d, nombre), "w") as f:
+                f.write(texto)
+        tm.correr("git add scripts .gitignore && git commit -qm andamio", d)
+        r = tm.correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; '
+                      f'cerrar_con_gate "{d}/.tarea.log" T01; echo "rc=$?"', d)
+        self.assertIn("rc=0", r.stdout, r.stdout + r.stderr)
+        r = tm.correr("git show --name-only --format=%s HEAD", d)
+        archivos = r.stdout.split()
+        self.assertIn("src/x.py", archivos, r.stdout)
+        self.assertNotIn(".pedido.txt", archivos, r.stdout)
+        self.assertNotIn(".tests.log", archivos, r.stdout)
+        self.assertNotIn(".tarea.log", archivos, r.stdout)
