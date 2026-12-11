@@ -48,6 +48,19 @@ class TestConLimiteCortaALosNSegundos(unittest.TestCase):
                                      f"con_limite {n} cortó a los {t:.1f}s")
 
 
+    def test_un_limite_con_cero_adelante_no_es_octal(self):
+        """[C1] `con_limite 08` corta a los 8 s: en bash, «08» es un octal inválido."""
+        salida, t = self.corte("08")
+        self.assertIn("rc=142", salida, salida)
+        self.assertLessEqual(abs(t - 8), 2, f"con_limite 08 cortó a los {t:.1f}s")
+
+    def test_un_142_del_propio_comando_no_es_un_corte(self):
+        """[C1] 142 es «lo cortamos nosotros»: si el comando sale 142 solo, no es eso."""
+        r = tm.correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; '
+                      f'con_limite 30 bash -c "exit 142"; echo "rc=$?"', RAIZ)
+        self.assertIn("rc=1", r.stdout.split(), r.stdout + r.stderr)
+
+
 class TestCoherenciaCuentaCadaViolacion(unittest.TestCase):
     """[C2] El paso 5 sumaba 1 al contador aunque el chequeo imprimiera k ✗."""
 
@@ -152,6 +165,19 @@ class TestValidarPlanNoAcusaLoCitado(unittest.TestCase):
         self.assertNotIn("«nota-citada.md»", r.stdout, r.stdout)
         self.assertIn("le pide escribir «src/inventado.py»", r.stdout,
                       f"un archivo que no existe y nadie escribe sigue siendo rojo\n{r.stdout}")
+
+
+    def test_crear_un_homonimo_de_un_archivo_del_repo_sigue_siendo_rojo(self):
+        """[C4] «Creá `brazo.sh`» con un `brazo.sh` trackeado en otro lado no es una cita."""
+        (self.p.repo / "experimentos").mkdir()
+        (self.p.repo / "experimentos" / "brazo.sh").write_text("echo brazo\n")
+        t = self.p.dir / "tareas" / "T01-cosa.md"
+        t.write_text(t.read_text().replace(
+            "## Tests", "## Contrato\n\n- [C1] Creá `brazo.sh` en la raíz de este proyecto.\n\n## Tests"))
+        self.p.git("add -A"); self.p.git('commit -qm "pide crear"')
+        r = tm.correr(f"python3 {SCRIPTS}/validar-plan.py", self.p.dir, PLAN="PLAN.md",
+                      PYTHONDONTWRITEBYTECODE=1)
+        self.assertIn("le pide escribir «brazo.sh»", r.stdout, r.stdout)
 
 
 class TestPacmanTieneDecisionesCerradas(unittest.TestCase):

@@ -2184,6 +2184,10 @@ huella_de_falla() {
 # acumula y la máquina se degrada sin que nadie relacione una cosa con la otra.
 con_limite() {
   local segundos="$1"; shift
+  # En base 10 explícita: «08» o «09» en bash son octales inválidos y la resta del último tramo
+  # abortaba al guardián (revisión G2 de Codex). Un límite que no es un número no es un límite.
+  case "$segundos" in ''|*[!0-9]*) echo "con_limite: límite inválido «$segundos»" >&2; return 2 ;; esac
+  segundos=$((10#$segundos))
   local pid guardian rc disparo
   # La marca de que el guardián cortó. Sin ella (revisión G2 de Codex, 2026-12-11): al morir el
   # líder por el TERM, `wait` volvía, se mataba al guardián antes de su KILL y un hijo que
@@ -2294,6 +2298,9 @@ con_limite() {
   fi
   kill "$guardian" 2>/dev/null
   wait "$guardian" 2>/dev/null
+  # Un 142 que el comando devolvió por su cuenta no es un corte nuestro: se informa como 1 para
+  # que quien llama no lo lea como «límite alcanzado» (revisión G2 de Codex).
+  [ "$rc" = 142 ] && return 1
   return "$rc"
 }
 

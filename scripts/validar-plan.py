@@ -621,9 +621,14 @@ def _el_repo():
 _REPO = []
 
 
-def ya_existe(r):
+# Un verbo de creación junto a la ruta es un pedido de escribirla, no una cita: «Creá `gate.sh`
+# en la raíz» con un homónimo trackeado en otro lado daba verde falso (revisión G2 de Codex).
+CREA_JUNTO = r"(?:cre[aá]|escrib[ií]|agreg[aá]|gener[aá]|arm[aá])\w*\b[^\n`]{0,40}`?%s`?"
+
+
+def ya_existe(r, pedido=""):
     """Devuelve True si `r` existe junto al plan, desde la raíz del repo o, si es un nombre
-    pelado, como nombre de algún archivo trackeado del repo."""
+    pelado que el pedido no manda crear, como nombre de algún archivo trackeado del repo."""
     if (RAIZ / r).exists():
         return True
     if not _REPO:
@@ -631,7 +636,11 @@ def ya_existe(r):
     tope, nombres = _REPO[0]
     if tope is None:
         return False
-    return (tope / r).exists() or ("/" not in r and r in nombres)
+    if (tope / r).exists():
+        return True
+    if "/" in r or r not in nombres:
+        return False
+    return not re.search(CREA_JUNTO % re.escape(r), pedido, re.I)
 
 
 for tid in sorted(set(tareas) & set(en_disco)):
@@ -694,7 +703,7 @@ for tid in sorted(set(tareas) & set(en_disco)):
         # más graves con «hay que REABRIR TNN», así que el método ordenaba algo que él mismo
         # rechazaba, y por el orden de las operaciones y no por el plan. Lo de arriba —la
         # tabla de tests— lo resuelve sin mirar el disco.
-        if ya_existe(r):
+        if ya_existe(r, pedido):
             continue
         errores.append(f"{arch.name} le pide escribir «{r}», y no está en su alcance ni en "
                        f"el de ninguna otra tarea: nadie lo va a escribir")
