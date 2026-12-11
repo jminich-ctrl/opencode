@@ -27054,7 +27054,8 @@ class TestUnaTareaUnDocumento(CasoBase):
         suite con eso. El gate no puede saber si eligió la del plan, y lo dice.
 
         La segunda va al FINAL para que la primera siga siendo la buena: así el escenario
-        prueba lo que dice —una abstención en un gate verde— y no un rojo del paso 4."""
+        prueba lo que dice —que el gate nombre la ambigüedad, hoy como rojo (T04)— y no un rojo
+        del paso 4."""
         self.enunciado(self.leer_enunciado()
                        + "\n## Nota\n\nNo confundir con `tests/test_otro.py`, clase `TestOtro`.\n")
         self.p.implementar()
