@@ -14,6 +14,10 @@ worktree → `gate.sh` → `integrar.sh`. Lo abierto del 2026-12-11, cerrado. Y 
 - Documento primero (U01): el código se alinea a la regla escrita.
 - Cada tarea nueva trae su test que falla contra el código anterior (brazo nulo).
 
+**Sobre G0:** `validar-plan.py` lee ids `TNN` y este plan usa `UNN` para no confundirse con las
+tareas de los proyectos; el validador no lo cubre (revisión G0 de Codex). La factibilidad la
+auditó Codex; sus correcciones están en U02 ([C4]g, [C4bis]), U03 y U05.
+
 ## Arquitectura
 
 ```
@@ -27,7 +31,7 @@ correr-todo.sh ─ etapa n ─► (1) escribir-tests.sh, autor = arquitecto  [ME
 | # | Tarea | Depende de | Archivos | Estado |
 |---|---|---|---|---|
 | U01 | METODO.md: un pipeline | — | METODO.md, HUMANO.md, README.md, LEEME.md, EMPEZAR.md | pendiente |
-| U02 | escribir-tests.sh con el arquitecto como autor | U01 | scripts/escribir-tests.sh, scripts/_comun.sh, pruebas/test_autor_arquitecto.py | pendiente |
+| U02 | escribir-tests.sh con el arquitecto como autor | U01 | scripts/escribir-tests.sh, scripts/_comun.sh, pruebas/test_autor_arquitecto.py, pruebas/test_metodo.py | pendiente |
 | U03 | correr-todo.sh: un pipeline; fuera ta-tarea.sh | U02 | scripts/correr-todo.sh, scripts/ensayo.sh, scripts/_ensayo_agente.sh, scripts/ta-tarea.sh, scripts/_ta_implementar.sh, pruebas/test_camino_por_omision.py, pruebas/test_ta_tarea.py | pendiente |
 | U04 | lo abierto del 2026-12-11 | — | scripts/_comun.sh, scripts/coherencia.py, scripts/validar-plan.py, plantillas/gate.sh, ejemplo-pacman/OBJETIVO.md, pruebas/test_abiertos_20261211.py | pendiente |
 | U05 | corrida real chica | U03 | (ninguno del repo: un proyecto en el scratchpad) | pendiente |

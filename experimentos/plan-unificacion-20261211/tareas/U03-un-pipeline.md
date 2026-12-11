@@ -2,7 +2,7 @@
 
 **Estado:** pendiente
 **Depende de:** U02
-**Archivos que podés tocar:** scripts/correr-todo.sh, scripts/ensayo.sh, scripts/_ensayo_agente.sh, scripts/ta-tarea.sh, scripts/_ta_implementar.sh, scripts/_ta_extraer_fallas.py, scripts/_plataforma.sh, pruebas/test_camino_por_omision.py, pruebas/test_ta_tarea.py, pruebas/test_metodo.py (sólo tests que nombran ta-tarea.sh o el bloque TA: se dice cuáles)
+**Archivos que podés tocar:** scripts/correr-todo.sh, scripts/ensayo.sh, scripts/_ensayo_agente.sh, scripts/ta-tarea.sh, scripts/_ta_implementar.sh, scripts/_ta_extraer_fallas.py, scripts/_plataforma.sh, pruebas/test_camino_por_omision.py, pruebas/test_ta_tarea.py, pruebas/test_metodo.py (tests que nombran ta-tarea.sh o el bloque TA, y los del ensayo que piden rechazo por mutación del oráculo —`tests_flojo`—, que tienen que pedir `METODO_TESTS=autor-chico` explícito: se dice cuáles)
 
 ## Contrato
 

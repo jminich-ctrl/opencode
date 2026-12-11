@@ -38,7 +38,13 @@ pedido del arquitecto; medido en experimentos/preregistro-tanda3/5-ta.md).
      en las decisiones;
   e) con la referencia, la suite entera no tiene fallas NUEVAS respecto de la línea base del
      worktree (`.tests-base`): los tests hermanos de la etapa ya están rojos por diseño;
-  f) la mutación sobre la referencia NO corre (retirada como chequeo del oráculo: METODO.md §P2).
+  f) la mutación sobre la referencia NO corre (retirada como chequeo del oráculo: METODO.md §P2);
+  g) las decisiones no repiten una cabecera que el gate cuenta (`# T`, `**Estado:`, `**Depende de:`,
+     `**Archivos que podés tocar:`, `## Tests`): el paso 0 la leería como documento duplicado.
+- [C4bis] Con `arquitecto`, las tareas se procesan EN SERIE y cada oráculo aceptado se commitea al
+  tronco («tests de TNN (arquitecto)») antes de crear el worktree de la siguiente: así su línea
+  base (`.tests-base`) ya ve rojos los tests hermanos y [C4e] compara contra eso (revisión G0 de
+  Codex: hoy los aceptados quedan sin commitear hasta el final de la fase).
 - [C5] Con `arquitecto`, al tronco van el test, el enunciado con sus decisiones y los tests
   anteriores corregidos; la referencia nunca.
 - [C6] Con `chico`, la salida y los archivos que deja son byte a byte los de hoy en los tests
