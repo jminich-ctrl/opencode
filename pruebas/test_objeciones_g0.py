@@ -1,0 +1,178 @@
+"""G0 adversarial: el plan lo ataca otra familia (scripts/objetar-plan.sh, scripts/objeciones.py).
+
+Medido el 2026-12-11 en `experimentos/g0-adversarial-20261211/`. Las objeciones son insumo: lo
+único que se exige es que el arquitecto responda cada una, aceptándola o descartándola con motivo.
+"""
+import os
+import pathlib
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_metodo as tm  # noqa: E402  — el andamio compartido, no sus clases
+
+SCRIPTS = tm.SCRIPTS
+OBJECIONES = ("1. Problema: T02 no puede tocar el archivo donde vive lo que su contrato pide.\n"
+              "Por qué importa: cierra en verde y el producto no se arma.\n"
+              "Cambio: agregar el archivo a T02.\n\n"
+              "2. **Problema:** la prueba de uso manda un campo que el contrato rechaza.\n"
+              "Por qué importa: G3 falla.\nCambio: alinear el campo.\n")
+
+
+def objeciones_py(*args, cwd):
+    """Corre objeciones.py con esos argumentos."""
+    return tm.correr("python3 " + " ".join(f'"{a}"' for a in [SCRIPTS / "objeciones.py", *args]), cwd)
+
+
+class TestRespuestasDeObjeciones(unittest.TestCase):
+    def setUp(self):
+        self.d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.d, True)
+        (self.d / "salida.txt").write_text(OBJECIONES)
+        r = objeciones_py("armar", self.d / "salida.txt", self.d / "OBJECIONES-G0.md", "falso", cwd=self.d)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.archivo = self.d / "OBJECIONES-G0.md"
+
+    def responder(self, *lineas):
+        texto = self.archivo.read_text()
+        for n in (1, 2):
+            texto = texto.replace(f"{n}. pendiente\n", "")
+        self.archivo.write_text(texto + "".join(l + "\n" for l in lineas))
+        return objeciones_py("respuestas", self.archivo, cwd=self.d)
+
+    def test_recien_armado_tiene_todas_pendientes(self):
+        r = objeciones_py("respuestas", self.archivo, cwd=self.d)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("objeción 1", r.stdout)
+        self.assertIn("objeción 2", r.stdout)
+
+    def test_aceptar_y_descartar_con_motivo_vale(self):
+        r = self.responder("1. acepto: agregué src/x.py a T02 en la tarea y el PLAN",
+                           "2. descarto: la prueba de uso ya manda el campo del contrato")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("1 aceptada/s, 1 descartada/s", r.stdout)
+
+    def test_un_motivo_vacio_o_corto_no_es_respuesta(self):
+        r = self.responder("1. acepto: listo", "2. descarto: la prueba de uso ya manda el campo")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("objeción 1", r.stdout)
+        self.assertNotIn("objeción 2", r.stdout)
+
+    def test_una_respuesta_en_la_seccion_de_objeciones_no_cuenta(self):
+        texto = self.archivo.read_text().replace(
+            "## Objeciones\n", "## Objeciones\n\n1. acepto: escrito donde no va, no cuenta\n")
+        self.archivo.write_text(texto)
+        self.assertEqual(objeciones_py("respuestas", self.archivo, cwd=self.d).returncode, 1)
+
+    def test_una_salida_sin_objeciones_no_arma_nada(self):
+        (self.d / "vacia.txt").write_text("No encontré problemas.\n")
+        r = objeciones_py("armar", self.d / "vacia.txt", self.d / "otro.md", "falso", cwd=self.d)
+        self.assertEqual(r.returncode, 2)
+        self.assertFalse((self.d / "otro.md").exists())
+
+
+class TestObjetarPlan(unittest.TestCase):
+    def setUp(self):
+        self.d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.d, True)
+        (self.d / "tareas").mkdir()
+        (self.d / "PLAN.md").write_text("# Plan\n")
+        (self.d / "salida.txt").write_text(OBJECIONES)
+        tm.correr("git init -q", self.d)
+
+    def objetar(self, cmd):
+        return tm.correr(f'bash "{SCRIPTS}/objetar-plan.sh"', self.d, PROYECTO=".", OBJETOR_CMD=cmd)
+
+    def test_deja_el_archivo_con_las_objeciones(self):
+        r = self.objetar(f'cat > /dev/null; cat "{self.d}/salida.txt"')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        texto = (self.d / "OBJECIONES-G0.md").read_text()
+        self.assertIn("1. Problema: T02 no puede tocar", texto)
+        self.assertIn("1. pendiente\n2. pendiente\n", texto)
+
+    def test_el_objetor_recibe_el_pedido(self):
+        r = self.objetar(f'cat > "{self.d}/pedido-recibido"; cat "{self.d}/salida.txt"')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("atacar el plan", (self.d / "pedido-recibido").read_text())
+
+    def test_si_el_objetor_falla_lo_dice_y_no_inventa_archivo(self):
+        r = self.objetar("exit 7")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("⊘ el objetor no corrió", r.stdout)
+        self.assertFalse((self.d / "OBJECIONES-G0.md").exists())
+
+    def test_no_pisa_objeciones_que_ya_estan(self):
+        (self.d / "OBJECIONES-G0.md").write_text("respondidas a mano\n")
+        r = self.objetar(f'cat "{self.d}/salida.txt"')
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual((self.d / "OBJECIONES-G0.md").read_text(), "respondidas a mano\n")
+
+
+class TestPlanificarRespondeLasObjeciones(unittest.TestCase):
+    """De punta a punta: un plan que ya valida pasa por el objetor, el arquitecto (falso) vuelve
+    una vez a responder, y G0 da verde sólo si respondió todas."""
+
+    # El arquitecto falso: si el pedido nombra OBJECIONES-G0.md, responde (o no, según el caso).
+    ARQUITECTO = ('#!/usr/bin/env bash\n'
+                  'if [ "$1" = agent ]; then echo "arquitecto (primary)"; exit 0; fi\n'
+                  'echo "$*" >> "$MARCAS/arquitecto"\n'
+                  'case "$*" in *OBJECIONES-G0.md*)\n'
+                  '  [ "${RESPONDE:-1}" = 1 ] && sed -i.bak '
+                  '"s/^1\\. pendiente$/1. acepto: agregué el archivo a la tarea en el plan/; '
+                  's/^2\\. pendiente$/2. descarto: el campo ya es el del contrato vigente/" OBJECIONES-G0.md '
+                  '&& rm -f OBJECIONES-G0.md.bak ;;\n'
+                  'esac\nexit 0\n')
+
+    def setUp(self):
+        self.d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.proy = self.d / "proy"
+        r = tm.correr(f'python3 "{SCRIPTS}/_ensayo_generar.py" 1 "{self.proy}" "{self.d}/claves"', self.d)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.bin = self.d / "bin"
+        self.bin.mkdir()
+        (self.bin / "opencode").write_text(self.ARQUITECTO)
+        (self.bin / "opencode").chmod(0o755)
+        self.marcas = self.d / "marcas"
+        self.marcas.mkdir()
+        (self.d / "salida.txt").write_text(OBJECIONES)
+        self.cfg = self.d / "opencode.json"
+        self.cfg.write_text('{"agent":{"arquitecto":{"mode":"primary"}}}')
+
+    def planificar(self, **env):
+        return tm.correr(f'bash "{SCRIPTS}/planificar.sh"', self.proy, PROYECTO=".",
+                         PATH=f'{self.bin}:{os.environ["PATH"]}', CONFIG_OC=str(self.cfg),
+                         AGENTE="arquitecto", MODELO="", LIMITE_AGENTE=20, MARCAS=str(self.marcas),
+                         OBJETOR_CMD=f'cat > /dev/null; cat "{self.d}/salida.txt"',
+                         COLABHIVE_BASE_URL="", **env)
+
+    def test_con_las_objeciones_respondidas_g0_da_verde(self):
+        r = self.planificar()
+        salida = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, salida[-3000:])
+        self.assertIn("el plan lo ataca otra familia", salida)
+        self.assertIn("el plan está escrito y valida", salida)
+        texto = (self.proy / "OBJECIONES-G0.md").read_text()
+        self.assertIn("1. acepto:", texto)
+        self.assertIn("2. descarto:", texto)
+        self.assertIn("OBJECIONES-G0.md", (self.marcas / "arquitecto").read_text())
+
+    def test_si_el_arquitecto_no_responde_g0_es_rojo(self):
+        r = self.planificar(RESPONDE="0")
+        salida = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0, salida[-3000:])
+        self.assertIn("no tiene respuesta", salida)
+        self.assertNotIn("el plan está escrito y valida", salida)
+
+    def test_apagado_lo_dice(self):
+        r = self.planificar(OBJECIONES_G0="0")
+        salida = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, salida[-3000:])
+        self.assertIn("⊘ G0 sin objeciones de otra familia", salida)
+        self.assertFalse((self.proy / "OBJECIONES-G0.md").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

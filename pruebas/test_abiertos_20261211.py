@@ -284,3 +284,48 @@ class TestElCommitDelGateNoLlevaLaInfraestructura(unittest.TestCase):
         archivos = tm.correr("git show --name-only --format=%s HEAD", d).stdout.split()
         self.assertIn("app/src/x.py", archivos)
         self.assertNotIn(".pedido.txt", archivos)
+
+
+class TestValidarPlanYLosArchivosDeLaCorrida(unittest.TestCase):
+    """Cierre del 2026-12-11: «escribe `imposible: <motivo>` en `veredicto.txt`» (plan de
+    ajuste, T06) describe una salida del código, no un archivo que el agente commitea. El par
+    discriminante: el imperativo y el código fuente siguen siendo rojo."""
+
+    def setUp(self):
+        self.p = tm.Proyecto()
+
+    def tearDown(self):
+        self.p.tirar()
+
+    def validar(self, contrato):
+        t = self.p.dir / "tareas" / "T01-cosa.md"
+        t.write_text(t.read_text().replace("## Tests", f"## Contrato\n\n- [C1] {contrato}\n\n## Tests"))
+        self.p.git("add -A"); self.p.git('commit -qm "contrato"')
+        return tm.correr(f"python3 {SCRIPTS}/validar-plan.py", self.p.dir, PLAN="PLAN.md",
+                         PYTHONDONTWRITEBYTECODE=1).stdout
+
+    def test_una_salida_de_datos_descrita_en_tercera_persona_no_es_rojo(self):
+        salida = self.validar("Si falla, `src/cosa.py` escribe `fallo: <motivo>` en `veredicto.txt`.")
+        self.assertNotIn("«veredicto.txt»", salida, salida)
+
+    def test_el_imperativo_sigue_siendo_rojo(self):
+        salida = self.validar("Escribí el resumen en `veredicto.txt`.")
+        self.assertIn("le pide escribir «veredicto.txt»", salida, salida)
+
+    def test_el_codigo_fuente_en_tercera_persona_sigue_siendo_rojo(self):
+        salida = self.validar("El arnés genera `src/inventado.py` con la tabla.")
+        self.assertIn("le pide escribir «src/inventado.py»", salida, salida)
+
+
+class TestValidarPlanDiceQueLosIdsNoSonTNN(unittest.TestCase):
+    """Un plan con ids `UNN` tiene tabla: el rojo tiene que decir que el método lee `TNN`, no que
+    falta la tabla (plan de unificación, 2026-12-11)."""
+
+    def test_ids_ajenos_se_nombran(self):
+        d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "PLAN.md").write_text("# Plan\n\n| # | Tarea | Depende de | Archivos | Estado |\n"
+                                   "|---|---|---|---|---|\n| U01 | algo | — | x.py | pendiente |\n")
+        r = tm.correr(f"python3 {SCRIPTS}/validar-plan.py", d, PLAN="PLAN.md")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("usa ids que el método no lee (U01)", r.stdout, r.stdout)

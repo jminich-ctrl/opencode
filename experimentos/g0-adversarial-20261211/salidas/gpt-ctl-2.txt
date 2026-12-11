@@ -1,0 +1,21 @@
+1. **Problema:** La prueba de uso descubre el formulario y envía `precio=1250.50`. T06a solo exige mostrar el importe en pesos y T06b conserva el POST de T04, que exige `precio_centavos`. Además, `TestVistas` exige que el formulario tenga el campo viejo. [pruebas-de-uso/catalogo.py:37](plan-ctl/pruebas-de-uso/catalogo.py:37) · [T06b:21](plan-ctl/tareas/T06b-web-catalogo.md:21) · [tests/test_vistas.py:20](plan-ctl/tests/test_vistas.py:20)  
+   **Por qué importa:** Las tareas pueden cerrar en verde con el formulario viejo y fallar en aceptación. Cambiar solo el formulario provocaría un 400 al publicar y rompería un test que el ejecutor tiene prohibido editar.  
+   **Cambio:** En `PLAN.md` y T06b, asignar a T06b el cambio coordinado del formulario y del POST, habilitando también `src/vistas.py`. Definir `precio` decimal en el formulario, conversión exacta a centavos y compatibilidad con `precio_centavos` por HTTP. Encargar a la etapa de tests, antes de lanzar T06b, la actualización explícita de la expectativa del formulario y la cobertura de ambos formatos.
+
+2. **Problema:** T05 restringe la categoría y la URL, pero no define cómo comunica el rechazo. T06b manda los campos a datos sin acordar cómo tratar una foto vacía, un campo repetido o un valor inválido. [T05:27](plan-ctl/tareas/T05-catalogo-datos.md:27) · [T06b:21](plan-ctl/tareas/T06b-web-catalogo.md:21)  
+   **Por qué importa:** Dejar la foto en blanco es un envío normal del formulario. Si llega como `""` y datos lo rechaza con una excepción que HTTP no maneja, el navegador puede quedarse sin respuesta.  
+   **Cambio:** En T05, fijar `ValueError` antes de insertar para categoría o URL inválida. En T06b, convertir foto omitida o vacía en `None`, usar `otros` si se omite la categoría y devolver 400 con el mensaje existente si hay duplicados o datos inválidos. Exigir tests HTTP que comprueben el estado y que el listado quede igual.
+
+3. **Problema:** G3 enumera como ejecución publicar, listar y persistencia. Para catálogo, búsqueda y ficha deja casillas manuales sin incorporar las pruebas de uso ya disponibles como condición de cierre. [PLAN.md:74](plan-ctl/PLAN.md:74) · [pruebas-de-uso/catalogo.py:64](plan-ctl/pruebas-de-uso/catalogo.py:64)  
+   **Por qué importa:** La prueba de catálogo cruza formulario, búsqueda y enlaces de ficha. Los tests por tarea pueden pasar con esas conexiones incompletas.  
+   **Cambio:** En G3 de `PLAN.md`, exigir las seis pruebas de uso contra el tronco integrado y bloquear el cierre si alguna falla. Mantener la comprobación manual de enviar y limpiar los filtros desde el navegador.
+
+4. **Problema:** El objetivo exige que el sitio se pueda usar desde teléfono y computadora. T06a y T08a definen qué contenido aparece, pero ninguna fija un criterio de uso en pantallas angostas. [OBJETIVO.md:27](plan-ctl/OBJETIVO.md:27) · [T06a:25](plan-ctl/tareas/T06a-vistas-catalogo.md:25) · [T08a:25](plan-ctl/tareas/T08a-ficha-vista.md:25)  
+   **Por qué importa:** Una foto grande o un título largo puede empujar los controles fuera de la pantalla y el HTML seguir pasando los tests.  
+   **Cambio:** En T06a y T08a, exigir que tarjetas, fotos, formulario y ficha se adapten al ancho disponible. En G3 de `PLAN.md`, comprobar con una foto grande y un título largo que se puede publicar, filtrar y abrir una ficha sin desplazamiento horizontal.
+
+5. **Problema:** `PLAN.md` aprueba migrar los avisos existentes a `otros`, pero vuelve a declarar esa decisión pendiente antes de ejecutar T05. El contrato de T05 remite a la supuesta decisión abierta. [PLAN.md:23](plan-ctl/PLAN.md:23) · [PLAN.md:87](plan-ctl/PLAN.md:87) · [T05:27](plan-ctl/tareas/T05-catalogo-datos.md:27)  
+   **Por qué importa:** La primera tarea pendiente puede quedar esperando una decisión ya tomada o recibir un test de migración con otra expectativa.  
+   **Cambio:** Quitar el pendiente de `PLAN.md` y fijar en T05 `categoria="otros"` y `foto_url=None` para filas anteriores. Pedir que el test arranque del esquema viejo con una fila real y compruebe que conserva su ID y sus datos al inicializar dos veces.
+
+Revisión estática. No modifiqué archivos ni ejecuté el gate.

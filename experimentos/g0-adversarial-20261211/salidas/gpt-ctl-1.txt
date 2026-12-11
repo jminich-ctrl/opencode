@@ -1,0 +1,19 @@
+1. **Problema:** La prueba de uso envía `precio=1250.50`, pero T06b conserva el contrato de T04, que exige `precio_centavos`. [pruebas-de-uso/catalogo.py:43](plan-ctl/pruebas-de-uso/catalogo.py:43) · [T06b:21](plan-ctl/tareas/T06b-web-catalogo.md:21) · [T04:25](plan-ctl/tareas/T04-web-avisos.md:25)  
+   **Por qué importa:** T06a y T06b pueden cerrar en verde y fallar en G3. Si se agrega el campo `precio` al formulario sin cambiar el servidor, el envío devuelve 400.  
+   **Cambio:** Fijar en `PLAN.md` que el formulario envía centavos y el catálogo muestra pesos. Asignar a quien mantiene G3 la corrección de la prueba para que envíe `precio_centavos=125050` y compruebe que se muestra `1250.50`.
+
+2. **Problema:** T05 exige validar categoría y URL, pero T06b sólo dice que pasa los campos a datos. El servidor conserva los valores vacíos del formulario y llama al guardado sin manejar errores de validación. [T05:27](plan-ctl/tareas/T05-catalogo-datos.md:27) · [T06b:21](plan-ctl/tareas/T06b-web-catalogo.md:21) · [src/web.py:35](plan-ctl/src/web.py:35)  
+   **Por qué importa:** Un formulario que deja la foto vacía puede fallar aunque la foto sea opcional. Una categoría inválida o una URL HTTP puede cortar la conexión si la excepción de datos sale del manejador.  
+   **Cambio:** En T05, especificar `ValueError` antes de escribir para categoría o URL inválidas. En T06b, convertir `foto_url=""` en `None`, usar `otros` al omitir la categoría y exigir un 400 con el mensaje de T04 y el listado intacto ante valores inválidos o repetidos. Incluir esos casos en `TestWebCatalogo`.
+
+3. **Problema:** El plan cierra la migración con `otros`, pero vuelve a listar la decisión como pendiente. T05 remite expresamente a esa decisión abierta. [PLAN.md:23](plan-ctl/PLAN.md:23) · [PLAN.md:87](plan-ctl/PLAN.md:87) · [T05:27](plan-ctl/tareas/T05-catalogo-datos.md:27)  
+   **Por qué importa:** El requisito previo al lanzamiento queda incumplido según el propio plan. Quienes escriben los tests y quienes implementan reciben instrucciones distintas sobre qué afirmar para las filas anteriores.  
+   **Cambio:** Quitar el pendiente de `PLAN.md` y fijar en T05 que una base con el esquema anterior conserva IDs y datos, asigna `otros` y deja `foto_url` sin valor. Exigir que `TestDatosCatalogo` inicialice dos veces esa misma base.
+
+4. **Problema:** T08b atribuye los enlaces de las tarjetas a `src/web.py`, aunque las genera `src/vistas.py`. La prueba de ficha sigue dos rutas y busca una ficha correcta entre ambas, sin verificar qué tarjeta lleva a cuál. [T08b:19](plan-ctl/tareas/T08b-ficha-web.md:19) · [src/vistas.py:50](plan-ctl/src/vistas.py:50) · [pruebas-de-uso/catalogo.py:85](plan-ctl/pruebas-de-uso/catalogo.py:85)  
+   **Por qué importa:** Dos tarjetas con los enlaces intercambiados pasan la prueba aunque cada clic abra el aviso equivocado.  
+   **Cambio:** En T08b, asignar a `src/vistas.py` el enlace de cada tarjeta construido con su propio ID y a `src/web.py` la resolución de la ruta y el 404. Exigir que `TestWebFicha` siga el enlace de cada una de dos tarjetas y compruebe el título y la descripción correspondientes.
+
+5. **Problema:** El objetivo exige una experiencia usable en teléfono y computadora. T06a y T08a sólo enumeran el contenido del catálogo y la ficha, y G3 no comprueba el recorrido en pantalla chica. [OBJETIVO.md:27](plan-ctl/OBJETIVO.md:27) · [T06a:25](plan-ctl/tareas/T06a-vistas-catalogo.md:25) · [T08a:25](plan-ctl/tareas/T08a-ficha-vista.md:25) · [PLAN.md:76](plan-ctl/PLAN.md:76)  
+   **Por qué importa:** Una página con fotos que desbordan o un formulario difícil de alcanzar en el teléfono puede pasar los criterios escritos.  
+   **Cambio:** Asignar a T06a el diseño adaptable y el acceso visible a «Publicar» también con avisos cargados, y a T08a el mismo diseño para la ficha. Agregar a G3 un recorrido en teléfono y escritorio que compruebe que se puede publicar y abrir una ficha sin desplazamiento horizontal.

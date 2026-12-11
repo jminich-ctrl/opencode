@@ -5,7 +5,9 @@ Fuente: el skill `groovinads-metodo` (ocho fases para pedidos con varias partes)
 leyó un agente sin contexto previo contra `METODO.md`, `ESTADO.md` y `HUMANO.md`; las citas de
 Groovinads son de esos archivos, que viven fuera de este repo.
 
-Ninguna está adoptada. Son propuestas, cada una con el experimento que la probaría.
+Estado (2026-12-11, al cierre): **1 adoptada** después de medirla (`experimentos/g0-adversarial-20261211/`:
+`scripts/objetar-plan.sh`, METODO.md §G0); **2 y 3 adoptadas como texto** (la plantilla de
+`PLAN.md` y METODO.md §0), sin medición propia; **4** espera a la tanda 7.
 
 ## Para adoptar
 

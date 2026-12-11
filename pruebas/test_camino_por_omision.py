@@ -200,6 +200,26 @@ class TestCaminoPorOmision(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0, salida)
         self.assertIn("quedaron en rojo: T01", r.stdout + r.stderr)
 
+    def objeciones(self, respuesta):
+        (self.p.dir / "OBJECIONES-G0.md").write_text(
+            "# Objeciones de G0\n\n## Objeciones\n\n1. Problema: algo del plan.\n\n"
+            "## Respuestas del arquitecto\n\n" + respuesta + "\n")
+        self.assertEqual(0, self.p.git("add -A && git commit -qm objeciones").returncode)
+
+    def test_objeciones_sin_responder_no_arrancan(self):
+        """G0 adversarial: con OBJECIONES-G0.md pendiente no se gasta una tarea."""
+        self.objeciones("1. pendiente")
+        r = self.correr()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("objeciones de G0 sin responder", r.stderr)
+        self.assertIsNone(self.marca("escribir-tests"))
+
+    def test_objeciones_respondidas_arrancan(self):
+        self.objeciones("1. descarto: el plan ya lo cubre en la tarea T01")
+        r = self.correr()
+        self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr[-800:])
+        self.assertIn("1 objeción/es respondidas", r.stdout)
+
     def test_autor_chico_cambia_solo_el_autor(self):
         """[C1][C4] METODO_TESTS=autor-chico: escribir-tests.sh recibe AUTOR_TESTS=chico y el
         resto del pipeline es el mismo."""

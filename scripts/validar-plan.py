@@ -93,7 +93,15 @@ for linea in re.findall(r"^\|\s*(T\d+[a-z]?)\s*\|(.*)$", texto, re.M):
         filas.append((linea[0], celdas))
 
 if not filas:
-    print("✗ el plan no tiene tabla de tareas con columnas | # | Tarea | Depende de | Archivos | Estado |")
+    # La tabla puede estar y usar otros ids: el método lee `TNN` (T01, T02a) en todos sus
+    # scripts. Decir «no hay tabla» manda a buscar una tabla que existe (pasó con el plan de
+    # unificación, ids `UNN`, el 2026-12-11).
+    otros = re.findall(r"^\|\s*([A-Z]+\d+[a-z]?)\s*\|(?:[^|\n]*\|){4,}", texto, re.M)
+    if otros:
+        print(f"✗ la tabla de tareas usa ids que el método no lee ({', '.join(sorted(set(otros))[:5])}): "
+              "los ids son `TNN` con un sufijo de letra opcional (T01, T02a)")
+    else:
+        print("✗ el plan no tiene tabla de tareas con columnas | # | Tarea | Depende de | Archivos | Estado |")
     sys.exit(1)
 
 tareas, duplicadas = {}, []
@@ -626,6 +634,27 @@ _REPO = []
 CREA_JUNTO = r"(?:cre[aá]|escrib[ií]|agreg[aá]|gener[aá]|arm[aá])\w*\b[^\n`]{0,40}`?%s`?"
 
 
+# Un archivo de DATOS que el código escribe al correr no es un archivo que el agente tenga que
+# commitear: «si el ejecutor dice IMPOSIBLE, escribe `imposible: <motivo>` en `veredicto.txt`»
+# describe una salida. Daba «nadie lo va a escribir» (plan de ajuste, T06). Acotado a lo mínimo:
+# sólo extensiones de datos, y sólo si TODAS las menciones van con un verbo en tercera persona
+# («escribe», «guarda», «deja», «genera», «agrega») y ninguna con el imperativo del pedido
+# («escribí», «creá», «generá»), que es como el plan le habla al agente.
+DATOS_DE_CORRIDA = {"txt", "log", "json", "jsonl", "csv"}
+TERCERA = re.compile(r"\b(?:escribe|guarda|deja|genera|agrega|anota|vuelca)n?\b", re.I)
+IMPERATIVO = re.compile(r"\b(?:escrib[ií]|cre[aá]|gener[aá]|agreg[aá]|arm[aá]|guard[aá]|dej[aá])\b", re.I)
+
+
+def se_escribe_al_correr(r, pedido):
+    """True si `r` es un archivo de datos que el pedido describe como salida del código."""
+    if r.rsplit(".", 1)[-1].lower() not in DATOS_DE_CORRIDA:
+        return False
+    contextos = [pedido[max(0, m.start() - 80):m.start()]
+                 for m in re.finditer(r"`%s`" % re.escape(r), pedido)]
+    return bool(contextos) and all(TERCERA.search(c.split("\n")[-1]) and not
+                                   IMPERATIVO.search(c.split("\n")[-1]) for c in contextos)
+
+
 def ya_existe(r, pedido=""):
     """Devuelve True si `r` existe junto al plan, desde la raíz del repo o, si es un nombre
     pelado que el pedido no manda crear, como nombre de algún archivo trackeado del repo."""
@@ -704,6 +733,8 @@ for tid in sorted(set(tareas) & set(en_disco)):
         # rechazaba, y por el orden de las operaciones y no por el plan. Lo de arriba —la
         # tabla de tests— lo resuelve sin mirar el disco.
         if ya_existe(r, pedido):
+            continue
+        if se_escribe_al_correr(r, pedido):
             continue
         errores.append(f"{arch.name} le pide escribir «{r}», y no está en su alcance ni en "
                        f"el de ninguna otra tarea: nadie lo va a escribir")

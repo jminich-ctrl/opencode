@@ -18,7 +18,11 @@ Las que el agente no debe volver a discutir. Una línea cada una, con el porqué
 Una línea cada una, con las opciones y qué cambia según cuál se elija. Si no hay ninguna,
 escribí «Ninguna» — la sección vacía y la sección ausente se leen igual y no son lo mismo.
 
-- <decisión> — opción A: <qué implica> / opción B: <qué implica>
+- <decisión> — opción A: <qué implica> / opción B: <qué implica> — por omisión: <A o B>, porque <motivo>
+
+El «por omisión» es la recomendación del arquitecto con su motivo, para que quien cierra pueda
+vetarla rápido. **No cierra la decisión**: la sigue cerrando una persona (o quien hace su papel)
+en `OBJETIVO.md`, y si nunca cambia ninguna, la revisión es decorativa — conviene contarlo.
 
 Esta sección es la mitad del bucle que `OBJETIVO.md` describe: el plan las abre acá, la persona
 las contesta en la sección «Decisiones cerradas» de `OBJETIVO.md`, y el plan se rehace con

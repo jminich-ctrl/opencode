@@ -1,0 +1,19 @@
+1. **Problema:** T08b exige que cada tarjeta enlace a su ficha, pero solo puede tocar `src/web.py`. Las tarjetas se generan en `src/vistas.py` y ninguna tarea de vistas tiene asignado el enlace. [T08b, líneas 5 y 19](plan-t5/tareas/T08b-ficha-web.md:19) · [T06a, línea 25](plan-t5/tareas/T06a-vistas-catalogo.md:25)  
+   **Por qué importa:** Una ficha puede responder 200 al ingresar su URL manualmente y seguir siendo inaccesible desde el catálogo.  
+   **Cambio:** Asigná a T08a el enlace `/avisos/{id}` en cada tarjeta y su prueba de renderizado. En T08b, exigí una prueba HTTP que siga el enlace extraído de la tarjeta y compruebe que abre el aviso correspondiente.
+
+2. **Problema:** La prueba de uso exige que el formulario envíe `precio=1250.50`, mientras que T06b conserva el contrato de T04, que requiere `precio_centavos`. [Prueba de catálogo, líneas 37–49](plan-t5/pruebas-de-uso/catalogo.py:37) · [T04, líneas 24–32](plan-t5/tareas/T04-web-avisos.md:24) · [T06b, línea 21](plan-t5/tareas/T06b-web-catalogo.md:21)  
+   **Por qué importa:** Una implementación fiel a los contratos puede pasar los tests de tarea y fallar la aceptación del catálogo.  
+   **Cambio:** Fijá en `PLAN.md` y T06a el contrato escrito en el objetivo: el formulario envía centavos y las tarjetas muestran pesos. Antes de G0, asigná al responsable de la prueba de uso alinear `comprobar_formulario` para que envíe `precio_centavos=125050` y siga verificando que se muestra `1250.50`.
+
+3. **Problema:** T05 exige validar categoría y URL, pero no define cómo comunica un rechazo. T06b tampoco especifica cómo trata una foto vacía o un campo opcional repetido. [T05, línea 27](plan-t5/tareas/T05-catalogo-datos.md:27) · [T06b, línea 21](plan-t5/tareas/T06b-web-catalogo.md:21)  
+   **Por qué importa:** Un navegador envía `foto_url=` cuando se deja el campo vacío. Si T06b pasa esa cadena a T05 y la validación lanza una excepción, una publicación válida sin foto puede terminar sin respuesta HTTP.  
+   **Cambio:** Definí en T05 `None` para ausencia de foto y `ValueError` antes de insertar para un slug inválido o una URL sin esquema HTTPS y host. En T06b, normalizá la foto vacía a `None`, usá `otros` cuando falte la categoría y exigí 400 sin inserción para valores inválidos o repetidos. Pedí tests HTTP para esos casos.
+
+4. **Problema:** `PLAN.md` aprueba `otros` para las filas existentes y luego declara que esa decisión sigue pendiente. T05 remite expresamente a la supuesta decisión abierta. [PLAN.md, línea 23](plan-t5/PLAN.md:23) · [PLAN.md, línea 87](plan-t5/PLAN.md:87) · [T05, línea 27](plan-t5/tareas/T05-catalogo-datos.md:27)  
+   **Por qué importa:** La primera tarea pendiente y su etapa de tests reciben instrucciones contradictorias sobre el resultado esperado al abrir una base anterior.  
+   **Cambio:** Quitá el pendiente de `PLAN.md` y fijá en T05 `categoria="otros"` y `foto_url=None` para filas anteriores. Exigí que el test abra una base con el esquema viejo y compruebe que dos inicializaciones conservan el mismo aviso y su ID.
+
+5. **Problema:** T07a pide mostrar y limpiar controles, y T07b pide filtrar por HTTP. Los criterios permiten probar ambas partes por separado sin verificar que el formulario envíe ambos filtros a `GET /` y que el servidor devuelva sus valores a la vista. [T07a, líneas 19–27](plan-t5/tareas/T07a-vistas-buscar.md:19) · [T07b, líneas 19–27](plan-t5/tareas/T07b-web-buscar.md:19)  
+   **Por qué importa:** Una URL armada a mano puede filtrar correctamente aunque el formulario no funcione o pierda la selección al mostrar los resultados.  
+   **Cambio:** Especificá en T07a un formulario `GET /` con `q` y `categoria` y un enlace de limpieza a `/`. En T07b, exigí pasar ambos valores a `pagina_avisos` y verificar por HTTP los resultados, los controles devueltos y el listado tras limpiar.

@@ -86,22 +86,25 @@ error. Y en la tanda 5, ola 3 TAU (10/10 con el juez v1), el ejecutor arma el en
 con el título **sin escapar**: inyección de HTML guardada, el único caso de 9 proyectos de las
 tandas 4 y 5.
 
+## G0 adversarial (2026-12-11)
+
+`planificar.sh` hace que otra familia ataque el plan cuando ya valida (`scripts/objetar-plan.sh`,
+Codex por omisión): las objeciones quedan en `OBJECIONES-G0.md` y el arquitecto acepta o descarta
+cada una con motivo; G0 y `correr-todo.sh` no siguen con alguna sin responder. Medido antes de
+adoptarlo: sobre el plan de la tanda 5, GPT encontró el defecto de T08b en 3/3 y 0/3 en el control
+arreglado, más tres defectos reales que el G0 automático había dejado pasar
+([`experimentos/g0-adversarial-20261211/`](experimentos/g0-adversarial-20261211/RESULTADOS.md)).
+Kimi no corrió (la API no respondía).
+
 ## Pendientes
 
-1. **Medir el pipeline unificado** contra las tandas: terminar la tanda 6 con `correr-todo.sh`
-   (el brazo experimental queda en `experimentos/` para reproducirla) y la tanda 7, el brazo de
-   techo (`experimentos/preregistro-tanda7-L.md`).
-2. **E4 con un modelo de visión de otra familia**, cuando la API de NVIDIA con imágenes
-   responda (`experimentos/validacion-expertos-20261211.md`).
+1. **Medir el pipeline unificado contra las tandas** (con el G0 adversarial adentro): terminar la
+   tanda 6 con `correr-todo.sh` y correr la tanda 7, el brazo de techo
+   (`experimentos/preregistro-tanda7-L.md`). Es lo único que dice si todo esto puntúa mejor.
+2. **E4 con un modelo de visión de otra familia**, cuando la API de NVIDIA con imágenes responda.
 3. **Jose lee los planes de ajuste y de unificación** (G0); puede vetar cualquier decisión
    cerrada por Claude haciendo de Jose.
 4. **Sin medir todavía**: si los arreglos v4 ayudan con un ejecutor más débil que Lightning; las
-   muestras independientes del ejecutor cuando el reintento lineal se estanca; y la vuelta al
-   arquitecto por mutantes vivos (C5 de U03) sólo se ejercitó con agentes falsos.
-5. **Ideas del método de Groovinads**, sin adoptar: G0 adversarial con otra familia (objeciones
-   como insumo, no como filtro), default con motivo en cada decisión abierta, reglas de admisión
-   para `METODO.md`. Cada una con su experimento en
-   [`experimentos/ideas-groovinads-20261211.md`](experimentos/ideas-groovinads-20261211.md).
-6. **Conocidos, sin arreglar**: `validar-plan.py` no lee ids `UNN` (los planes del método usan
-   `TNN`); rojo falso de `validar-plan.py` con archivos que se escriben en tiempo de ejecución
-   (`veredicto.txt` en la T06 del plan de ajuste).
+   muestras independientes del ejecutor cuando el reintento lineal se estanca; la vuelta al
+   arquitecto por mutantes vivos (C5 de U03), que sólo se ejercitó con agentes falsos; y las
+   ideas 2 y 3 de Groovinads, adoptadas como texto.

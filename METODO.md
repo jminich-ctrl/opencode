@@ -37,6 +37,12 @@ tareas en `PLAN.md`, las tres líneas de cabecera de un archivo de tarea, y la s
 `## Requisitos` del encargo. Están en `plantillas/`, y `validar-plan.py` los verifica — si
 los cambiás, cambialos ahí también.
 
+**Qué entra a este documento** (tomado del método de Groovinads, 2026-12-11). Una regla nueva
+entra sólo si ningún principio de arriba ya la explica, si se vio **más de una vez**, y si dice
+el mecanismo, no sólo el síntoma. Un caso visto una vez entra como observación fechada («Medido
+el …»), no como regla en imperativo. Un número entra con de dónde salió y qué lo mueve. Lo que
+está medido y lo que no, en la tabla de §P2.
+
 **Lo que asume:** git con worktrees, tronco único (no pull requests), y un plan en un
 archivo Markdown. `integrar.sh` mergea al tronco; un equipo con PRs lo reemplaza por abrir
 el PR y el resto sigue igual.
@@ -185,6 +191,7 @@ Todo con k=3 y un solo proyecto (el sitio de clasificados): es lo mejor que tene
 | un chequeo que no pudo correr es rojo salvo `VACIOS_LEGITIMOS` | **sin medir**: es una regla (§0), no una medición | `plantillas/gate.sh` |
 | gate de ocho pasos con autor chico | **en contra**: 5/10 = arnés mínimo | `experimentos/preregistro-fase2-ta.md` |
 | el pipeline unificado: tests del arquitecto + worktree + `gate.sh` como juez del ejecutor | **sin medir**: lo medido (tandas 3–5) juzgaba al ejecutor con hash del test, suite y alcance; el gate agrega higiene, mutación y los demás pasos. Corre de punta a punta (ensayo y una corrida real, plan de unificación U05); que puntúe igual o mejor está por medir | `experimentos/plan-unificacion-20261211/` |
+| el plan lo ataca otra familia en G0 (objeciones como insumo) | **a favor, sobre el plan**: GPT marcó el defecto que costó tres olas de la tanda 5 en 3/3 y 0/3 en el control arreglado, y tres defectos reales más; su efecto en el puntaje del producto, sin medir | `experimentos/g0-adversarial-20261211/` |
 | mutación sobre el borrador | **en contra**: rechazó tests válidos | `experimentos/banco-tester/` |
 | juez LLM / revisor LLM como filtro | **en contra**: 37–40 % de veredictos cambian con el orden de la pregunta | `MEDICION.md` §17, §19 |
 | coherencia, suite reservada, señales suprimidas, deuda de mocks | **sin medir** | — |
@@ -248,6 +255,16 @@ estar nombrado) y el corte en etapas →
 lo que está mal se le devuelve como **un** pedido → repite hasta que esté limpio o hasta que
 falle dos veces por lo mismo. Los arreglos mecánicos se aplican antes de la vuelta, así no
 gastan una llamada al modelo.
+
+**El plan lo ataca otra familia.** Cuando el plan ya valida, `planificar.sh` corre
+`objetar-plan.sh`: un revisor de otra familia (Codex por omisión) lee el proyecto antes de
+producir y deja hasta cinco objeciones en `OBJECIONES-G0.md` (Problema · Por qué importa ·
+Cambio). El arquitecto vuelve una vez a responderlas: cada una se **acepta** y se aplica al plan,
+o se **descarta** con motivo. Son insumo, no un filtro —un revisor LLM como filtro está medido en
+contra—, así que lo único que se exige (`objeciones.py respuestas`, en `planificar.sh` y en
+`correr-todo.sh`) es que ninguna quede sin respuesta. Si el objetor no corre se dice con ⊘;
+`OBJECIONES_G0=0` lo apaga y también lo dice. Medido sobre el plan de la tanda 5: encontró el
+defecto de T08b (3/3, 0/3 en el control) y otros tres que este G0 automático había dejado pasar.
 
 Lo que queda para la persona son tres preguntas y una firma:
 

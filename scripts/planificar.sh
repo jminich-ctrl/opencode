@@ -160,16 +160,21 @@ revisar() {
   # hermano y no en el otro». Acá el que juzga y el que corrige leían listas distintas.
   cruce=""
   [ -f "$AQUI/coherencia.py" ] && cruce="$(PROYECTO="$BASE" python3 "$AQUI/coherencia.py" 2>&1)"
+  # Las objeciones de otra familia (objetar-plan.sh): una sin responder es un defecto que le toca
+  # al arquitecto, como los demás. Responder no es obedecer: descartar con motivo vale.
+  local objeciones=""
+  [ -f "$BASE/OBJECIONES-G0.md" ] && objeciones="$(python3 "$AQUI/objeciones.py" respuestas "$BASE/OBJECIONES-G0.md" 2>&1)"
 
   echo "$forma" | sed 's/^/  /'
   echo "$cobertura" | sed 's/^/  /'
   [ -n "$etapas" ] && echo "$etapas" | sed 's/^/  /'
   [ -n "$cruce" ] && echo "$cruce" | sed 's/^/  /'
+  [ -n "$objeciones" ] && echo "$objeciones" | sed 's/^/  /'
 
   # Sólo los ✗ son problemas: los avisos los resuelve quien revisa, no el arquitecto. Y el
   # «no se pudo verificar» de `coherencia.py` (código 3) no imprime ✗ a propósito: no es un
   # defecto del plan y no se le pide al arquitecto que lo arregle.
-  PROBLEMAS="$( { echo "$forma"; echo "$cobertura"; echo "$etapas"; echo "$cruce"; } \
+  PROBLEMAS="$( { echo "$forma"; echo "$cobertura"; echo "$etapas"; echo "$cruce"; echo "$objeciones"; } \
                 | grep '✗' | sed 's/^ *✗ *//' || true)"
 }
 
@@ -241,8 +246,9 @@ techo_que_corto() {
 # La huella del plan y las tareas: un dato declarado, un solo lector. El veredicto final de
 # G0 la usaba inline en dos lugares con el mismo `cksum`.
 huella_del_plan() {
+  # OBJECIONES-G0.md cuenta: responder una objeción sin cambiar el plan (descartarla) es trabajo.
   (cat "$BASE/PLAN.md" 2>/dev/null; ls "$BASE"/tareas/ 2>/dev/null; \
-   cat "$BASE"/tareas/*.md 2>/dev/null) | cksum
+   cat "$BASE"/tareas/*.md 2>/dev/null; cat "$BASE/OBJECIONES-G0.md" 2>/dev/null) | cksum
 }
 
 # ── EL PROTOCOLO DE DOS FASES: decidir en texto, transcribir después.
@@ -668,6 +674,25 @@ echo
 if [ -n "${PROBLEMAS:-}" ]; then
   echo "G0 ROJO en ${duracion}s, después de $vuelta vuelta(s) — revisá $log"
   exit 1
+fi
+
+# EL PLAN LO ATACA OTRA FAMILIA (objetar-plan.sh). Con el plan ya limpio —atacar un plan que no
+# valida es gastar el revisor en lo que los validadores ya dicen—, un revisor de otra familia
+# deja objeciones y el arquitecto vuelve UNA vez, en modo INSTRUCCION, a responderlas. Medido:
+# experimentos/g0-adversarial-20261211/. `OBJECIONES_G0=0` lo apaga (y lo dice).
+if [ "${OBJECIONES_G0:-1}" = 0 ]; then
+  echo "⊘ G0 sin objeciones de otra familia (OBJECIONES_G0=0)"
+elif [ "${OBJETANDO:-0}" != 1 ] && [ ! -f "$BASE/OBJECIONES-G0.md" ]; then
+  echo
+  echo "── G0: el plan lo ataca otra familia"
+  bash "$AQUI/objetar-plan.sh"; RC_OBJ=$?
+  if [ "$RC_OBJ" -eq 0 ] && [ -f "$BASE/OBJECIONES-G0.md" ]; then
+    echo "── G0: el arquitecto responde las objeciones"
+    OBJETANDO=1 INTENTOS="${INTENTOS_OBJECIONES:-2}" \
+    INSTRUCCION="Un revisor de otra familia dejó objeciones al plan en OBJECIONES-G0.md. Respondé CADA una en su sección «## Respuestas del arquitecto», reemplazando «N. pendiente»: si la aceptás, aplicá el cambio en PLAN.md o en las tareas y escribí «N. acepto: <qué cambiaste>»; si no corresponde, escribí «N. descarto: <por qué>». Son insumo, no órdenes: descartá con motivo las que no apliquen, y no rehagas el resto del plan." \
+      bash "$0" "$@"
+    exit $?
+  fi
 fi
 
 echo "G0: el plan está escrito y valida, en ${duracion}s y $vuelta vuelta(s). NO está aprobado."

@@ -122,6 +122,18 @@ if [ "$AUTONOMO_LOCAL" = "1" ]; then
     echo "  correcta: la cierra una persona, en OBJETIVO.md, y el plan se rehace." >&2
     exit 1; }
 fi
+# Las objeciones de otra familia (objetar-plan.sh, desde planificar.sh): si existen, cada una
+# tiene su respuesta —aceptada y aplicada, o descartada con motivo— antes de gastar una tarea.
+# Si no existen, se dice: el plan no pasó por el revisor de otra familia.
+if [ -f "$BASE/OBJECIONES-G0.md" ]; then
+  python3 "$AQUI/objeciones.py" respuestas "$BASE/OBJECIONES-G0.md" | sed 's/^/  /'
+  [ "${PIPESTATUS[0]}" -eq 0 ] || {
+    echo "✗ hay objeciones de G0 sin responder. Las responde el arquitecto:" >&2
+    echo "  bash $AQUI/planificar.sh  (o a mano, en «## Respuestas del arquitecto»)" >&2
+    exit 1; }
+else
+  echo "  ⊘ el plan no tiene OBJECIONES-G0.md: no lo atacó un revisor de otra familia (planificar.sh lo hace)"
+fi
 # Y el cruce ENTRE tareas, que `validar-plan.py` no hace: mira una tarea a la vez.
 # Los dos defectos más caros del 2026-10-19 eran de a dos tareas — una exigía autorización sin
 # dar el medio, otra pedía un hash que el login no puede verificar— y las dos pasaban sus
