@@ -45,7 +45,7 @@ echo "══ ensayo: $((GRUPOS * 3)) tarea(s), comportamiento «${COMPORTAMIENTO
 echo "   proyecto: $PROY"
 (
   cd "$PROY" || exit 1
-  METODO_TESTS="${METODO_TESTS:-autor-chico}" \
+  METODO_TESTS=autor-chico \
   AGENTES="$(cd "$AQUI/.." && pwd)" PATH="$BIN:$PATH" \
   ENSAYO_CLAVES="$CLAVES" ENSAYO_COMPORTAMIENTO="$COMPORTAMIENTO" \
   ENSAYO_COMPORTAMIENTO_TESTS="$COMPORTAMIENTO_TESTS" \

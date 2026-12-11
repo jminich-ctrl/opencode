@@ -16,7 +16,9 @@ import test_metodo as tm  # noqa: E402  — el andamio compartido, no sus clases
 
 FALSOS = {
     "ta-tarea.sh": 'echo "$1" > "$MARCAS/ta"\n'
-                   'echo "brazo TA: 1 integrada(s), 0 sin integrar, 0 IMPOSIBLE, 0 sin medir por la plataforma."\n',
+                   # Con dígitos en la ruta de logs, como cualquier ruta real (revisión G2).
+                   'echo "brazo TA: 1 integrada(s), 0 sin integrar, 0 IMPOSIBLE, 0 sin medir por la plataforma. '
+                   'Logs: /tmp/Proyecto 7/ta-logs"\n',
     "escribir-tests.sh": 'echo "$@" > "$MARCAS/autor-chico"\n',
     # El cálculo de etapas (SOLO_ETAPAS=1) lo sigue haciendo el real; lanzar tareas, no.
     "correr-plan.sh": '[ "${SOLO_ETAPAS:-}" = 1 ] && exec bash "$(dirname "$0")/correr-plan.real.sh" "$@"\n'
@@ -78,6 +80,8 @@ class TestCaminoPorOmision(unittest.TestCase):
         """[C1][C4] Por omisión: ta-tarea.sh sobre el proyecto, y la primera línea lo dice."""
         r = self.correr()
         self.assertTrue(r.stdout.startswith("tests: arquitecto (TA)"), r.stdout[:300])
+        self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr[-800:])
+        self.assertIn("Todas las etapas en verde", r.stdout)
         self.assertTrue(os.path.exists(os.path.join(self.marcas, "ta")),
                         f"no corrió ta-tarea.sh:\n{r.stdout[-1500:]}{r.stderr[-800:]}")
         self.assertFalse(os.path.exists(os.path.join(self.marcas, "autor-chico")))
@@ -93,6 +97,25 @@ class TestCaminoPorOmision(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.marcas, "ta")))
         with open(os.path.join(self.marcas, "autor-chico")) as f:
             self.assertEqual(f.read().split(), ["T01"])
+
+    def test_cero_integradas_de_una_pendiente_no_es_verde(self):
+        """[C1] Si ta-tarea.sh no vio la tarea (0/0/0/0) correr-todo no dice que terminó."""
+        with open(os.path.join(self.scripts, "ta-tarea.sh"), "w") as f:
+            f.write('#!/usr/bin/env bash\necho "brazo TA: 0 integrada(s), 0 sin integrar, '
+                    '0 IMPOSIBLE, 0 sin medir por la plataforma. Logs: /tmp/x"\n')
+        r = self.correr()
+        self.assertNotEqual(r.returncode, 0, r.stdout[-1500:])
+        self.assertIn("integró 0 de 1 tarea(s) pendientes", r.stdout)
+        self.assertNotIn("Todas las etapas en verde", r.stdout)
+
+    def test_ta_tarea_que_sale_con_error_detiene(self):
+        """[C1] Un ta-tarea.sh que muere no se lee como corrida terminada."""
+        with open(os.path.join(self.scripts, "ta-tarea.sh"), "w") as f:
+            f.write('#!/usr/bin/env bash\necho "brazo TA: 1 integrada(s), 0 sin integrar, '
+                    '0 IMPOSIBLE, 0 sin medir por la plataforma. Logs: /tmp/x"\nexit 3\n')
+        r = self.correr()
+        self.assertNotEqual(r.returncode, 0, r.stdout[-1500:])
+        self.assertIn("ta-tarea.sh salió con 3", r.stderr)
 
     def test_un_valor_desconocido_no_corre_nada(self):
         """[C4] Un camino mal escrito no cae en silencio a ninguno de los dos."""

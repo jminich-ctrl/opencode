@@ -58,7 +58,7 @@ OPENCODE = textwrap.dedent(r'''#!/bin/bash
 
 
 class TestTaTarea(unittest.TestCase):
-    def correr(self, esc="ok", ej="bien"):
+    def correr(self, esc="ok", ej="bien", plan=PLAN):
         """Arma el proyecto de juguete, corre ta-tarea.sh y devuelve (salida, llamadas al ejecutor)."""
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
@@ -66,7 +66,7 @@ class TestTaTarea(unittest.TestCase):
         for sub in ("src", "tests", "tareas", "bin"):
             os.makedirs(os.path.join(p if sub != "bin" else d, sub), exist_ok=True)
         archivos = {
-            "PLAN.md": PLAN, "tareas/T02-tarjetas.md": TAREA, "src/__init__.py": "",
+            "PLAN.md": plan, "tareas/T02-tarjetas.md": TAREA, "src/__init__.py": "",
             "src/a.py": 'def lista():\n    """Devuelve el html."""\n    return "<li>x</li>"\n',
             "tests/__init__.py": "",
             "tests/test_a.py": "import unittest\nfrom src import a\nclass TestA(unittest.TestCase):\n"
@@ -105,6 +105,11 @@ class TestTaTarea(unittest.TestCase):
         sal, llamadas = self.correr(esc="calla")
         self.assertIn("tu test no se hace cargo de todo el contrato", sal)
         self.assertEqual(llamadas, 0, "sin oráculo válido no se llama al ejecutor")
+
+    def test_la_ruta_del_test_entre_comillas_invertidas_se_lee(self):
+        """[C1] Como la acepta validar-plan.py: `tests/x.py` en la tabla no saltea la tarea."""
+        sal, _ = self.correr(plan=PLAN.replace("| tests/test_b.py |", "| `tests/test_b.py` |"))
+        self.assertIn("✓ T02 integrada", sal)
 
     def test_imposible_para_y_no_reintenta(self):
         """[C2] IMPOSIBLE: se informa con ⚑, se cuenta aparte, y el ejecutor corre una sola vez."""
