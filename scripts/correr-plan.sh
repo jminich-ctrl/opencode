@@ -230,6 +230,8 @@ for etapa in "${ETAPAS[@]}"; do
   IMPOSIBLES=()             # las que el agente declaró imposibles
   ENTORNO=()                # las que fallaron por el entorno: no son de la tarea
   DEUDA=()                  # las que se comieron el rojo de un ⊘ ajeno: tampoco son de la tarea
+  CAIDAS=()                 # las que agotaron los cortes de plataforma: no son de la tarea
+  cortes=0
   while [ "${#pendientes[@]}" -gt 0 ] && [ "$intento" -le "$REINTENTOS" ]; do
     [ "$intento" -gt 1 ] && echo "── reintento $intento de: ${pendientes[*]}"
     # El reintento lleva una DESCRIPCIÓN de lo que falló, no la salida cruda. Medido: tener
@@ -298,6 +300,29 @@ for etapa in "${ETAPAS[@]}"; do
         continue
       fi
 
+      # Un intento que murió porque la PLATAFORMA cortó no es un rojo de la tarea: reintentar
+      # sin gastar intento ni huella, con espera, hasta CORTES_MAX en la etapa. Es la regla
+      # que `escribir-tests.sh` ya aplicaba y ésta no. Medido el 2026-12-11 en la tanda 8
+      # (ola 1, brazo US): el ejecutor murió dos veces en `Cannot connect to API` durante un
+      # corte de red, el gate dijo «no hay ningún cambio: la tarea no se hizo» y la etapa se
+      # detuvo con «T05: falló por otra cosa».
+      err="$(error_del_agente "$log" 2>/dev/null || true)"
+      case "$err" in "permiso denegado"*) err="" ;; esac
+      if [ -n "$err" ] && printf '%s' "$err" | grep -qE "$PATRON_CORTE_PLATAFORMA"; then
+        cortes=$((cortes+1))
+        if [ "$cortes" -le "${CORTES_MAX:-12}" ]; then
+          echo "  ⊘ $t: la plataforma cortó el intento ($err)"
+          echo "     (corte de plataforma $cortes de ${CORTES_MAX:-12}; no cuenta contra la tarea)"
+          CORTADA=1
+          nuevas+=("$t")
+        else
+          echo "  ✗ $t: $cortes cortes de plataforma en esta etapa. No es la tarea ni el modelo:"
+          echo "     cuando la plataforma se estabilice, relanzá. Log: $log"
+          CAIDAS+=("$t")
+        fi
+        continue
+      fi
+
       h="$(huella_de_falla "$log")"
       anterior="$(cat "$HUELLAS/$t" 2>/dev/null || true)"
       if [ -n "$h" ] && [ "$h" = "$anterior" ]; then
@@ -313,6 +338,14 @@ for etapa in "${ETAPAS[@]}"; do
       fi
     done
     pendientes=("${nuevas[@]+"${nuevas[@]}"}")
+    # Una vuelta con cortes de plataforma no gasta intento: espera y repite. Límite
+    # declarado: si en la misma vuelta otra tarea falló de verdad, también recibe la vuelta
+    # extra; la huella repetida la sigue frenando.
+    if [ "${CORTADA:-0}" = 1 ]; then
+      CORTADA=0
+      sleep "${ESPERA_PLATAFORMA:-60}"
+      continue
+    fi
     intento=$((intento+1))
   done
   rm -rf "$HUELLAS"
@@ -329,10 +362,11 @@ for etapa in "${ETAPAS[@]}"; do
     echo "     estado que la línea base vio. Arreglá el entorno y relanzá: no hay nada que"
     echo "     cambiarle al plan ni al enunciado."
   fi
-  if [ "${#pendientes[@]}" -gt 0 ] || [ "${#MUERTAS[@]}" -gt 0 ] || [ "${#IMPOSIBLES[@]}" -gt 0 ] || [ "${#ENTORNO[@]}" -gt 0 ] || [ "${#DEUDA[@]}" -gt 0 ]; then
+  if [ "${#pendientes[@]}" -gt 0 ] || [ "${#MUERTAS[@]}" -gt 0 ] || [ "${#IMPOSIBLES[@]}" -gt 0 ] || [ "${#ENTORNO[@]}" -gt 0 ] || [ "${#DEUDA[@]}" -gt 0 ] || [ "${#CAIDAS[@]}" -gt 0 ]; then
     echo
     echo "✗ La etapa $n se detuvo: ${pendientes[*]+${pendientes[*]}} ${MUERTAS[*]+${MUERTAS[*]}} ${IMPOSIBLES[*]+${IMPOSIBLES[*]}}"
     [ "${#MUERTAS[@]}" -gt 0 ] && echo "  En punto muerto (misma falla dos veces): ${MUERTAS[*]}"
+    [ "${#CAIDAS[@]}" -gt 0 ] && echo "  ⊘ Cortadas por la plataforma (no son de la tarea): ${CAIDAS[*]}"
     [ "${#IMPOSIBLES[@]}" -gt 0 ] && echo "  Declaradas imposibles por el agente: ${IMPOSIBLES[*]} — leé el motivo, suele ser cierto"
     echo "  Decide un humano (ver HUMANO.md §4):"
     echo "    · si el rojo es del TEST —arriba se dice cuando se puede afirmar—, arreglá el test:"

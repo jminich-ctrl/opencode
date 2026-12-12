@@ -644,7 +644,7 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
   # `claude -p` no pinta sus errores como opencode: la regla es la de `ta-tarea.sh` —si no llegó
   # a escribir el test y el log trae una caída de la API, se repite sin contarlo—.
   if [ "$AUTOR_TESTS" = "arquitecto" ] && [ -z "$ERROR_PLAT" ] && [ ! -f "$wt/$PROYECTO/$ruta" ]; then
-    ERROR_PLAT="$(grep -oE 'Service Unavailable|overloaded|Too Many Requests|rate limit|"type":"api_error"|ECONNRESET|socket hang up|Cannot connect to API|Unable to connect|database is locked' "$log" 2>/dev/null | head -1)"
+    ERROR_PLAT="$(grep -oE "$PATRON_CORTE_PLATAFORMA" "$log" 2>/dev/null | head -1)"
   fi
   paso plataforma
   if [ -n "$ERROR_PLAT" ] && [ "$fallos" = "0" ]; then

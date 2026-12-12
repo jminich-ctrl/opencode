@@ -339,6 +339,10 @@ linea_de_verde() {   # <id> <log>
 # Y no manda sobre el gate: si el gate pudo decidir, decide el gate (P2). Esto sirve para
 # explicar un rojo, o para distinguir «el agente no llegó a trabajar» de «trabajó mal»
 # —aunque eso el gate ya lo dice con «no hay ningún cambio: la tarea no se hizo»—.
+# Los errores del canal que son de la PLATAFORMA (y no de la tarea, del modelo ni de los
+# permisos). Una sola lista para los dos que reintentan: `escribir-tests.sh` y `correr-plan.sh`.
+PATRON_CORTE_PLATAFORMA='Service Unavailable|overloaded|Too Many Requests|rate limit|"type":"api_error"|ECONNRESET|socket hang up|Cannot connect to API|Unable to connect|database is locked'
+
 error_del_agente() {
   # Sin los colores, y UNA sola vez para los tres chequeos. El log guarda la salida de
   # opencode con escapes ANSI: la línea real es `\e[91m\e[1mError: \e[0m{"message":…}`, así
