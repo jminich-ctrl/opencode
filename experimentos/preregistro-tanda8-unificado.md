@@ -63,3 +63,29 @@ intentos por corte y siguió.
 - El defecto se arregló en `main` (`d90ec96`, correr-plan separa los cortes del ejecutor), pero
   la tanda sigue con la versión congelada: cambiarla a mitad de tanda cambia el sujeto. Si las
   olas 2–4 vuelven a tener un rojo que es en realidad un corte, esa ola no cuenta y se dice.
+
+## Resultados (2026-12-12)
+
+| ola | UU | US | dónde se detuvo |
+|---|---|---|---|
+| 1 (no cuenta: corte de red) | 2/16 | 2/16 | UU: T06a, tests del arquitecto en ciclo · US: T05, corte del ejecutor rotulado rojo |
+| 2 | 4/16 | 4/16 | los dos en T06b: mutantes vivos y líneas que el test no ejecuta; la vuelta al arquitecto (C5) no lo arregló |
+| 3 | 2/16 | 2/16 | UU: T05, mutantes vivos; la vuelta al arquitecto reescribió el mismo test · US: T06a, tests del arquitecto rechazados |
+
+La ola 4 (repetición de la 1) corre después de la tanda 7.
+
+**Regla:** ningún brazo califica (mediana ≥ 14/16): con las olas 2 y 3 la mediana es 3/16 en los dos.
+Predicciones 1 y 2, falsas. La 3 no se puede evaluar: ninguna ola llegó a T08b.
+
+**De dónde viene el rojo** (lo que la regla pide decir antes de cambiar nada): **del gate y de la
+etapa de tests, no del producto.** Ninguna ola cayó porque el código no funcionara; cayeron porque el
+pipeline se detiene en la primera etapa roja, y lo rojo fue:
+- la mutación (3 de 4 detenciones válidas): el ejecutor escribe código que el oráculo del arquitecto
+  no ejercita, y la vuelta única al arquitecto no lo resuelve;
+- la validación de los tests del arquitecto en T06a (2 de 5 contando la ola 1): T06a cambia el HTML
+  que `tests/test_vistas.py` fija, el contrato no lo declara, y el arquitecto edita esos tests sin
+  anotarlo. Es el defecto del plan que GPT y Kimi marcan como objeción de G0.
+
+Defecto del método visto de paso: en la ola 3 (UU, T05) la vuelta al arquitecto reescribió un test
+idéntico, `git commit` no tuvo nada que commitear y el método lo informó como «no pude commitear el
+oráculo: es del entorno». No es del entorno: es «la vuelta no cambió el oráculo».

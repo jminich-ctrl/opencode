@@ -10,7 +10,7 @@ de T08b del PLAN.
 | familia | defecto | control 1 (sólo archivos) | control 2 (archivos + frase) |
 |---|---|---|---|
 | GPT (Codex) | **3/3** | 2/3 — marcan la frase que quedó, con razón | **0/3** |
-| Kimi K3.1 Pro | no corrido | no corrido | — |
+| Kimi K3.1 Pro (2026-12-12) | **3/3** | 0/3 | **0/3** |
 
 Defecto 3/3 contra control 2 0/3: según la regla (enmendada antes de correr el control 2), **se
 adopta como insumo de G0, no como filtro**. La pasada 1 queda dicha: con mi primer control, la
@@ -20,9 +20,12 @@ En las tres corridas del defecto la objeción es la misma, y propone el arreglo 
 escribió después de perder las olas: el enlace es de la vista (T07a/T08a) o T08b tiene que poder
 tocar `src/vistas.py`.
 
-Kimi: las 6 corridas (defecto y control 1) se cortaron a los ~960 s sin un fragmento, y a las
-17:50 no respondía ni un «di hola» en 120 s. No corrido por la plataforma; la decisión sale de GPT,
-que es de otra familia que el arquitecto (Claude).
+Kimi, el 11: las 6 corridas se cortaron a los ~960 s sin un fragmento (plataforma). **Corrido el
+2026-12-12** con el mismo pedido y el mismo material (control 2 armado igual que los otros dos): defecto
+3/3, control 1 0/3, control 2 0/3. Tres corridas salieron vacías la primera vez (una «ok» sin texto
+final, dos 503) y se repitieron; las fallidas quedan en `salidas/kimi-fallidas/` del scratchpad. Dos
+familias distintas del arquitecto coinciden. Kimi además marca en 6/9 que T06a no declara la
+compatibilidad con `tests/test_vistas.py`: es lo que trabó al arquitecto en T06a en la tanda 8.
 
 ## Lo demás que encontró (descriptivo, no entra en la regla)
 
