@@ -49,3 +49,17 @@ con agentes reales, en un proyecto de 3 tareas (U05).
 - Con la tanda 7: L contra el pipeline, brazo a brazo con el mismo modelo grande (LU contra UU, LS
   contra US), con la regla de decisión de su pre-registro.
 - Una ola con más de una tarea ⊘ por la plataforma no cuenta y se repite.
+
+## Enmienda del 2026-12-12, antes de ver las olas 2 y 3
+
+La ola 1 corrió durante un corte de red de la noche del 11 al 12. En US el ejecutor murió dos veces
+en `Cannot connect to API` en T05 y la etapa se detuvo: el método de la versión congelada
+(`846b21a`) lo contó como rojo de la tarea («falló por otra cosa»). En UU el arquitecto perdió 5
+intentos por corte y siguió.
+
+- **La ola 1 no cuenta en ninguno de los dos brazos** (regla de arriba: más de una tarea ⊘ por la
+  plataforma; acá el ⊘ quedó mal rotulado como rojo, que es el defecto). Se repite como ola 4,
+  con la MISMA versión congelada, después de la tanda 7.
+- El defecto se arregló en `main` (`d90ec96`, correr-plan separa los cortes del ejecutor), pero
+  la tanda sigue con la versión congelada: cambiarla a mitad de tanda cambia el sujeto. Si las
+  olas 2–4 vuelven a tener un rojo que es en realidad un corte, esa ola no cuenta y se dice.
