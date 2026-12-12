@@ -32,6 +32,14 @@ RESPUESTA = re.compile(r"^\s*(\d+)\s*[.)]\s*(acepto|descarto)\s*:\s*(.+?)\s*$", 
 SECCION_OBJECIONES = "## Objeciones"
 SECCION_RESPUESTAS = "## Respuestas del arquitecto"
 HUELLA = re.compile(r"^<!-- huella-plan: ([0-9a-f]{64}) -->$", re.M)
+# Los números que armó el objetor, fijados al armar: borrar una objeción del cuerpo no la
+# responde (revisión G2, 3ª vuelta).
+NUMEROS = re.compile(r"^<!-- objeciones: ([\d,]+) -->$", re.M)
+
+
+def campo(nombre, bloque):
+    """True si el bloque tiene «nombre:» con texto en la MISMA línea (no el campo de abajo)."""
+    return re.search(r"%s[ \t*]*:[ \t*]*[^\W_]" % nombre, bloque, re.I) is not None
 MAXIMO = 5
 PALABRAS = 3
 
@@ -93,8 +101,8 @@ def armar(salida, destino, motor):
         print(f"· el objetor devolvió {len(bs)} objeciones; quedan las {MAXIMO} primeras")
         bs = bs[:MAXIMO]
     # Con texto después de los dos puntos: «Cambio:» vacío no es un cambio.
-    incompletas = [n for n, b in bs if not re.search(r"Por qu[eé] importa\W*:\W*\w", b, re.I)
-                   or not re.search(r"\bCambio\W*:\W*\w", b, re.I)]
+    incompletas = [n for n, b in bs if not campo(r"\bProblema", b) or not campo(r"Por qu[eé] importa", b)
+                   or not campo(r"\bCambio", b)]
     if incompletas:
         print(f"⊘ objeción/es sin «Por qué importa» o sin «Cambio» con contenido: {incompletas}")
         return 2
@@ -102,7 +110,8 @@ def armar(salida, destino, motor):
     with open(destino, "w", encoding="utf-8") as f:
         f.write(f"# Objeciones de G0\n\nObjetor: {motor}. Son insumo para el arquitecto, no un veredicto:\n"
                 "cada una se acepta (y se aplica al plan) o se descarta, con su motivo.\n\n"
-                f"<!-- huella-plan: {huella_del_plan(base)} -->\n\n"
+                f"<!-- huella-plan: {huella_del_plan(base)} -->\n"
+                f"<!-- objeciones: {','.join(str(n) for n, _ in bs)} -->\n\n"
                 f"{SECCION_OBJECIONES}\n\n" + "\n\n".join(b for _, b in bs) +
                 f"\n\n{SECCION_RESPUESTAS}\n\n")
         for n, _ in bs:
@@ -127,20 +136,27 @@ def respuestas(archivo):
     if not numeros:
         print(f"✗ {archivo} no tiene objeciones con la forma «N. Problema: …»")
         return 1
-    dadas, problemas = {}, 0
+    fijados = NUMEROS.search(texto)
+    if not fijados or sorted(int(x) for x in fijados.group(1).split(",")) != sorted(numeros):
+        print(f"✗ las objeciones de {archivo} no son las que dejó el objetor "
+              f"({fijados.group(1) if fijados else 'sin la línea «<!-- objeciones: … -->»'} contra "
+              f"{','.join(map(str, numeros))}): se responden, no se borran ni se agregan")
+        return 1
+    dadas, vistas, problemas = {}, set(), 0
     for linea in resp.splitlines():
         m = RESPUESTA.match(linea)
         if not m or int(m.group(1)) not in numeros:
             continue
         n, veredicto = int(m.group(1)), m.group(2).lower()
+        # Una sola línea por objeción, válida o no: con dos, ¿cuál vale? (revisión G2).
+        if n in vistas:
+            problemas += 1
+            print(f"✗ la objeción {n} tiene más de una respuesta: dejá una sola")
+        vistas.add(n)
         # Tres palabras DISTINTAS: «bla bla blabla» no es un motivo (revisión G2). No mide si el
         # motivo es bueno —eso lo lee quien firma G0—, sólo que haya uno.
-        if len({w.lower() for w in re.findall(r"[^\W\d_]{2,}", m.group(3))}) < PALABRAS:
-            continue
-        if n in dadas and dadas[n] != veredicto:
-            problemas += 1
-            print(f"✗ la objeción {n} está aceptada y descartada a la vez: dejá una sola respuesta")
-        dadas[n] = veredicto
+        if len({w.lower() for w in re.findall(r"[^\W\d_]{2,}", m.group(3))}) >= PALABRAS:
+            dadas[n] = veredicto
     for n in numeros:
         if n not in dadas:
             problemas += 1

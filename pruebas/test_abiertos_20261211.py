@@ -322,6 +322,10 @@ class TestValidarPlanYLosArchivosDeLaCorrida(unittest.TestCase):
         salida = self.validar("Cuando la corrida falla,\nel programa escribe `veredicto.txt` con el motivo.")
         self.assertNotIn("«veredicto.txt»", salida, salida)
 
+    def test_una_negrita_al_principio_de_linea_no_corta_la_oracion(self):
+        salida = self.validar("Cuando la corrida falla,\n**el programa** escribe `veredicto.txt` con el motivo.")
+        self.assertNotIn("«veredicto.txt»", salida, salida)
+
     def test_el_codigo_fuente_en_tercera_persona_sigue_siendo_rojo(self):
         salida = self.validar("El arnés genera `src/inventado.py` con la tabla.")
         self.assertIn("le pide escribir «src/inventado.py»", salida, salida)

@@ -17,7 +17,8 @@
 #   objeciones en stdout. Por omisión, Codex (GPT) de sólo lectura sobre el proyecto. Los tests lo
 #   reemplazan. Los dos tienen el mismo plazo (LIMITE_OBJETOR, 1200 s).
 # Códigos: 0 quedó el archivo con objeciones · 2 el objetor no corrió o no devolvió ninguna
-#   (se dice con ⊘; el plan sigue sin objeciones, y G0 lo informa).
+#   (se dice con ⊘; el plan sigue sin objeciones, y G0 lo informa) · 1 falló el método (no
+#   pudo dejar la marca): planificar.sh da rojo.
 set -uo pipefail
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 . "$AQUI/_comun.sh"
@@ -83,5 +84,10 @@ if [ "$RC" -ne 0 ]; then
   exit 2
 fi
 python3 "$AQUI/objeciones.py" armar "$SALIDA" "$DESTINO" "$MOTOR"; RC=$?
-[ "$RC" -eq 0 ] && { mkdir -p "$(dirname "$MARCA")"; date -u +%FT%TZ > "$MARCA"; }
+if [ "$RC" -eq 0 ] && ! { mkdir -p "$(dirname "$MARCA")" && date -u +%FT%TZ > "$MARCA"; }; then
+  # Sin la marca, borrar el archivo volvería a parecer «nunca hubo objeciones» (revisión G2).
+  echo "✗ no pude dejar la marca $MARCA: sin ella, borrar OBJECIONES-G0.md no se notaría" >&2
+  rm -f "$DESTINO"
+  exit 1
+fi
 exit "$RC"

@@ -125,7 +125,9 @@ class TestRespuestasDeObjeciones(unittest.TestCase):
         r = self.responder("1. acepto: agregué el archivo a la tarea dos", "1. descarto: no aplica porque ya estaba",
                            "2. descarto: la prueba de uso ya manda el campo")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("aceptada y descartada", r.stdout)
+        # Desde la 3ª vuelta de G2 la regla es más ancha: dos líneas para la misma objeción,
+        # sean las que sean, son rojo. Cambia el mensaje, no lo que el test exige.
+        self.assertIn("más de una respuesta", r.stdout)
 
     def test_sin_la_huella_es_rojo(self):
         """[G2, 2ª vuelta] Borrar la huella hacía pasar un «acepto» sin cambios."""
@@ -144,6 +146,28 @@ class TestRespuestasDeObjeciones(unittest.TestCase):
     def test_un_cambio_vacio_no_arma(self):
         (self.d / "vacio.txt").write_text("1. Problema: a\nPor qué importa: a\nCambio:\n")
         self.assertEqual(objeciones_py("armar", self.d / "vacio.txt", self.d / "V.md", "f", cwd=self.d).returncode, 2)
+
+    def test_borrar_una_objecion_del_cuerpo_no_la_responde(self):
+        """[G2, 3ª vuelta] Sin la objeción 2 en el cuerpo, su «pendiente» dejaba de contar."""
+        texto = self.archivo.read_text()
+        i = texto.index("2. **Problema")
+        self.archivo.write_text(texto[:i] + texto[texto.index("## Respuestas"):])
+        r = self.responder("1. descarto: no aplica a este plan porque ya está")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("no son las que dejó el objetor", r.stdout)
+
+    def test_una_respuesta_corta_junto_a_una_valida_es_rojo(self):
+        r = self.responder("1. acepto: listo", "1. descarto: no aplica porque ya estaba en T02",
+                           "2. descarto: la prueba de uso ya manda el campo")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("más de una respuesta", r.stdout)
+
+    def test_campos_vacios_en_la_misma_linea_no_arman(self):
+        for i, texto in enumerate(["1. Problema:\nPor qué importa: a\nCambio: b\n",
+                                   "1. Problema: a\nPor qué importa: a\nCambio:\nPor qué importa: b\n"]):
+            (self.d / f"c{i}.txt").write_text(texto)
+            r = objeciones_py("armar", self.d / f"c{i}.txt", self.d / f"C{i}.md", "f", cwd=self.d)
+            self.assertEqual(r.returncode, 2, (i, r.stdout))
 
     def test_un_motivo_vacio_o_corto_no_es_respuesta(self):
         r = self.responder("1. acepto: listo", "2. descarto: la prueba de uso ya manda el campo")
@@ -220,6 +244,13 @@ class TestObjetarPlan(unittest.TestCase):
         entorno = (self.d / "entorno").read_text()
         for nombre in ("ANTHROPIC_API_KEY", "COLABHIVE_API_KEY", "LOG_VIGILADO"):
             self.assertNotIn(nombre + "=", entorno)
+
+    def test_sin_poder_dejar_la_marca_no_queda_el_archivo(self):
+        """[G2, 3ª vuelta] Sin la marca, borrar el archivo después no se notaría."""
+        (self.d / ".metricas").write_text("un archivo donde iría el directorio")
+        r = self.objetar(f'cat > /dev/null; cat "{self.d}/salida.txt"')
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertFalse((self.d / "OBJECIONES-G0.md").exists())
 
     def test_no_pisa_objeciones_que_ya_estan(self):
         (self.d / "OBJECIONES-G0.md").write_text("respondidas a mano\n")

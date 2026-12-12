@@ -672,7 +672,7 @@ def se_escribe_al_correr(r, pedido):
     # punto de `cosa.py` no corta, y un salto de línea dentro de la oración tampoco («Cuando
     # falla,⏎ escribe `x.log`» es una sola; revisión G2). Límite declarado: una entrega con
     # condición («si termina, escribe `x.json` como catálogo inicial») pasa por exención.
-    cortes = [0] + [m.end() for m in re.finditer(r"[.!?](?=\s|$)|\n\s*\n|\n(?=\s*(?:[-*|#>]|\d+[.)]))",
+    cortes = [0] + [m.end() for m in re.finditer(r"[.!?](?=\s|$)|\n\s*\n|\n(?=[ \t]*(?:[-*+][ \t]|[|#>]|\d+[.)][ \t]))",
                                                  pedido)] + [len(pedido)]
     for m in re.finditer(r"`%s`" % re.escape(r), pedido):
         ini = max(c for c in cortes if c <= m.start())

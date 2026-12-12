@@ -196,6 +196,20 @@ corrió GPT (Codex con las tres capturas como imágenes), que es una sustitució
 | Claude | defecto | 3 | sí | — | U7 «Sin estilos: parece una página sin diseñar» |
 | Claude | control | 1–3 | — | no, no, no | desborde en teléfono, precio en centavos, sin foto |
 
+**Nemotron 3.5 Super VL, corrido el 2026-12-12** cuando la plataforma volvió (sonda con imagen: ok
+en 3,9 s). Mismo pedido, mismas tres capturas, k=3 por sitio. Corrió en paralelo con las corridas de
+Kimi del G0 adversarial (otro modelo, pocas llamadas).
+
+| familia | par | corrida | encontró | FP | evidencia corta |
+|---|---|---|---|---|---|
+| VL | defecto | 1 | no | — | «formulario mezclado con el catálogo», «apretado en móvil»; sin fotos, sin contacto |
+| VL | defecto | 2 | no | — | ídem, más desplegable cortado a 390 px |
+| VL | defecto | 3 | no | — | ídem, más «falta el botón Buscar» |
+| VL | control | 1–3 | — | no, no, no | sin fotos, precio en centavos, sin contacto |
+
+Como GPT: ve los SÍNTOMAS de un sitio sin hoja de estilos y no nombra la causa. Para la regla no
+alcanza (el defecto es «sin estilos»), así que el evaluador con vista sigue siendo Claude.
+
 Artefacto de la captura: Chrome sin cabeza no baja de 500 px de viewport aunque la ventana sea de
 390 (medido: `window.innerWidth` = 500), así que la captura de «teléfono» recorta una página de
 500 px. El «desborde en el teléfono» que reportan las dos familias en los dos sitios sale de ahí;
@@ -225,7 +239,7 @@ no cambia ningún puntaje.
 | E1 | GPT | 3/3 | 0/3 | **adoptado** | 3/3, 0 FP | Claude lo encuentra igual: el valor es la independencia, no la capacidad |
 | E2 | Kimi | 2/3 | 0/3 | **adoptado** | 3/3, 0 FP | Claude lo encuentra igual (y con más margen): el valor es la independencia |
 | E3 | GPT | 3/3 | 0/9 | **adoptado** (estático) | 3/3, 0/9 | valor: independencia; no se probó con el producto corriendo |
-| E4 | Nemotron VL | — | — | **no corrido** (503) | 3/3, 0 FP | — |
+| E4 | Nemotron VL (2026-12-12) | 0/3 | 0/3 | **no adoptado** | 3/3, 0 FP | ve los síntomas (formulario pegado al catálogo), nunca «sin estilos» |
 | E4 | GPT (sustituto) | 0/3 | 0/3 | **no adoptado** | | acá Claude ve lo que GPT no |
 | E5 | GPT | 3/3 | 0/3 | **adoptado** | 0/3, 0 FP | Claude no lo encuentra: el valor es capacidad, no sólo independencia |
 

@@ -46,7 +46,7 @@ punta una vez con agentes reales y todavía no se midió contra las tandas.
 | U03 | `correr-todo.sh` corre un pipeline; ensayo; C5: un mutante vivo vuelve una vez al arquitecto | hecha, revisada por Codex (G2), correcciones aplicadas |
 | U04 | lo que quedó abierto: `con_limite` corta a los N s, coherencia del gate, suite vacía, `validar-plan.py` | hecha, revisada por Codex (G2), correcciones aplicadas |
 | U05 | corrida real de punta a punta | hecha: 3/3 |
-| U06 | validación de expertos que faltaban (E1–E5) | hecha: E1, E2, E3, E5 adoptados; E4 no corrido (la API con imágenes da 503) |
+| U06 | validación de expertos que faltaban (E1–E5) | hecha: E1, E2, E3, E5 adoptados; E4 no adoptado (GPT 0/3 y Nemotron VL 0/3, corrido el 2026-12-12: ven los síntomas, no la causa) |
 
 ## Resultados: tandas 3 a 6
 
@@ -98,13 +98,13 @@ Kimi no corrió (la API no respondía).
 
 ## Pendientes
 
-1. **Medir el pipeline unificado contra las tandas** (con el G0 adversarial adentro): terminar la
-   tanda 6 con `correr-todo.sh` y correr la tanda 7, el brazo de techo
+1. **Medir el pipeline unificado contra las tandas**: la tanda 8
+   (`experimentos/preregistro-tanda8-unificado.md`, en curso desde el 2026-12-11; la ola 1 cayó en
+   un corte de red y se repite como ola 4) y después la tanda 7, el brazo de techo
    (`experimentos/preregistro-tanda7-L.md`). Es lo único que dice si todo esto puntúa mejor.
-2. **E4 con un modelo de visión de otra familia**, cuando la API de NVIDIA con imágenes responda.
-3. **Jose lee los planes de ajuste y de unificación** (G0); puede vetar cualquier decisión
+2. **Jose lee los planes de ajuste y de unificación** (G0); puede vetar cualquier decisión
    cerrada por Claude haciendo de Jose.
-4. **Sin medir todavía**: si los arreglos v4 ayudan con un ejecutor más débil que Lightning; las
+3. **Sin medir todavía**: si los arreglos v4 ayudan con un ejecutor más débil que Lightning; las
    muestras independientes del ejecutor cuando el reintento lineal se estanca; la vuelta al
    arquitecto por mutantes vivos (C5 de U03), que sólo se ejercitó con agentes falsos; y las
    ideas 2 y 3 de Groovinads, adoptadas como texto.

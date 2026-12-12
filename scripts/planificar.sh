@@ -703,6 +703,11 @@ elif [ "${OBJETANDO:-0}" != 1 ] && [ ! -f "$BASE/OBJECIONES-G0.md" ] && [ ! -f "
   echo
   echo "── G0: el plan lo ataca otra familia"
   bash "$AQUI/objetar-plan.sh"; RC_OBJ=$?
+  # 2 es el objetor que no corrió (⊘, se sigue); cualquier otro distinto de 0 es del método.
+  if [ "$RC_OBJ" -ne 0 ] && [ "$RC_OBJ" -ne 2 ]; then
+    echo "✗ G0: objetar-plan.sh falló (código $RC_OBJ); el plan no queda verde así" >&2
+    exit 1
+  fi
   if [ "$RC_OBJ" -eq 0 ] && [ -f "$BASE/OBJECIONES-G0.md" ]; then
     echo "── G0: el arquitecto responde las objeciones"
     OBJETANDO=1 \
