@@ -356,12 +356,13 @@ corte_de_plataforma() {
   agente="$(parte_del_agente "$1")"
   # Al PRINCIPIO de la línea: un comando que imprime ese prefijo a mitad de línea no es
   # opencode (revisión G2, 5ª vuelta). Las líneas del arnés que se ignoran después son las
-  # que empiezan con `·`, `⊘` o `===`; la continuación sangrada de un aviso del arnés no se
-  # distingue de texto del agente, y ahí el intento se cobra (límite declarado).
+  # que empiezan con `·` o `===`, como en `error_del_agente`. Un aviso `⊘` después del error
+  # cobra el intento: el agente también puede escribir `⊘` (revisión G2, 6ª vuelta), y en los
+  # logs reales no hay nada después del error (límite declarado).
   nro="$(printf '%s\n' "$agente" | grep -a -n "^${esc}\[91m${esc}\[1mError: " | tail -1 | cut -d: -f1)"
   [ -n "$nro" ] || return 0
   cola="$(printf '%s\n' "$agente" | tail -n "+$((nro + 1))" | sed "s/${esc}\[[0-9;]*m//g" \
-          | grep -v '^[[:space:]]*$' | grep -cv '^[[:space:]]*\(·\|⊘\|===\)')"
+          | grep -v '^[[:space:]]*$' | grep -cv '^[[:space:]]*\(·\|===\)')"
   [ "${cola:-0}" -eq 0 ] || return 0
   linea="$(printf '%s\n' "$agente" | sed -n "${nro}p" | sed "s/${esc}\[[0-9;]*m//g; s/^Error: *//")"
   case "$linea" in
