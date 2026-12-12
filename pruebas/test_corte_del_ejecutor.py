@@ -30,6 +30,8 @@ CORRER_TAREA = (
     f'    permiso) printf "=== $t\\n{ERR}The user rejected permission to use this specific tool call\\n=== gate ===\\nGATE ROJO (1 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
     '    sse) printf "=== $t\\n' + ERR + 'SSE read timed out\\n=== gate ===\\nGATE ROJO (2 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
     '    sobre) printf "=== $t\\n' + ERR + '{\\"message\\":\\"memory_delivery_unavailable\\",\\"type\\":\\"api_error\\"}\\n=== gate ===\\nGATE ROJO (2 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
+    '    sigue) printf "=== $t\\n' + ERR + '{\\"message\\":\\"x\\",\\"type\\":\\"api_error\\"}\\nWrite src/x.py\\nlisto, escribí el archivo\\n=== gate ===\\nGATE ROJO (1 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
+    '    texto) printf "=== $t\\ncurl devolvió: 500 Internal Server Error\\n=== gate ===\\nGATE ROJO (1 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
     '    rojo) printf "=== $t\\nhice algo\\n=== gate ===\\n  ✗ los tests de $t siguen fallando:\\nGATE ROJO (1 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
     '    *) printf "=== $t\\nlisto\\n=== gate ===\\nGATE VERDE\\n=== rc=0\\n=== fin x\\n" > "$log" ;;\n'
     '  esac; done\n')
@@ -70,6 +72,18 @@ class TestElCorteDelEjecutorNoEsDeLaTarea(unittest.TestCase):
         salida = r.stdout + r.stderr
         self.assertEqual(r.returncode, 0, salida[-2500:])
         self.assertEqual(n, 3)
+
+    def test_un_error_que_el_agente_sobrevivio_no_es_un_corte(self):
+        """[G2, 4ª vuelta] Si después del error el agente siguió trabajando, el intento no murió ahí."""
+        r, n = self.correr("sigue", "sigue", "verde", REINTENTOS="2")
+        self.assertNotIn("la plataforma cortó el intento", r.stdout + r.stderr)
+        self.assertEqual(n, 2)
+
+    def test_un_error_impreso_por_un_comando_no_es_un_corte(self):
+        """[G2, 4ª vuelta] Sólo cuenta el error con el prefijo de opencode, no el texto del log."""
+        r, n = self.correr("texto", "texto", "verde", REINTENTOS="2")
+        self.assertNotIn("la plataforma cortó el intento", r.stdout + r.stderr)
+        self.assertEqual(n, 2)
 
     def test_los_cortes_tienen_tope(self):
         r, n = self.correr(*["corte"] * 5, REINTENTOS="2", CORTES_MAX="3")

@@ -343,6 +343,31 @@ linea_de_verde() {   # <id> <log>
 # permisos). Una sola lista para los dos que reintentan: `escribir-tests.sh` y `correr-plan.sh`.
 PATRON_CORTE_PLATAFORMA='Service Unavailable|overloaded|Too Many Requests|rate limit|"type":"api_error"|ECONNRESET|socket hang up|Cannot connect to API|Unable to connect|database is locked'
 
+# El texto del error si el intento MURIÓ en un error del canal de opencode que es de la
+# plataforma; nada si no. Para `correr-plan.sh`, que decide si el rojo es de la tarea.
+# Anclado en la última línea con el prefijo de color con que opencode pinta SUS errores y
+# exigiendo que el agente no haya hecho nada después (lo mismo que `error_del_agente` hace con
+# el canal), y NO sobre el texto suelto del log: ahí un comando puede imprimir «Internal Server
+# Error» y el límite local deja «el agente no respondió», y ninguno de los dos es la
+# plataforma (revisión G2 de Codex, 4ª vuelta).
+corte_de_plataforma() {
+  local agente nro cola linea esc
+  esc="$(printf '\033')"
+  agente="$(parte_del_agente "$1")"
+  nro="$(printf '%s\n' "$agente" | grep -a -n "${esc}\[91m${esc}\[1mError: " | tail -1 | cut -d: -f1)"
+  [ -n "$nro" ] || return 0
+  cola="$(printf '%s\n' "$agente" | tail -n "+$((nro + 1))" | sed "s/${esc}\[[0-9;]*m//g" \
+          | grep -v '^[[:space:]]*$' | grep -cv '^[[:space:]]*\(·\|===\)')"
+  [ "${cola:-0}" -eq 0 ] || return 0
+  linea="$(printf '%s\n' "$agente" | sed -n "${nro}p" | sed "s/${esc}\[[0-9;]*m//g; s/^Error: *//")"
+  case "$linea" in
+    *"rejected permission"*|*"rejected the request"*|*"permission to use"*|*"Permission denied by"*) return 0 ;;
+  esac
+  printf '%s\n' "$linea" | grep -qE "$PATRON_CORTE_PLATAFORMA|inference timed out|SSE read timed out|upstream stream ended|Failed to allocate GPU|Failed to start inference server|Bad Gateway|Internal Server Error|Gateway Timeout" \
+    && printf '%s\n' "$linea" | cut -c1-200
+  return 0
+}
+
 error_del_agente() {
   # Sin los colores, y UNA sola vez para los tres chequeos. El log guarda la salida de
   # opencode con escapes ANSI: la línea real es `\e[91m\e[1mError: \e[0m{"message":…}`, así
