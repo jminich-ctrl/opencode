@@ -189,6 +189,10 @@ class TestRespuestasDeObjeciones(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("objeción 1", r.stdout)
 
+    def test_un_cambio_que_es_un_operador_vale(self):
+        (self.d / "op.txt").write_text("1. Problema: compara mal\nPor qué importa: b\nCambio: `>=`\n")
+        self.assertEqual(objeciones_py("armar", self.d / "op.txt", self.d / "OP.md", "f", cwd=self.d).returncode, 0)
+
     def test_un_cambio_de_puntos_suspensivos_no_arma(self):
         (self.d / "ps.txt").write_text("1. Problema: a\nPor qué importa: b\nCambio: ...\n")
         self.assertEqual(objeciones_py("armar", self.d / "ps.txt", self.d / "PS.md", "f", cwd=self.d).returncode, 2)

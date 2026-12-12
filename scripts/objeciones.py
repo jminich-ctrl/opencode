@@ -42,9 +42,9 @@ NUMEROS = re.compile(r"^<!-- objeciones: ([\d,]+) -->$", re.M)
 def campo(nombre, texto):
     """True si `texto` tiene «nombre:» con algo en la MISMA línea (no el campo de abajo).
 
-    Con al menos una letra o un dígito en esa línea: «Cambio: `PLAN.md`…» vale y «Cambio: ...»
-    no (revisión G2, 5ª vuelta)."""
-    return re.search(r"%s[ \t*]*:[^\n]*?[^\W_]" % nombre, texto, re.I) is not None
+    Con al menos una letra o un dígito en esa línea, o un fragmento de código no vacío:
+    «Cambio: `PLAN.md`…» y «Cambio: `>=`» valen; «Cambio: ...» no (revisión G2, 5ª y 6ª vuelta)."""
+    return re.search(r"%s[ \t*]*:[^\n]*?(?:[^\W_]|`[^`\s][^`\n]*`)" % nombre, texto, re.I) is not None
 MAXIMO = 5
 PALABRAS = 3
 
