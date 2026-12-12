@@ -31,6 +31,8 @@ CORRER_TAREA = (
     '    sse) printf "=== $t\\n' + ERR + 'SSE read timed out\\n=== gate ===\\nGATE ROJO (2 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
     '    sobre) printf "=== $t\\n' + ERR + '{\\"message\\":\\"memory_delivery_unavailable\\",\\"type\\":\\"api_error\\"}\\n=== gate ===\\nGATE ROJO (2 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
     '    sigue) printf "=== $t\\n' + ERR + '{\\"message\\":\\"x\\",\\"type\\":\\"api_error\\"}\\nWrite src/x.py\\nlisto, escribí el archivo\\n=== gate ===\\nGATE ROJO (1 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
+    '    medio) printf "=== $t\\nstdout del comando: ' + ERR + 'rate limit\\n=== gate ===\\nGATE ROJO (1 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
+    '    arnes) printf "=== $t\\n' + ERR + 'SSE read timed out\\n  · línea del arnés\\n  ⊘ aviso del arnés\\n=== gate ===\\nGATE ROJO (2 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
     '    texto) printf "=== $t\\ncurl devolvió: 500 Internal Server Error\\n=== gate ===\\nGATE ROJO (1 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
     '    rojo) printf "=== $t\\nhice algo\\n=== gate ===\\n  ✗ los tests de $t siguen fallando:\\nGATE ROJO (1 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
     '    *) printf "=== $t\\nlisto\\n=== gate ===\\nGATE VERDE\\n=== rc=0\\n=== fin x\\n" > "$log" ;;\n'
@@ -83,6 +85,17 @@ class TestElCorteDelEjecutorNoEsDeLaTarea(unittest.TestCase):
         """[G2, 4ª vuelta] Sólo cuenta el error con el prefijo de opencode, no el texto del log."""
         r, n = self.correr("texto", "texto", "verde", REINTENTOS="2")
         self.assertNotIn("la plataforma cortó el intento", r.stdout + r.stderr)
+        self.assertEqual(n, 2)
+
+    def test_el_prefijo_a_mitad_de_linea_no_es_opencode(self):
+        """[G2, 5ª vuelta] Un comando que imprime el prefijo de color después de otro texto."""
+        r, n = self.correr("medio", "medio", "verde", REINTENTOS="2")
+        self.assertNotIn("la plataforma cortó el intento", r.stdout + r.stderr)
+        self.assertEqual(n, 2)
+
+    def test_las_lineas_del_arnes_despues_del_error_no_son_trabajo(self):
+        r, n = self.correr("arnes", "verde", REINTENTOS="1")
+        self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-2000:])
         self.assertEqual(n, 2)
 
     def test_los_cortes_tienen_tope(self):
