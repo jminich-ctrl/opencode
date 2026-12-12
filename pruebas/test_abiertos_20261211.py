@@ -317,6 +317,11 @@ class TestValidarPlanYLosArchivosDeLaCorrida(unittest.TestCase):
         salida = self.validar("Como parte de la entrega, la tarea escribe `config/catalogo.json` y lo versiona.")
         self.assertIn("le pide escribir «config/catalogo.json»", salida, salida)
 
+    def test_un_salto_de_linea_no_corta_la_oracion(self):
+        """[G2, 2ª vuelta] «Cuando falla,⏎ escribe `veredicto.txt`» es una sola oración."""
+        salida = self.validar("Cuando la corrida falla,\nel programa escribe `veredicto.txt` con el motivo.")
+        self.assertNotIn("«veredicto.txt»", salida, salida)
+
     def test_el_codigo_fuente_en_tercera_persona_sigue_siendo_rojo(self):
         salida = self.validar("El arnés genera `src/inventado.py` con la tabla.")
         self.assertIn("le pide escribir «src/inventado.py»", salida, salida)
@@ -345,6 +350,10 @@ class TestValidarPlanDiceQueLosIdsNoSonTNN(unittest.TestCase):
     def test_una_tabla_mezclada_es_roja(self):
         """[G2] Una fila U01 entre las T01 se perdía en silencio."""
         salida = self.tabla("| T01 | a | — | a.py | pendiente |\n| U02 | b | T01 | b.py | pendiente |\n")
+        self.assertIn("ids que el método no lee (U02)", salida, salida)
+
+    def test_una_fila_sin_barra_final_tambien_cuenta(self):
+        salida = self.tabla("| T01 | a | — | a.py | pendiente |\n| U02 | b | T01 | b.py | pendiente\n")
         self.assertIn("ids que el método no lee (U02)", salida, salida)
 
     def test_otra_tabla_con_otros_ids_no_cuenta(self):

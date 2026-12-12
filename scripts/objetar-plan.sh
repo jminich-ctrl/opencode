@@ -24,6 +24,12 @@ AQUI="$(cd "$(dirname "$0")" && pwd)"
 ubicar_proyecto
 
 DESTINO="$BASE/OBJECIONES-G0.md"
+# El log que vigila el guardián de `con_limite` es el del arquitecto que nos llamó: el objetor no
+# lo hereda (revisión G2 de Codex).
+unset LOG_VIGILADO
+# Y la marca de que este plan YA tuvo objeciones: si el archivo desaparece, planificar.sh no lo
+# toma por «nunca hubo» aunque el objetor no vuelva a correr.
+MARCA="$BASE/.metricas/objeciones-g0"
 PEDIDO='Sos un revisor exigente de planes de desarrollo. En este directorio hay un proyecto ANTES de empezar a producir: el encargo (OBJETIVO.md), PLAN.md (las tareas, sus dependencias y los archivos de cada una), tareas/ (el enunciado de cada tarea, con sus «Archivos que podés tocar» y su contrato), AGENTS.md (las reglas del agente que implementa cada tarea: un modelo chico que NO puede tocar archivos fuera de los declarados en su tarea), y el código y los tests que ya existan.
 
 Tu trabajo: atacar el plan antes de que se ejecute. Buscá lo que va a hacer fallar una tarea o dejar el producto sin armar aunque cada tarea cierre en verde: contratos que una tarea no puede cumplir con los archivos que se le permiten, dependencias que faltan, cosas que el encargo pide y ninguna tarea hace, contradicciones entre tareas o entre el plan y las pruebas de uso. Atacá el caso de error, no el camino feliz.
@@ -41,7 +47,10 @@ Si encontrás menos de 5 que valgan, devolvé menos. No implementes nada. Españ
 SALIDA="$(mktemp)"; PEDIDO_TXT="$(mktemp)"; ULTIMO="$(mktemp)"; LOG_OBJ="$(mktemp)"
 trap 'rm -f "$SALIDA" "$PEDIDO_TXT" "$ULTIMO" "$LOG_OBJ"' EXIT
 printf '%s' "$PEDIDO" > "$PEDIDO_TXT"
-SIN_CLAVES=(env -u LOG_VIGILADO -u COLABHIVE_API_KEY -u COLABHIVE_BASE_URL -u OPENAI_API_KEY)
+# Entorno mínimo, por lista blanca: el objetor no hereda ninguna clave (las de la plataforma,
+# ANTHROPIC_API_KEY, las que sean). Codex se autentica con su propio ~/.codex.
+SIN_CLAVES=(env -i HOME="$HOME" PATH="$PATH" USER="${USER:-}" LANG="${LANG:-es_AR.UTF-8}"
+            TMPDIR="${TMPDIR:-/tmp}" TERM="${TERM:-dumb}" ${CODEX_HOME:+CODEX_HOME="$CODEX_HOME"})
 
 if [ -f "$DESTINO" ]; then
   echo "· $DESTINO ya existe: no se vuelve a objetar (borralo para pedir objeciones nuevas)"
@@ -50,8 +59,8 @@ fi
 
 if [ -n "${OBJETOR_CMD:-}" ]; then
   MOTOR="OBJETOR_CMD (comando propio)"
-  ( cd "$BASE" && OBJETOR_PEDIDO="$PEDIDO_TXT" con_limite "${LIMITE_OBJETOR:-1200}" \
-      "${SIN_CLAVES[@]}" bash -c "{ $OBJETOR_CMD
+  ( cd "$BASE" && con_limite "${LIMITE_OBJETOR:-1200}" \
+      "${SIN_CLAVES[@]}" OBJETOR_PEDIDO="$PEDIDO_TXT" bash -c "{ $OBJETOR_CMD
 } < \"\$OBJETOR_PEDIDO\"" ) > "$SALIDA" 2>"$LOG_OBJ"
   RC=$?
 elif command -v codex >/dev/null 2>&1; then
@@ -73,4 +82,6 @@ if [ "$RC" -ne 0 ]; then
   tail -3 "$LOG_OBJ" 2>/dev/null | sed 's/^/    /'
   exit 2
 fi
-python3 "$AQUI/objeciones.py" armar "$SALIDA" "$DESTINO" "$MOTOR"
+python3 "$AQUI/objeciones.py" armar "$SALIDA" "$DESTINO" "$MOTOR"; RC=$?
+[ "$RC" -eq 0 ] && { mkdir -p "$(dirname "$MARCA")"; date -u +%FT%TZ > "$MARCA"; }
+exit "$RC"

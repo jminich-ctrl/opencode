@@ -96,7 +96,7 @@ for linea in re.findall(r"^\|\s*(T\d+[a-z]?)\s*\|(.*)$", texto, re.M):
 # Sólo en la MISMA tabla que las filas TNN: una tabla de gates («| G3 | … |») es otra cosa.
 ajenas = set()
 for bloque in re.findall(r"(?:^\|.*\n?)+", texto, re.M):
-    ids = re.findall(r"^\|\s*([A-Z]+\d+[a-z]?)\s*\|(?:[^|\n]*\|){4,}", bloque, re.M)
+    ids = re.findall(r"^\|\s*([A-Z]+\d+[a-z]?)\s*(?:\|[^|\n]*){4,}", bloque, re.M)
     if any(re.fullmatch(r"T\d+[a-z]?", i) for i in ids):
         ajenas |= {i for i in ids if not re.fullmatch(r"T\d+[a-z]?", i)}
 ajenas = sorted(ajenas)
@@ -109,7 +109,7 @@ if not filas:
     # La tabla puede estar y usar otros ids: el método lee `TNN` (T01, T02a) en todos sus
     # scripts. Decir «no hay tabla» manda a buscar una tabla que existe (pasó con el plan de
     # unificación, ids `UNN`, el 2026-12-11).
-    otros = re.findall(r"^\|\s*([A-Z]+\d+[a-z]?)\s*\|(?:[^|\n]*\|){4,}", texto, re.M)
+    otros = re.findall(r"^\|\s*([A-Z]+\d+[a-z]?)\s*(?:\|[^|\n]*){4,}", texto, re.M)
     if otros:
         print(f"✗ la tabla de tareas usa ids que el método no lee ({', '.join(sorted(set(otros))[:5])}): "
               "los ids son `TNN` con un sufijo de letra opcional (T01, T02a)")
@@ -668,8 +668,12 @@ def se_escribe_al_correr(r, pedido):
     if r.rsplit(".", 1)[-1].lower() not in DATOS_DE_CORRIDA:
         return False
     oraciones = []
-    # El fin de oración es un punto seguido de espacio o fin de línea: el de `cosa.py` no corta.
-    cortes = [0] + [m.end() for m in re.finditer(r"[.!?](?=\s|$)|\n", pedido)] + [len(pedido)]
+    # El fin de oración es un punto seguido de espacio, un párrafo nuevo o un ítem de lista: el
+    # punto de `cosa.py` no corta, y un salto de línea dentro de la oración tampoco («Cuando
+    # falla,⏎ escribe `x.log`» es una sola; revisión G2). Límite declarado: una entrega con
+    # condición («si termina, escribe `x.json` como catálogo inicial») pasa por exención.
+    cortes = [0] + [m.end() for m in re.finditer(r"[.!?](?=\s|$)|\n\s*\n|\n(?=\s*(?:[-*|#>]|\d+[.)]))",
+                                                 pedido)] + [len(pedido)]
     for m in re.finditer(r"`%s`" % re.escape(r), pedido):
         ini = max(c for c in cortes if c <= m.start())
         fin = min(c for c in cortes if c >= m.end())

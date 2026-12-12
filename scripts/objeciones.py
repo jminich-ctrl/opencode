@@ -78,7 +78,9 @@ def armar(salida, destino, motor):
         texto = f.read().strip()
     # Un título de sección dentro del texto del objetor movería el corte de las secciones: con
     # «## Respuestas del arquitecto» adentro, sus líneas contarían como respuestas (revisión G2).
-    texto = re.sub(r"^(\s*#+\s)", r"> \1", texto, flags=re.M)
+    # `[ \t]*` y no `\s*`: con re.M, `\s*` se come el salto de una línea en blanco anterior y
+    # el «> » quedaba en la línea vacía, con el título intacto abajo (revisión G2).
+    texto = re.sub(r"^([ \t]*#+[ \t])", r"> \1", texto, flags=re.M)
     bs = bloques(texto)
     if not bs:
         print("⊘ el objetor no devolvió ninguna objeción con la forma «N. Problema: …»")
@@ -87,14 +89,15 @@ def armar(salida, destino, motor):
     if len(set(numeros)) != len(numeros):
         print(f"⊘ el objetor repitió números de objeción ({numeros}): no se puede responder una por una")
         return 2
-    incompletas = [n for n, b in bs if not re.search(r"Por qu[eé] importa", b, re.I)
-                   or not re.search(r"\bCambio\b", b, re.I)]
-    if incompletas:
-        print(f"⊘ objeción/es sin «Por qué importa» o sin «Cambio»: {incompletas}")
-        return 2
     if len(bs) > MAXIMO:
         print(f"· el objetor devolvió {len(bs)} objeciones; quedan las {MAXIMO} primeras")
         bs = bs[:MAXIMO]
+    # Con texto después de los dos puntos: «Cambio:» vacío no es un cambio.
+    incompletas = [n for n, b in bs if not re.search(r"Por qu[eé] importa\W*:\W*\w", b, re.I)
+                   or not re.search(r"\bCambio\W*:\W*\w", b, re.I)]
+    if incompletas:
+        print(f"⊘ objeción/es sin «Por qué importa» o sin «Cambio» con contenido: {incompletas}")
+        return 2
     base = pathlib.Path(destino).resolve().parent
     with open(destino, "w", encoding="utf-8") as f:
         f.write(f"# Objeciones de G0\n\nObjetor: {motor}. Son insumo para el arquitecto, no un veredicto:\n"
@@ -124,15 +127,20 @@ def respuestas(archivo):
     if not numeros:
         print(f"✗ {archivo} no tiene objeciones con la forma «N. Problema: …»")
         return 1
-    dadas = {}
+    dadas, problemas = {}, 0
     for linea in resp.splitlines():
         m = RESPUESTA.match(linea)
         if not m or int(m.group(1)) not in numeros:
             continue
-        palabras = re.findall(r"[^\W\d_]{2,}", m.group(3))
-        if len(palabras) >= PALABRAS and len(set(w.lower() for w in palabras)) >= 2:
-            dadas[int(m.group(1))] = m.group(2).lower()
-    problemas = 0
+        n, veredicto = int(m.group(1)), m.group(2).lower()
+        # Tres palabras DISTINTAS: «bla bla blabla» no es un motivo (revisión G2). No mide si el
+        # motivo es bueno —eso lo lee quien firma G0—, sólo que haya uno.
+        if len({w.lower() for w in re.findall(r"[^\W\d_]{2,}", m.group(3))}) < PALABRAS:
+            continue
+        if n in dadas and dadas[n] != veredicto:
+            problemas += 1
+            print(f"✗ la objeción {n} está aceptada y descartada a la vez: dejá una sola respuesta")
+        dadas[n] = veredicto
     for n in numeros:
         if n not in dadas:
             problemas += 1
@@ -140,7 +148,12 @@ def respuestas(archivo):
                   f"«{n}. acepto: <qué cambiaste en el plan>» o «{n}. descarto: <por qué no aplica>»")
     aceptadas = sum(1 for v in dadas.values() if v == "acepto")
     h = HUELLA.search(texto)
-    if aceptadas and h and h.group(1) == huella_del_plan(pathlib.Path(archivo).resolve().parent):
+    if not h:
+        problemas += 1
+        print("✗ OBJECIONES-G0.md perdió la línea «<!-- huella-plan: … -->»: sin ella no se puede ver "
+              "si lo aceptado cambió el plan. Volvé a armarlo (borralo y corré planificar.sh)")
+    # Limitación declarada: esto ve que el plan CAMBIÓ, no que cambió en lo que la objeción pedía.
+    elif aceptadas and h.group(1) == huella_del_plan(pathlib.Path(archivo).resolve().parent):
         problemas += 1
         print(f"✗ OBJECIONES-G0.md acepta {aceptadas} objeción/es y ni PLAN.md ni las tareas cambiaron: "
               "aplicá lo que aceptaste, o descartalo con su motivo")

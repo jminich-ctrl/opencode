@@ -172,7 +172,7 @@ revisar() {
       objeciones="$objeciones
 ✗ objeciones.py no pudo validar OBJECIONES-G0.md (código $rc_obj)"
     fi
-  elif [ "${OBJETANDO:-0}" = 1 ]; then
+  elif [ "${OBJETANDO:-0}" = 1 ] || [ -f "$BASE/.metricas/objeciones-g0" ]; then
     objeciones="✗ OBJECIONES-G0.md desapareció: las objeciones se responden en el archivo, no se borran"
   fi
 
@@ -699,7 +699,7 @@ fi
 # experimentos/g0-adversarial-20261211/. `OBJECIONES_G0=0` lo apaga (y lo dice).
 if [ "${OBJECIONES_G0:-1}" = 0 ]; then
   echo "⊘ G0 sin objeciones de otra familia (OBJECIONES_G0=0)"
-elif [ "${OBJETANDO:-0}" != 1 ] && [ ! -f "$BASE/OBJECIONES-G0.md" ]; then
+elif [ "${OBJETANDO:-0}" != 1 ] && [ ! -f "$BASE/OBJECIONES-G0.md" ] && [ ! -f "$BASE/.metricas/objeciones-g0" ]; then
   echo
   echo "── G0: el plan lo ataca otra familia"
   bash "$AQUI/objetar-plan.sh"; RC_OBJ=$?

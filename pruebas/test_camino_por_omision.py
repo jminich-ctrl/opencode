@@ -202,7 +202,8 @@ class TestCaminoPorOmision(unittest.TestCase):
 
     def objeciones(self, respuesta):
         (self.p.dir / "OBJECIONES-G0.md").write_text(
-            "# Objeciones de G0\n\n## Objeciones\n\n1. Problema: algo del plan.\n\n"
+            "# Objeciones de G0\n\n<!-- huella-plan: " + "0" * 64 + " -->\n\n"
+            "## Objeciones\n\n1. Problema: algo del plan.\n\n"
             "## Respuestas del arquitecto\n\n" + respuesta + "\n")
         self.assertEqual(0, self.p.git("add -A && git commit -qm objeciones").returncode)
 

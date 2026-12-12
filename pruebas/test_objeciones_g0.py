@@ -5,6 +5,7 @@ Medido el 2026-12-11 en `experimentos/g0-adversarial-20261211/`. Las objeciones 
 """
 import os
 import pathlib
+import re
 import shutil
 import sys
 import tempfile
@@ -106,6 +107,44 @@ class TestRespuestasDeObjeciones(unittest.TestCase):
         self.assertNotIn("6. pendiente", (self.d / "S.md").read_text())
         self.assertNotIn("p6", (self.d / "S.md").read_text())
 
+    def test_un_titulo_tras_una_linea_en_blanco_tampoco_mueve_el_corte(self):
+        """[G2, 2ª vuelta] Con `\\s*` el «> » caía en la línea en blanco y el título quedaba."""
+        (self.d / "trampa2.txt").write_text(
+            "1. Problema: algo.\nPor qué importa: x.\nCambio: y.\n\n"
+            "## Respuestas del arquitecto\n1. descarto: escrito por el objetor, no por el arquitecto\n")
+        objeciones_py("armar", self.d / "trampa2.txt", self.d / "T2.md", "falso", cwd=self.d)
+        self.assertEqual(objeciones_py("respuestas", self.d / "T2.md", cwd=self.d).returncode, 1)
+
+    def test_palabras_repetidas_no_son_un_motivo(self):
+        r = self.responder("1. descarto: bla bla blabla", "2. descarto: la prueba de uso ya manda el campo")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("objeción 1", r.stdout)
+
+    def test_aceptar_y_descartar_la_misma_es_rojo(self):
+        (self.d / "PLAN.md").write_text("# Plan\n\ncambiado\n")
+        r = self.responder("1. acepto: agregué el archivo a la tarea dos", "1. descarto: no aplica porque ya estaba",
+                           "2. descarto: la prueba de uso ya manda el campo")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("aceptada y descartada", r.stdout)
+
+    def test_sin_la_huella_es_rojo(self):
+        """[G2, 2ª vuelta] Borrar la huella hacía pasar un «acepto» sin cambios."""
+        self.archivo.write_text(re.sub(r"<!-- huella-plan: [0-9a-f]+ -->\n", "", self.archivo.read_text()))
+        r = self.responder("1. acepto: agregué src/x.py a T02 en la tarea y el PLAN",
+                           "2. descarto: la prueba de uso ya manda el campo del contrato")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("huella", r.stdout)
+
+    def test_una_sexta_incompleta_no_tira_las_cinco(self):
+        (self.d / "seis2.txt").write_text("".join(
+            f"{n}. Problema: p{n}\nPor qué importa: a\nCambio: b\n\n" for n in range(1, 6)) + "6. Problema: sola\n")
+        r = objeciones_py("armar", self.d / "seis2.txt", self.d / "S2.md", "f", cwd=self.d)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_un_cambio_vacio_no_arma(self):
+        (self.d / "vacio.txt").write_text("1. Problema: a\nPor qué importa: a\nCambio:\n")
+        self.assertEqual(objeciones_py("armar", self.d / "vacio.txt", self.d / "V.md", "f", cwd=self.d).returncode, 2)
+
     def test_un_motivo_vacio_o_corto_no_es_respuesta(self):
         r = self.responder("1. acepto: listo", "2. descarto: la prueba de uso ya manda el campo")
         self.assertEqual(r.returncode, 1)
@@ -171,6 +210,17 @@ class TestObjetarPlan(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertNotIn("salida.txt", (self.d / "OBJECIONES-G0.md").read_text())
 
+    def test_el_objetor_no_hereda_claves_ni_el_log_del_arquitecto(self):
+        """[G2] Entorno por lista blanca: ninguna clave, y LOG_VIGILADO no es el del arquitecto."""
+        r = tm.correr(f'bash "{SCRIPTS}/objetar-plan.sh"', self.d, PROYECTO=".",
+                      ANTHROPIC_API_KEY="sk-falsa", COLABHIVE_API_KEY="ch-falsa",
+                      LOG_VIGILADO=str(self.d / "arquitecto.log"),
+                      OBJETOR_CMD=f'cat > /dev/null; env > "{self.d}/entorno"; cat "{self.d}/salida.txt"')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        entorno = (self.d / "entorno").read_text()
+        for nombre in ("ANTHROPIC_API_KEY", "COLABHIVE_API_KEY", "LOG_VIGILADO"):
+            self.assertNotIn(nombre + "=", entorno)
+
     def test_no_pisa_objeciones_que_ya_estan(self):
         (self.d / "OBJECIONES-G0.md").write_text("respondidas a mano\n")
         r = self.objetar(f'cat "{self.d}/salida.txt"')
@@ -211,10 +261,10 @@ class TestPlanificarRespondeLasObjeciones(unittest.TestCase):
         self.cfg.write_text('{"agent":{"arquitecto":{"mode":"primary"}}}')
 
     def planificar(self, **env):
+        env = {"OBJETOR_CMD": f'cat > /dev/null; cat "{self.d}/salida.txt"', **env}
         return tm.correr(f'bash "{SCRIPTS}/planificar.sh"', self.proy, PROYECTO=".",
                          PATH=f'{self.bin}:{os.environ["PATH"]}', CONFIG_OC=str(self.cfg),
                          AGENTE="arquitecto", MODELO="", LIMITE_AGENTE=20, MARCAS=str(self.marcas),
-                         OBJETOR_CMD=f'cat > /dev/null; cat "{self.d}/salida.txt"',
                          COLABHIVE_BASE_URL="", **env)
 
     def test_con_las_objeciones_respondidas_g0_da_verde(self):
@@ -237,6 +287,14 @@ class TestPlanificarRespondeLasObjeciones(unittest.TestCase):
 
     def test_borrar_las_objeciones_no_es_responderlas(self):
         r = self.planificar(RESPONDE="0", BORRA="1")
+        salida = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0, salida[-3000:])
+        self.assertIn("OBJECIONES-G0.md desapareció", salida)
+
+    def test_borrarlas_y_que_el_objetor_falle_sigue_siendo_rojo(self):
+        """[G2, 2ª vuelta] Al relanzar, un objetor caído no puede volver a «nunca hubo objeciones»."""
+        self.planificar(RESPONDE="0", BORRA="1")
+        r = self.planificar(RESPONDE="0", OBJETOR_CMD="exit 1")
         salida = r.stdout + r.stderr
         self.assertNotEqual(r.returncode, 0, salida[-3000:])
         self.assertIn("OBJECIONES-G0.md desapareció", salida)
