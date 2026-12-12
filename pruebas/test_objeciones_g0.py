@@ -169,6 +169,20 @@ class TestRespuestasDeObjeciones(unittest.TestCase):
             r = objeciones_py("armar", self.d / f"c{i}.txt", self.d / f"C{i}.md", "f", cwd=self.d)
             self.assertEqual(r.returncode, 2, (i, r.stdout))
 
+    def test_un_acepto_vacio_junto_a_uno_valido_es_rojo(self):
+        r = self.responder("1. acepto:", "1. descarto: no aplica porque ya estaba en T02",
+                           "2. descarto: la prueba de uso ya manda el campo")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("más de una respuesta", r.stdout)
+
+    def test_el_problema_vacio_no_lo_rellena_otro_campo(self):
+        (self.d / "pv.txt").write_text("1. Problema:\nPor qué importa: Problema: detalle\nCambio: b\n")
+        self.assertEqual(objeciones_py("armar", self.d / "pv.txt", self.d / "PV.md", "f", cwd=self.d).returncode, 2)
+
+    def test_un_cambio_que_empieza_con_codigo_vale(self):
+        (self.d / "cc.txt").write_text("1. Problema: a\nPor qué importa: b\nCambio: `PLAN.md` agrega x\n")
+        self.assertEqual(objeciones_py("armar", self.d / "cc.txt", self.d / "CC.md", "f", cwd=self.d).returncode, 0)
+
     def test_un_motivo_vacio_o_corto_no_es_respuesta(self):
         r = self.responder("1. acepto: listo", "2. descarto: la prueba de uso ya manda el campo")
         self.assertEqual(r.returncode, 1)

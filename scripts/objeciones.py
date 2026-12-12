@@ -28,7 +28,9 @@ import sys
 
 # «1. Problema: …», «1) **Problema:** …», «### 1. Problema», «**1. Problema:**».
 OBJECION = re.compile(r"^\s*(?:>\s*)?(?:#+\s*)?\**\s*(\d+)\s*[.)]\s*\**\s*Problema\b", re.IGNORECASE)
-RESPUESTA = re.compile(r"^\s*(\d+)\s*[.)]\s*(acepto|descarto)\s*:\s*(.+?)\s*$", re.IGNORECASE)
+# El motivo puede faltar: «1. acepto:» vacío tiene que VERSE como respuesta (inválida) y no
+# desaparecer (revisión G2, 4ª vuelta).
+RESPUESTA = re.compile(r"^\s*(\d+)\s*[.)]\s*(acepto|descarto)\s*:?\s*(.*?)\s*$", re.IGNORECASE)
 SECCION_OBJECIONES = "## Objeciones"
 SECCION_RESPUESTAS = "## Respuestas del arquitecto"
 HUELLA = re.compile(r"^<!-- huella-plan: ([0-9a-f]{64}) -->$", re.M)
@@ -37,9 +39,11 @@ HUELLA = re.compile(r"^<!-- huella-plan: ([0-9a-f]{64}) -->$", re.M)
 NUMEROS = re.compile(r"^<!-- objeciones: ([\d,]+) -->$", re.M)
 
 
-def campo(nombre, bloque):
-    """True si el bloque tiene «nombre:» con texto en la MISMA línea (no el campo de abajo)."""
-    return re.search(r"%s[ \t*]*:[ \t*]*[^\W_]" % nombre, bloque, re.I) is not None
+def campo(nombre, texto):
+    """True si `texto` tiene «nombre:» con algo en la MISMA línea (no el campo de abajo).
+
+    Cualquier caracter visible que no sea el `*` de la negrita: «Cambio: `PLAN.md`…» vale."""
+    return re.search(r"%s[ \t*]*:[ \t*]*[^\s*]" % nombre, texto, re.I) is not None
 MAXIMO = 5
 PALABRAS = 3
 
@@ -101,7 +105,9 @@ def armar(salida, destino, motor):
         print(f"· el objetor devolvió {len(bs)} objeciones; quedan las {MAXIMO} primeras")
         bs = bs[:MAXIMO]
     # Con texto después de los dos puntos: «Cambio:» vacío no es un cambio.
-    incompletas = [n for n, b in bs if not campo(r"\bProblema", b) or not campo(r"Por qu[eé] importa", b)
+    # «Problema» en SU línea, la primera del bloque: en otro campo puede decir «Problema: …».
+    incompletas = [n for n, b in bs if not campo(r"\bProblema", b.split("\n", 1)[0])
+                   or not campo(r"Por qu[eé] importa", b)
                    or not campo(r"\bCambio", b)]
     if incompletas:
         print(f"⊘ objeción/es sin «Por qué importa» o sin «Cambio» con contenido: {incompletas}")
