@@ -72,7 +72,10 @@ intentos por corte y siguió.
 | 2 | 4/16 | 4/16 | los dos en T06b: mutantes vivos y líneas que el test no ejecuta; la vuelta al arquitecto (C5) no lo arregló |
 | 3 | 2/16 | 2/16 | UU: T05, mutantes vivos; la vuelta al arquitecto reescribió el mismo test · US: T06a, tests del arquitecto rechazados |
 
-La ola 4 (repetición de la 1) corre después de la tanda 7.
+| 4 (repite la 1) | 2/16 | 2/16 | los dos en T06a: «cambiaste tests/test_vistas.py sin anotarlo» (UU: punto muerto; US: ciclo). Es el defecto de compatibilidad que el G0 adversarial marca. No hubo cortes de plataforma: las líneas «plataforma» del log son de la sonda apagada |
+
+Con la ola 4, la mediana de las olas 2–4 es **2/16 en los dos brazos**. La regla no cambia: ningún
+brazo califica.
 
 **Regla:** ningún brazo califica (mediana ≥ 14/16): con las olas 2 y 3 la mediana es 3/16 en los dos.
 Predicciones 1 y 2, falsas. La 3 no se puede evaluar: ninguna ola llegó a T08b.

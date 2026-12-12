@@ -94,17 +94,42 @@ cada una con motivo; G0 y `correr-todo.sh` no siguen con alguna sin responder. M
 adoptarlo: sobre el plan de la tanda 5, GPT encontró el defecto de T08b en 3/3 y 0/3 en el control
 arreglado, más tres defectos reales que el G0 automático había dejado pasar
 ([`experimentos/g0-adversarial-20261211/`](experimentos/g0-adversarial-20261211/RESULTADOS.md)).
-Kimi no corrió (la API no respondía).
+Kimi corrió después (2026-12-12): 3/3 sobre el defecto, 0/3 en los dos controles, igual que GPT.
+
+**2026-12-12, refuerzo:**
+- **Mutación sin rojos falsos.** Los tests que ya pasaban también matan mutantes
+  (`SUITE_REGRESION`), y el gate nombra el test que mata a cada uno.
+  [Pre-registro y resultados](experimentos/preregistro-mutacion-regresion.md).
+- **El mensaje falso «es del entorno».** Ya no sale cuando la vuelta C5 deja el oráculo idéntico.
+- **Experto de UX/UI en dos capas.** La capa 1, `scripts/revisar-ux.py`, es determinista: entra
+  en `revisar_entregable.sh` y no bloquea. La capa 2 es Claude con la rúbrica de Nielsen: 6/8
+  sobre defectos sembrados a ciegas, 6/6 «sin estilos» en la tanda 3, 0 FP.
+  [Resultados](experimentos/experto-ux/RESULTADOS.md).
+
+Los tres pasaron por la revisión G2 de Codex, que encontró 13 problemas; están corregidos y cada
+uno tiene su test.
 
 ## Pendientes
 
-1. **Medir el pipeline unificado contra las tandas**: la tanda 8
-   (`experimentos/preregistro-tanda8-unificado.md`, en curso desde el 2026-12-11; la ola 1 cayó en
-   un corte de red y se repite como ola 4) y después la tanda 7, el brazo de techo
-   (`experimentos/preregistro-tanda7-L.md`). Es lo único que dice si todo esto puntúa mejor.
+1. **Tandas 7 y 8, cerradas (2026-12-12).**
+   - **Tanda 8** (unificado): mediana 2/16 en los dos brazos (olas 2–4). Ningún brazo califica. Se
+     detiene en el gate: en la mutación, que ya está arreglada, y en el defecto de compatibilidad
+     de T06a.
+   - **Tanda 7** (techo L): mediana 4/16 en los dos brazos, con una ola de LS en 14/16. Su regla no
+     se puede aplicar, porque la tanda 6 no tiene puntaje.
+   - **Lo que sigue es la tanda 9** (punto 4), y antes conviene resolver la compatibilidad de T06a
+     en el plan. El G0 adversarial ya la marca.
 2. **Jose lee los planes de ajuste y de unificación** (G0); puede vetar cualquier decisión
    cerrada por Claude haciendo de Jose.
 3. **Sin medir todavía**: si los arreglos v4 ayudan con un ejecutor más débil que Lightning; las
    muestras independientes del ejecutor cuando el reintento lineal se estanca; la vuelta al
    arquitecto por mutantes vivos (C5 de U03), que sólo se ejercitó con agentes falsos; y las
    ideas 2 y 3 de Groovinads, adoptadas como texto.
+4. **Tanda 9**: el pipeline con la mutación de regresión, G0 adversarial y el experto UX
+   informado aparte. Se pre-registra antes de lanzar.
+5. **Genericidad**: un tercer proyecto de otro tipo (no web de clasificados ni juego), con un
+   juez escrito por alguien que no conozca el método.
+6. **Conocido, sin arreglar**: `mutar.py` parte por espacios las rutas de archivo; un
+   `src/mi modulo.py` queda sin mutar y se informa ⊘ (revisión G2 de Codex, preexistente).
+7. **El desborde en el teléfono** no se puede medir: Chrome sin cabeza no baja de 500 px. Hace
+   falta emular el dispositivo.

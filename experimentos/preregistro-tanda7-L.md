@@ -36,3 +36,37 @@ modelo grande: LU contra TAU, LS contra TAS.
   la forma y el ejecutor transcribe) para ver si se recupera esa diferencia sin pagar un ejecutor
   grande.
 - Una ola con tareas ⊘ por la plataforma no cuenta; con más de una, se repite.
+
+## Resultados (2026-12-12)
+
+Juez v2. El brazo L es un modelo grande que hace cada tarea entera con el arnés mínimo.
+
+| ola | LU | LS | integradas (LU / LS) |
+|---|---|---|---|
+| 1 | 4/16 | 4/16 | 6 de 7 / 7 de 7 |
+| 2 | 3/16 | 14/16 | 6 de 7 / 7 de 7 |
+| 3 | 4/16 | 2/16 | 5 de 7 / 7 de 7 |
+| **mediana** | **4/16** | **4/16** | |
+
+Ninguna ola tiene tareas ⊘ por la plataforma. En la ola 2 LU tuvo cortes 429, pero el arnés los
+repitió sin contarlos.
+
+**La regla no se puede aplicar como se escribió.** Compara contra la tanda 6 (TAU y TAS), y la
+tanda 6 se cortó el 2026-12-10 sin puntaje del juez. No hay contra qué medir «L ≤ TA + 1» ni
+«L ≥ TA + 2», así que no se elige ni H3 ni H1 con esta regla.
+
+Lo que sí dicen los números, sin regla:
+
+- **LS integra las 7 tareas en las tres olas y saca 4, 14 y 2.** Con el arnés mínimo, «todo
+  integrado» no predice el puntaje: la varianza entre olas es de 12/16 con el mismo modelo y el
+  mismo plan.
+- **El techo existe.** Una ola de LS llega a 14/16. Es el mejor puntaje con el juez v2 de las
+  tandas 7 y 8.
+- **Contra la tanda 8** (método unificado, mismos modelos de arquitecto), las medianas de L, 4/16
+  en los dos brazos, son mayores que las de la tanda 8 (2/16 con la ola 4, ver su pre-registro).
+  Pero la tanda 8 se detuvo en el gate antes de terminar el plan, y L no tiene gate que la
+  detenga. La comparación mide sobre todo cuánto plan llega a correr, no la calidad por tarea. No
+  sustituye la regla.
+
+**Predicciones:** la 1 no se puede evaluar (falta TA); la 2 tampoco; la 3 no se midió; la 4 no se
+revisó.
