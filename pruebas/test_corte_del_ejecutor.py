@@ -28,6 +28,8 @@ CORRER_TAREA = (
     '  case "$caso" in\n'
     f'    corte) printf "=== $t\\n{ERR}Cannot connect to API: Unable to connect.\\n=== gate ===\\nGATE ROJO (2 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
     f'    permiso) printf "=== $t\\n{ERR}The user rejected permission to use this specific tool call\\n=== gate ===\\nGATE ROJO (1 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
+    '    sse) printf "=== $t\\n' + ERR + 'SSE read timed out\\n=== gate ===\\nGATE ROJO (2 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
+    '    sobre) printf "=== $t\\n' + ERR + '{\\"message\\":\\"memory_delivery_unavailable\\",\\"type\\":\\"api_error\\"}\\n=== gate ===\\nGATE ROJO (2 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
     '    rojo) printf "=== $t\\nhice algo\\n=== gate ===\\n  ✗ los tests de $t siguen fallando:\\nGATE ROJO (1 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
     '    *) printf "=== $t\\nlisto\\n=== gate ===\\nGATE VERDE\\n=== rc=0\\n=== fin x\\n" > "$log" ;;\n'
     '  esac; done\n')
@@ -62,6 +64,12 @@ class TestElCorteDelEjecutorNoEsDeLaTarea(unittest.TestCase):
         self.assertIn("la plataforma cortó el intento", salida)
         self.assertIn("corte de plataforma 2 de", salida)
         self.assertNotIn("falló por otra cosa", salida)
+
+    def test_el_timeout_y_el_sobre_de_la_plataforma_tambien_son_cortes(self):
+        r, n = self.correr("sse", "sobre", "verde", REINTENTOS="1")
+        salida = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, salida[-2500:])
+        self.assertEqual(n, 3)
 
     def test_los_cortes_tienen_tope(self):
         r, n = self.correr(*["corte"] * 5, REINTENTOS="2", CORTES_MAX="3")

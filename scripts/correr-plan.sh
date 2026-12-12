@@ -308,7 +308,12 @@ for etapa in "${ETAPAS[@]}"; do
       # detuvo con «T05: falló por otra cosa».
       err="$(error_del_agente "$log" 2>/dev/null || true)"
       case "$err" in "permiso denegado"*) err="" ;; esac
-      if [ -n "$err" ] && printf '%s' "$err" | grep -qE "$PATRON_CORTE_PLATAFORMA"; then
+      # Contra el error FINAL del canal (no contra todo el log, donde un test de la web puede
+      # decir «Internal Server Error»): la lista compartida, más los de la plataforma que
+      # `error_del_agente` ya reconoce, más el sobre `api_error`, del que esa función devuelve
+      # sólo el mensaje (revisión G2 de Codex: `SSE read timed out` y el sobre se cobraban).
+      if [ -n "$err" ] && { printf '%s' "$err" | grep -qE "$PATRON_CORTE_PLATAFORMA|inference timed out|SSE read timed out|el agente no respondió|upstream stream ended|Failed to allocate GPU|Failed to start inference server|Bad Gateway|Internal Server Error|Gateway Timeout" \
+                             || parte_del_agente "$log" | tail -n 5 | grep -q '"type":"api_error"'; }; then
         cortes=$((cortes+1))
         if [ "$cortes" -le "${CORTES_MAX:-12}" ]; then
           echo "  ⊘ $t: la plataforma cortó el intento ($err)"
