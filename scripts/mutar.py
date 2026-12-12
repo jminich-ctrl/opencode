@@ -61,6 +61,18 @@ CODIGO = [c.strip().rstrip("/") for c in os.environ.get("CODIGO", "src").split("
 ARCHIVOS = [a for a in os.environ.get("ARCHIVOS", "").split() if a.strip()]
 # Cuántos sobrevivientes se listan: un número, o "todos" (lo que pide la auditoría).
 DETALLE = os.environ.get("DETALLE", "10").strip() or "10"
+# Los tests que YA PASABAN también matan mutantes. `SUITE` es la clase de la tarea; esto es un
+# comando que imprime las fallas de TODA la suite, una por línea (en un proyecto del método,
+# `bash scripts/correr-suite.sh --fallas-estricto`). Medido en la tanda 8 (ola 2, T06b, los dos brazos):
+# el ejecutor reescribió la validación que T04 ya entregaba, `TestWebAvisos` la verifica y
+# pasaba, pero el gate corría sólo `TestWebCatalogo`, y los mutantes de esas líneas «sobrevivían»
+# porque nadie corría el test que los mata. Pre-registro:
+# `experimentos/preregistro-mutacion-regresion.md`.
+#
+# Sólo se consulta para los sobrevivientes, y cuenta sólo una falla NUEVA contra la lista que se
+# toma una vez sin mutar: en tests-first el tronco tiene tests de hermanas que fallan antes y
+# después, y ésos no matan a nadie.
+SUITE_REGRESION = os.environ.get("SUITE_REGRESION", "").strip()
 
 # Heurísticas de aridez publicadas para Python, más las generales que aplican.
 ARIDAS_NOMBRE = re.compile(r"^(log|print|debug|warn|error|info|trace)", re.I)
@@ -495,6 +507,36 @@ def correr():
         return False          # colgarse ES una diferencia observable: el mutante muere
 
 
+def fallas_regresion(tope):
+    """Las fallas de la suite entera como un set de tests, o None si no hay lista confiable.
+
+    Cada falla se guarda por el TEST, sin su «FAIL:» o «ERROR:» delante: un test que ya fallaba y
+    con el mutante pasa de FAIL a ERROR sigue siendo un test que ya fallaba, no uno que lo mató
+    (revisión G2 de Codex). None si colgó o si el comando salió con error: una lista vacía de un
+    comando que no corrió la suite se leía como «la suite está limpia».
+    """
+    proc = subprocess.Popen(SUITE_REGRESION, shell=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+    try:
+        salida, _ = proc.communicate(timeout=tope)
+    except (subprocess.TimeoutExpired, InterrupcionMutacion) as error:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            proc.kill()
+        try:
+            # Con tope: un nieto que se fue a otra sesión y se quedó con stdout no nos cuelga.
+            proc.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        if isinstance(error, InterrupcionMutacion):
+            raise
+        return None
+    if proc.returncode != 0:
+        return None
+    return {re.sub(r"^(?:FAIL|ERROR):\s*", "", l.strip()) for l in salida.splitlines() if l.strip()}
+
+
 def calibrar_tope():
     """Mide la suite sin mutar y fija el tope en 10x, con un piso de 60 s.
 
@@ -687,6 +729,57 @@ def main():
                                            original.split("\n")[linea - 1], nodo, original])
         except (SyntaxError, ValueError, RecursionError):
             continue
+
+    # Los que sobrevivieron a la clase de la tarea, contra los tests que ya pasaban.
+    muertos_por_otros = []
+    if sobrevivientes and SUITE_REGRESION:
+        import time
+        t0 = time.monotonic()
+        # La línea base también tiene tope: una suite que espera un servidor colgaba el gate.
+        base_fallas = fallas_regresion(max(300.0, (TOPE[0] or 30) * 10))
+        tope_reg = max(60.0, (time.monotonic() - t0) * 10)
+        quedan = []
+        sin_veredicto = 0
+        for sv in sobrevivientes:
+            if base_fallas is None:
+                quedan.append(sv)
+                continue
+            archivo, linea, nodo, original = sv[0], sv[1], sv[4], sv[5]
+            try:
+                arbol = ast.parse(original)
+                objetivo = nodo_equivalente(arbol, nodo)
+                if objetivo is None:
+                    quedan.append(sv)
+                    continue
+                mutado = ast.fix_missing_locations(Mutador(objetivo).visit(arbol))
+                with codigo_temporal(archivo, ast.unparse(mutado)):
+                    ahora = fallas_regresion(tope_reg)
+            except (OSError, SyntaxError, ValueError, RecursionError):
+                ahora = None
+            # Colgarse, no correr o no poder re-aplicar el mutante NO lo mata: acá no hay un
+            # test que nombrar, y sin testigo no hay verde (revisión G2 de Codex).
+            if ahora is None:
+                sin_veredicto += 1
+                quedan.append(sv)
+                continue
+            nuevas = sorted(ahora - base_fallas)
+            if nuevas:
+                muertos_por_otros.append((archivo, linea, nuevas[0]))
+            else:
+                quedan.append(sv)
+        if base_fallas is None:
+            print("  ⊘ no pude tomar la línea base de la suite entera (colgó o no corrió): los")
+            print("     sobrevivientes quedan como los dejó la clase de la tarea")
+        if sin_veredicto:
+            print(f"  ⊘ {sin_veredicto} sobreviviente(s) sin veredicto de la suite entera (colgó, no")
+            print("     corrió o no se pudo re-aplicar el mutante): siguen vivos")
+        sobrevivientes = quedan
+        if muertos_por_otros:
+            print(f"  · {len(muertos_por_otros)} mutante(s) que la clase de la tarea no nota los "
+                  "mata un test que ya pasaba:")
+            # Todos, sin DETALLE: es lo único que respalda que ese mutante cuenta como muerto.
+            for archivo, linea, test in muertos_por_otros:
+                print(f"     ✓ {archivo}:{linea}  lo mata {test[:90]}")
 
     probados = len(todos) - sin_efecto
     if sin_efecto:

@@ -71,7 +71,8 @@ case "$CASO" in
          dec="$dec
 - tests/test_viejo.py: se ajusta el valor esperado." ;;
 esac
-printf '\n## Decisiones del arquitecto\n\n%s\n' "$dec" >> "$enun"
+# Un arquitecto que vuelve sobre su propio oráculo no vuelve a anotar la misma decisión.
+grep -qF -- "$dec" "$enun" || printf '\n## Decisiones del arquitecto\n\n%s\n' "$dec" >> "$enun"
 '''
 
 OPENCODE = r'''#!/usr/bin/env bash
@@ -256,6 +257,17 @@ class TestAutorArquitecto(unittest.TestCase):
                                 MOTIVO_EXTERNO_TESTS="✗ sobreviven mutantes: src/servicios/s1.py:5 * por /")
         self.assertNotIn("ya declara TestS1", salida)
         self.assertIn("src/servicios/s1.py:5 * por /", self.args.read_text())
+
+    def test_la_vuelta_con_el_mismo_oraculo_no_es_del_entorno(self):
+        """[tanda 8, ola 3] La vuelta que reescribe el MISMO test no tiene nada que commitear, y
+        eso se informaba como «no pude commitear el oráculo: es del entorno»."""
+        r, salida = self.correr(CASO="valido")
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        r, salida = self.correr(CASO="valido", REESCRIBIR_TESTS="1",
+                                MOTIVO_EXTERNO_TESTS="✗ sobreviven mutantes: src/servicios/s1.py:5 * por /")
+        self.assertNotIn("es del entorno", salida, salida[-2500:])
+        self.assertIn("quedó idéntico al del tronco", salida)
+        self.assertFalse((self.d / ".metricas" / "entorno-T01b").exists())
 
     def test_autor_desconocido_es_error(self):
         """[C1] Otro valor de AUTOR_TESTS: error y salida 1, sin lanzar a nadie."""

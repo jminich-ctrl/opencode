@@ -1038,9 +1038,17 @@ if [ -n "${TAREA:-}" ] && [ "${FALLOS:-0}" = "0" ]; then
     # nuevo se mute, y crear el archivo es el caso más común.
     SAL_M="$(BASE=HEAD CODIGO="$CODIGO_M" ARCHIVOS="$(printf '%s ' $PY_MUT)" \
              SUITE="bash scripts/correr-suite.sh \"$RUTA_M::$CLASE_M\"" \
+             SUITE_REGRESION="bash scripts/correr-suite.sh --fallas-estricto" \
              "${PY_PROYECTO:-python3}" "$MUT" 2>&1)"; RC_M=$?
     case "$RC_M" in
-      0) verde "los mutantes de esta implementación mueren: $CLASE_M distingue el cambio" ;;
+      0) if printf '%s\n' "$SAL_M" | grep -q 'lo mata '; then
+           # Testigo: cuáles murieron por un test que YA pasaba y no por la clase de la tarea.
+           # Sin nombrarlo, «mueren» no diría quién los mató (pre-registro mutacion-regresion).
+           verde "los mutantes de esta implementación mueren: $CLASE_M, o un test que ya pasaba"
+           printf '%s\n' "$SAL_M" | grep 'lo mata ' | sed 's/^ */     /'
+         else
+           verde "los mutantes de esta implementación mueren: $CLASE_M distingue el cambio"
+         fi ;;
       # El 2 de mutar.py son cuatro motivos: tres «no había mutantes» (legítimos) y el tope
       # inválido, que es configuración y no puede salir verde.
       2) if printf '%s\n' "$SAL_M" | grep -qE 'no hay código Python cambiado que mutar|el diff no tiene nada que mutar con provecho|no quedó ningún mutante con efecto'; then
@@ -1058,10 +1066,10 @@ if [ -n "${TAREA:-}" ] && [ "${FALLOS:-0}" = "0" ]; then
       # Lo que NO puede decir es «cubre esas líneas»: eso sería afirmar lo contrario de lo
       # que acabó de medir, y hay un test que lo prohíbe.
       3) rojo "sobreviven mutantes, y hay líneas que $CLASE_M NO EJECUTA"
-         printf '%s\n' "$SAL_M" | grep '→' | sed 's/^/     /'
+         printf '%s\n' "$SAL_M" | grep -E '→|lo mata ' | sed 's/^/     /'
          echo "     Si mockeás lo que esta tarea define, estás reemplazando lo que vino a probar." ;;
       1) rojo "sobreviven mutantes: $CLASE_M cubre esas líneas y no verifica su comportamiento"
-         printf '%s\n' "$SAL_M" | grep '→' | sed 's/^/     /' ;;
+         printf '%s\n' "$SAL_M" | grep -E '→|lo mata ' | sed 's/^/     /' ;;
       *) vacuo "mutar.py no pudo correr (código $RC_M)"
          printf '%s\n' "$SAL_M" | sed 's/^/     /' ;;
     esac

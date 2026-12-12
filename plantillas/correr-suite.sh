@@ -104,6 +104,17 @@ salir() {
 }
 
 if [ "$SEL" = "--fallas" ]; then fallas; exit 0; fi
+# `--fallas-estricto`: lo mismo, pero sale 3 si la suite NO CORRIÓ (sin «Ran N tests», o un código
+# que no es pasar ni fallar). Lo usa mutar.py (`SUITE_REGRESION`): con `--fallas` una suite que no
+# arrancó da una lista vacía, y eso se leía como «limpia» (revisión G2 de Codex). Los demás usos de
+# `--fallas` quedan como estaban.
+if [ "$SEL" = "--fallas-estricto" ]; then
+  salida="$(correr_suite 2>&1)"; rc=$?
+  case "$rc" in 0|1) ;; *) exit 3 ;; esac
+  printf '%s\n' "$salida" | grep -qE '^Ran [1-9][0-9]* tests?' || exit 3
+  printf '%s\n' "$salida" | grep -oE '^(FAIL|ERROR): [^ ]+ \([^)]*\)' | sort -u
+  exit 0
+fi
 
 correr_suite "$SEL"
 salir $?

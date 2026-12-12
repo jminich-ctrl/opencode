@@ -1207,9 +1207,15 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
         # Y mutar.py muta archivos del árbol y los restaura: correrlo una vez también es más
         # seguro que correrlo dos.
         SALIDA_MUT="$(BASE=HEAD~1 CODIGO="${CODIGO_TAREA:-$CODIGO}" SUITE="$prueba" DETALLE=todos \
+                     SUITE_REGRESION="bash scripts/correr-suite.sh --fallas-estricto" \
                       python3 "$AQUI/mutar.py" 2>&1)"
         RC_MUT=$?
-        if [ "$RC_MUT" = "0" ]; then
+        if [ "$RC_MUT" = "0" ] && printf '%s\n' "$SALIDA_MUT" | grep -q 'lo mata '; then
+          # Algunos los mató un test que ya pasaba, no este oráculo: se dice cuál (revisión G2).
+          echo "  ✓ los mutantes mueren: el test distingue, o los mata un test que ya pasaba"
+          printf '%s\n' "$SALIDA_MUT" | grep 'lo mata ' | sed 's/^ */     /'
+          dim mutantes ✓
+        elif [ "$RC_MUT" = "0" ]; then
           echo "  ✓ los mutantes mueren: el test distingue"
           dim mutantes ✓
         elif [ "$RC_MUT" = "2" ]; then
@@ -1473,7 +1479,16 @@ $LISTA_EJEC}"
       # su línea base ya ve rojos los tests de sus hermanas y [C4e] compara contra eso. Sin el
       # commit la siguiente partía de un tronco sin ellos (revisión G0 de Codex). Sólo estas
       # rutas: un `add -A` barrería el trabajo a medio hacer de quien corre esto.
-      if git -C "$BASE" add -- "$ruta" "$ENUNCIADO_REL" $VIEJOS \
+      # Idéntico a lo que ya está en el tronco: no hay nada que commitear, y eso NO es el
+      # entorno. Pasa en la vuelta de C5 cuando el arquitecto reescribe el mismo test; se
+      # informaba «no pude commitear el oráculo: es del entorno» (tanda 8, ola 3, UU, T05).
+      # `cmp` contra lo validado en el worktree: si la copia al tronco falló, el archivo viejo
+      # queda idéntico a HEAD y no por eso el oráculo nuevo es idéntico (revisión G2 de Codex).
+      if git -C "$BASE" cat-file -e "HEAD:./$ruta" 2>/dev/null \
+         && cmp -s "$ruta" "$BASE/$ruta" && cmp -s "$ENUNCIADO_REL" "$BASE/$ENUNCIADO_REL" \
+         && git -C "$BASE" diff --quiet HEAD -- "$ruta" "$ENUNCIADO_REL" $VIEJOS; then
+        echo "  · $id: el oráculo quedó idéntico al del tronco: no hay nada nuevo que commitear"
+      elif git -C "$BASE" add -- "$ruta" "$ENUNCIADO_REL" $VIEJOS \
          && git -C "$BASE" commit -q -m "tests de $id (arquitecto)" -- "$ruta" "$ENUNCIADO_REL" $VIEJOS; then
         echo "  ✓ $id: commiteado en el tronco («tests de $id (arquitecto)»)"
       else
