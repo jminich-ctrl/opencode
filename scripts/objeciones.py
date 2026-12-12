@@ -30,7 +30,7 @@ import sys
 OBJECION = re.compile(r"^\s*(?:>\s*)?(?:#+\s*)?\**\s*(\d+)\s*[.)]\s*\**\s*Problema\b", re.IGNORECASE)
 # El motivo puede faltar: «1. acepto:» vacío tiene que VERSE como respuesta (inválida) y no
 # desaparecer (revisión G2, 4ª vuelta).
-RESPUESTA = re.compile(r"^\s*(\d+)\s*[.)]\s*(acepto|descarto)\s*:?\s*(.*?)\s*$", re.IGNORECASE)
+RESPUESTA = re.compile(r"^\s*(\d+)\s*[.)]\s*(acepto|descarto)\b\s*:?\s*(.*?)\s*$", re.IGNORECASE)
 SECCION_OBJECIONES = "## Objeciones"
 SECCION_RESPUESTAS = "## Respuestas del arquitecto"
 HUELLA = re.compile(r"^<!-- huella-plan: ([0-9a-f]{64}) -->$", re.M)
@@ -42,8 +42,9 @@ NUMEROS = re.compile(r"^<!-- objeciones: ([\d,]+) -->$", re.M)
 def campo(nombre, texto):
     """True si `texto` tiene «nombre:» con algo en la MISMA línea (no el campo de abajo).
 
-    Cualquier caracter visible que no sea el `*` de la negrita: «Cambio: `PLAN.md`…» vale."""
-    return re.search(r"%s[ \t*]*:[ \t*]*[^\s*]" % nombre, texto, re.I) is not None
+    Con al menos una letra o un dígito en esa línea: «Cambio: `PLAN.md`…» vale y «Cambio: ...»
+    no (revisión G2, 5ª vuelta)."""
+    return re.search(r"%s[ \t*]*:[^\n]*?[^\W_]" % nombre, texto, re.I) is not None
 MAXIMO = 5
 PALABRAS = 3
 

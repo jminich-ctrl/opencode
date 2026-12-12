@@ -183,6 +183,16 @@ class TestRespuestasDeObjeciones(unittest.TestCase):
         (self.d / "cc.txt").write_text("1. Problema: a\nPor qué importa: b\nCambio: `PLAN.md` agrega x\n")
         self.assertEqual(objeciones_py("armar", self.d / "cc.txt", self.d / "CC.md", "f", cwd=self.d).returncode, 0)
 
+    def test_una_palabra_pegada_no_es_respuesta(self):
+        r = self.responder("1. descartobox esto ya estaba previsto en el plan",
+                           "2. descarto: la prueba de uso ya manda el campo")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("objeción 1", r.stdout)
+
+    def test_un_cambio_de_puntos_suspensivos_no_arma(self):
+        (self.d / "ps.txt").write_text("1. Problema: a\nPor qué importa: b\nCambio: ...\n")
+        self.assertEqual(objeciones_py("armar", self.d / "ps.txt", self.d / "PS.md", "f", cwd=self.d).returncode, 2)
+
     def test_un_motivo_vacio_o_corto_no_es_respuesta(self):
         r = self.responder("1. acepto: listo", "2. descarto: la prueba de uso ya manda el campo")
         self.assertEqual(r.returncode, 1)
