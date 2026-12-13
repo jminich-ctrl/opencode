@@ -173,3 +173,21 @@ los arreglos de la tanda 9 y del banco ya en el método congelado.
 
 Los arreglos (a) están en main. La genericidad se vuelve a medir con el método que los trae,
 después de la tanda 11.
+
+## Medición 4 (pre-registro, 2026-12-13, antes de lanzar)
+
+Mismo diseño que la medición 3 (UU, k = 3, objetor Kimi, juez de genericidad sobre
+`git archive HEAD`, sha `4a61564f76a8c29f`), con el método congelado en `bfa455c`. Trae los
+cinco arreglos (a) de la tanda 10 y los dos de la medición 3. Se lanza al terminar la tanda 11.
+
+**Predicciones:**
+
+1. **G0.** El plan pasa el G0 en al menos 2 de 3 olas (en la m3, 1 de 3). Ninguna ola tiene
+   el rojo «tiene más de un archivo» ni el de test compartido sin propuesta.
+2. **Avance.** Al menos una ola integra T02 (en la m3, ninguna).
+3. **Puntaje.** Sin predicción de calificar (21/21); cualquier ola por encima de 0/21 es la
+   primera de la genericidad.
+
+**Regla:** la de siempre. Cada detención se clasifica (a), (b) o (c), y el próximo arreglo va a
+la clase con más. Si 3 de 3 olas terminan en (c) del mismo modelo, el próximo paso es probar
+otro arquitecto u otro ejecutor en este proyecto, no tocar el método.
