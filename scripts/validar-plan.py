@@ -520,8 +520,20 @@ if gate.exists():
             for a in re.split(r"[,\s]+", mm.group(1)):
                 a = a.strip("`")
                 if a and patron.match(a):
+                    # Tanda 10, ola 2: una objeción pidió «una etapa que actualice los tests
+                    # heredados», el arquitecto la armó, y este rojo sin camino lo tuvo ocho
+                    # vueltas armándola y desarmándola. Para un test, el camino existe.
+                    camino = ""
+                    # Lo intocable que no es `scripts/` es un test: el patrón del gate tiene
+                    # esas dos partes. Se usa el mismo y no una lista propia (G2 de Ultra).
+                    if not a.startswith("scripts/"):
+                        camino = (". Si es un test que ya existe y el contrato nuevo de otra tarea "
+                                  "lo contradice, no es una tarea: lo corrige el arquitecto de esa "
+                                  "tarea cuando escribe sus tests, anotándolo en «## Decisiones del "
+                                  "arquitecto». Decilo en el enunciado de esa tarea y borrá ésta de "
+                                  "la tabla")
                     errores.append(f"{f.name} declara «{a}», que el gate considera intocable: "
-                                   f"la tarea es insatisfacible")
+                                   f"la tarea es insatisfacible{camino}")
 
 # ── La tabla de tests contra la tabla de tareas y contra los archivos de tarea.
 # Tres declaraciones de lo mismo que leen tres lectores distintos: `escribir-tests.sh` usa

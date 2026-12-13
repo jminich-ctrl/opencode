@@ -7004,6 +7004,31 @@ class TestValidarPlan(CasoBase):
         self.assertRojo(self.validar(), "declara un archivo intocable",
                         motivo="insatisfacible")
 
+    def test_tarea_que_declara_un_test_dice_quien_lo_corrige(self):
+        """Tanda 10, ola 2: el arquitecto armó una tarea «actualizar tests heredados» y el
+        rojo de intocable no le decía el camino; ocho vueltas oscilando. Para un test, el
+        mensaje dice que lo corrige el arquitecto de la tarea cuyo contrato lo contradice."""
+        t = self.p.dir / "tareas" / "T01-cosa.md"
+        original = t.read_text()
+        for test in ("tests/test_viejo.py", "web/lista.test.ts", "spec/cosa_spec.rb"):
+            with self.subTest(test=test):
+                t.write_text(original.replace(
+                    "**Archivos que podés tocar:** src/cosa.py",
+                    f"**Archivos que podés tocar:** {test}"))
+                r = self.validar()
+                self.assertRojo(r, f"declara {test}", motivo="insatisfacible")
+                self.assertIn("lo corrige el arquitecto", r.stdout + r.stderr)
+
+    def test_tarea_que_declara_un_script_no_habla_de_tests(self):
+        """El par: para `scripts/` el camino de los tests no aplica y no se dice."""
+        t = self.p.dir / "tareas" / "T01-cosa.md"
+        t.write_text(t.read_text().replace(
+            "**Archivos que podés tocar:** src/cosa.py",
+            "**Archivos que podés tocar:** scripts/_arquitectura.py"))
+        r = self.validar()
+        self.assertRojo(r, "declara scripts/", motivo="insatisfacible")
+        self.assertNotIn("lo corrige el arquitecto", r.stdout + r.stderr)
+
     def test_tarea_que_declara_scripts_da_rojo(self):
         """El caso peor: pedirle al agente el verificador que lo juzga.
 

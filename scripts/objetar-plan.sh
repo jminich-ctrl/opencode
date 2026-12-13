@@ -35,6 +35,8 @@ PEDIDO='Sos un revisor exigente de planes de desarrollo. En este directorio hay 
 
 Tu trabajo: atacar el plan antes de que se ejecute. Buscá lo que va a hacer fallar una tarea o dejar el producto sin armar aunque cada tarea cierre en verde: contratos que una tarea no puede cumplir con los archivos que se le permiten, dependencias que faltan, cosas que el encargo pide y ninguna tarea hace, contradicciones entre tareas o entre el plan y las pruebas de uso. Atacá el caso de error, no el camino feliz.
 
+Una regla del método que tu «Cambio» tiene que respetar: ninguna tarea puede tocar tests/ ni scripts/. Si un test que YA EXISTE contradice el contrato nuevo de una tarea, no propongas una tarea o una etapa aparte para actualizarlo (nadie la puede ejecutar): lo corrige el arquitecto de ESA tarea cuando escribe sus tests, anotándolo en «## Decisiones del arquitecto». El Cambio es decirlo en el enunciado de esa tarea, nombrando el archivo de test y qué assert contradice.
+
 Devolvé como máximo 5 objeciones, ordenadas por gravedad, cada una EXACTAMENTE con esta forma (el número y la palabra «Problema» al principio de la línea):
 1. Problema: … (citá archivo y, si podés, la línea)
 Por qué importa: …

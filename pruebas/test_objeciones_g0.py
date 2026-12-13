@@ -240,6 +240,15 @@ class TestObjetarPlan(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("atacar el plan", (self.d / "pedido-recibido").read_text())
 
+    def test_el_pedido_dice_que_un_test_viejo_no_es_una_tarea(self):
+        """Tanda 10, ola 2: Kimi vio bien que los tests heredados contradecían T06a y propuso
+        «una etapa explícita de actualización de los tests heredados», que el método no puede
+        correr; el arquitecto la aceptó y el G0 terminó en rojo tras ocho vueltas."""
+        self.objetar(f'cat > "{self.d}/pedido-recibido"; cat "{self.d}/salida.txt"')
+        pedido = (self.d / "pedido-recibido").read_text()
+        self.assertIn("no propongas una tarea o una etapa aparte", pedido)
+        self.assertIn("## Decisiones del arquitecto", pedido)
+
     def test_si_el_objetor_falla_lo_dice_y_no_inventa_archivo(self):
         r = self.objetar("exit 7")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)

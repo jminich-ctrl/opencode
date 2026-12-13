@@ -144,3 +144,18 @@ ser más ancha que el defecto. Si aparece otra forma, se agrega con su par.
   `tests/test_vistas.py` sin la línea «- Corregí …»; después no escribió la clase, y el tercer
   intento no trazó ningún ítem del contrato. Rojo verdadero.
 - **Puntaje de la ola 2:** UU 2/16 (nada integrado, G0 rojo); US 2/16 (T05 integrada).
+- **Arreglo de la (a) de la ola 2, hecho:** `objetar-plan.sh` le dice al objetor que un test
+  viejo que el contrato nuevo contradice no es una tarea aparte, sino que lo corrige el
+  arquitecto de esa tarea anotándolo; `validar-plan.py`, en el rojo de «intocable» sobre un
+  test (todo lo intocable que no es `scripts/`, con el mismo patrón del gate), dice ese
+  camino y que se borre la tarea. Par (test sí, `scripts/` no), brazo nulo (fallan sólo los
+  casos nuevos). G2 de Ultra: «comillas simples que rompen PEDIDO», falso (cero comillas en
+  lo agregado, `bash -n` bien, el test recibe el pedido entero); «tests en `pruebas/` o con
+  otras formas no casan», cierto para mi regex propia: la reemplacé por el patrón del gate.
+
+## Durante la corrida (ola 3)
+
+- **UU, G0 rojo tras 8 vueltas, la misma (a) de la ola 2:** la objeción 1 de Kimi volvió a
+  ver los tests heredados contra T06a; Ultra armó T05a/T05b/T05c para «actualizar» los tests
+  viejos, y el validador los rechazó como intocables sin camino. Corre sobre el worktree
+  congelado, anterior al arreglo, así que no lo mide.
