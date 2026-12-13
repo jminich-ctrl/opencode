@@ -575,7 +575,7 @@ for id in "$@"; do
       ENUNCIADO_WT="$(ruta_limpia "$wt/$PROYECTO/tareas/${archivo##*/}")"
       ARCHIVOS_TAREA="$(sed -n 's/^\*\*Archivos que podés tocar:\*\* *//p' "tareas/${archivo##*/}" | head -1)"
       PEDIDO_VUELTA=""
-      [ "$VUELTA" = 1 ] && PEDIDO_VUELTA="Tu test de esta tarea ya está en el tronco y el ejecutor lo pasó, pero el gate encontró mutantes vivos en su implementación: líneas que tu test ejecuta y no verifica. Lo que dijo el gate: $(printf '%s' "${MOTIVO_EXTERNO_TESTS:-}" | head -30 | cut -c1-200 | tr '\n' ' ') Revisá tu test en el archivo de test de la tarea: si el contrato o tus decisiones piden esa conducta, agregá la aserción que la verifica (sin borrar las que hay); si no la piden, no la agregues y decilo en «## Decisiones del arquitecto» (esa rama sobra y el ejecutor la puede sacar). "
+      [ "$VUELTA" = 1 ] && PEDIDO_VUELTA="Tu test de esta tarea ya está en el tronco y el ejecutor lo pasó, pero el gate encontró mutantes vivos en su implementación: líneas que tu test ejecuta y no verifica. Lo que dijo el gate: $(printf '%s' "${MOTIVO_EXTERNO_TESTS:-}" | head -30 | cut -c1-200 | tr '\n' ' ') Resolvé CADA línea viva de una de estas dos formas, y ninguna otra: (a) si el contrato o tus decisiones piden esa conducta, agregá en el archivo de test de la tarea la aserción que la verifica (sin borrar las que hay); (b) si no la piden, agregá en «## Decisiones del arquitecto» la línea «- Sobra: <archivo>:<línea> — <por qué el contrato no la pide>», y el ejecutor la va a poder sacar. Reescribir sólo la implementación de referencia no resuelve nada: el test y el enunciado quedan iguales y la tarea sigue roja. "
       PEDIDO_DEL_AGENTE="${PEDIDO_VUELTA}${MOTIVO_TESTS:+Un intento anterior tuyo falló la validación así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto: $(printf '%s' "$DETALLE_TESTS" | head -45 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }Sos el arquitecto. Escribí los TESTS DE ACEPTACIÓN de la tarea $id (\`$ENUNCIADO_WT\`) antes de que exista su implementación: esta corrida es la que CREA los tests, y otro agente, un modelo chico, va a implementar contra tus tests sin poder cambiarlos.
 1. Leé el enunciado entero, AGENTS.md, el código y los tests. Si el enunciado deja algo ambiguo que un implementador podría resolver de dos formas, DECIDILO: agregá al final de \`$ENUNCIADO_WT\` una sección «## Decisiones del arquitecto» con cada decisión en una línea, y testeala. No cambies el texto que ya tiene el enunciado: sólo agregás al final. No repitas ahí cabeceras del enunciado (\`# T…\`, \`**Estado:**\`, \`**Depende de:**\`, \`**Archivos que podés tocar:**\`, \`## Tests\`). Una decisión precisa el contrato, no lo recorta: nada de «fuera de alcance» ni «no se verifica en esta tarea». No dejes requisitos sin verificar por ambiguos.
 2. Escribí $ruta con el agrupador $clase (en .py, \`class $clase\`; en .test.ts, un describe con ese nombre). Verificá cada ítem del contrato y de tus decisiones; cada test cita en su docstring el ítem. No exijas nada que ni el enunciado ni tus decisiones fijen (nombres internos, atributos, textos no dados). Tests sin cuelgues: timeouts y cierre de servidores. Tu test tiene que FALLAR con el código de hoy.
@@ -773,6 +773,16 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
     _orig="$(mktemp)"
     git show "HEAD:./$ENUNCIADO_REL" > "$_orig" 2>/dev/null
     _n="$(wc -c < "$_orig" | tr -d ' ')"
+    # Una sección «## Decisiones del arquitecto» insertada en el MEDIO, con el texto del plan
+    # intacto alrededor, no cambia el enunciado: está en el lugar equivocado. El método la
+    # mueve al final y sigue. Medido en el banco de arquitectos (Laguna, k2): el rojo de abajo
+    # la rechazaba como texto cambiado y el modelo repetía el mismo lugar hasta el punto muerto.
+    # Sólo eso se mueve: si además cambió una línea del plan, sacar el bloque no devuelve el
+    # original y el rojo sigue (el par en test_autor_arquitecto.py).
+    if [ -f "$ENUNCIADO_REL" ] && ! head -c "$_n" "$ENUNCIADO_REL" | cmp -s - "$_orig" \
+       && python3 "$AQUI/_tests_del_plan.py" decisiones-al-final "$_orig" "$ENUNCIADO_REL"; then
+      echo "  ↻ las decisiones estaban en el medio del enunciado: las moví al final, el texto del plan no cambió"
+    fi
     # [C4b] El enunciado es del plan: sólo crece al final.
     if [ ! -f "$ENUNCIADO_REL" ] || ! head -c "$_n" "$ENUNCIADO_REL" | cmp -s - "$_orig"; then
       malo "cambiaste el texto de $ENUNCIADO_REL: el enunciado es del plan; tus decisiones van sólo al final, en «## Decisiones del arquitecto»"
@@ -803,6 +813,12 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
         # Un test anterior es el test DECLARADO de otra tarea en la tabla de tests del plan, no
         # cualquier archivo con nombre de test: un módulo de producción `test_*.py` entraba por
         # el nombre y viajaba al tronco (revisión G2 de Codex).
+        # El test de ESTA tarea en otra carpeta: mismo nombre, otra ruta. Decir dónde va; «no es
+        # el test de ninguna tarea» no lo decía (banco de arquitectos, Nano k2, en la raíz).
+        if [ "${_f##*/}" = "${ruta##*/}" ]; then
+          malo "escribiste el test de esta tarea en $_f: va en $ruta, con esa ruta desde la raíz del proyecto"
+          break
+        fi
         if ! python3 "$AQUI/_tests_del_plan.py" declarado "$BASE/PLAN.md" "$_f"; then
           malo "tocaste $_f, que no es el test de ninguna tarea del plan: sólo podés corregir tests declarados en la tabla de tests de PLAN.md"
           break
@@ -826,7 +842,9 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
         python3 "$AQUI/_tests_del_plan.py" anotado "$BASE/PLAN.md" "$_dec_tmp" "$_f"; _rc_anot=$?
         rm -f "$_dec_tmp"
         if [ "$_rc_anot" != 0 ]; then
-          malo "cambiaste $_f sin anotarlo en «## Decisiones del arquitecto» de $ENUNCIADO_REL"
+          # La línea literal va en el motivo, que el reintento le pasa al arquitecto: en la tanda 9
+          # y el banco de arquitectos, cinco modelos repitieron este rojo con el motivo a la vista.
+          malo "cambiaste $_f sin anotarlo en «## Decisiones del arquitecto» de $ENUNCIADO_REL. Agregá en esa sección una línea así: «- Corregí \`$_f\`: <qué assert cambió y qué parte de este enunciado lo contradice>»"
           break
         fi
         echo "  ↻ corrigió $_f, anotado en sus decisiones"

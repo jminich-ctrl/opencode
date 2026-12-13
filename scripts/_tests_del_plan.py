@@ -6,6 +6,9 @@
   python3 _tests_del_plan.py anotado PLAN.md DECISIONES.txt RUTA
       0 si las decisiones nombran RUTA: por la ruta entera, o por su nombre de archivo cuando ningún
       otro test del plan se llama igual. 1 si no.
+  python3 _tests_del_plan.py decisiones-al-final ORIGINAL.md ENUNCIADO.md
+      0 si ENUNCIADO es ORIGINAL con un bloque «## Decisiones del arquitecto» insertado en el
+      medio: lo mueve al final y lo reescribe. 1 si no tiene esa forma, y no lo toca.
 
 Antes eran dos `grep -E` en `escribir-tests.sh` (revisión G2 de Codex, 2026-12-12): el escape
 dejaba activos `+`, `?` y paréntesis, el conteo de homónimos leía cualquier fila de PLAN.md (un
@@ -36,6 +39,38 @@ def nombra(texto, nombre):
     return re.search(patron, texto) is not None
 
 
+CABECERA_DECISIONES = "## Decisiones del arquitecto"
+
+
+def decisiones_al_final(original, enunciado):
+    """Si `enunciado` es `original` con un bloque contiguo que empieza en «## Decisiones del
+    arquitecto» insertado entre dos de sus líneas —y, quizás, algo más agregado al final—,
+    devuelve el texto con el original intacto, el bloque después y lo agregado al final al
+    último. Si el original ya tenía la sección, el bloque se suma sin repetir la cabecera.
+    Si no tiene esa forma, None: cualquier otra diferencia es un cambio del texto del plan."""
+    orig = original.splitlines(keepends=True)
+    nuevo = enunciado.splitlines(keepends=True)
+    for k, linea in enumerate(nuevo):
+        if not linea.startswith(CABECERA_DECISIONES):
+            continue
+        cola = orig[k:]
+        if k == 0 or not cola or nuevo[:k] != orig[:k]:
+            return None
+        # La primera aparición de la cola del original después del bloque: lo que sigue a esa
+        # cola es lo agregado al final.
+        for fin in range(k + 1, len(nuevo) - len(cola) + 1):
+            if nuevo[fin:fin + len(cola)] == cola:
+                bloque = "".join(nuevo[k:fin]).strip("\n")
+                extra = "".join(nuevo[fin + len(cola):]).strip("\n")
+                if any(l.startswith(CABECERA_DECISIONES) for l in orig):
+                    bloque = bloque.split("\n", 1)[1].strip("\n") if "\n" in bloque else ""
+                base = original if original.endswith("\n") else original + "\n"
+                partes = [p for p in (bloque, extra) if p]
+                return base + "".join("\n" + p + "\n" for p in partes)
+        return None
+    return None
+
+
 def main(argv):
     """Resuelve el subcomando y devuelve el código de salida."""
     if len(argv) == 4 and argv[1] == "declarado":
@@ -50,6 +85,14 @@ def main(argv):
         base = os.path.basename(ruta)
         homonimos = [r for r in tests_del_plan(plan) if os.path.basename(r) == base]
         return 0 if homonimos == [ruta] and nombra(dec, base) else 1
+    if len(argv) == 4 and argv[1] == "decisiones-al-final":
+        original = open(argv[2], encoding="utf-8").read()
+        texto = decisiones_al_final(original, open(argv[3], encoding="utf-8").read())
+        if texto is None:
+            return 1
+        with open(argv[3], "w", encoding="utf-8") as f:
+            f.write(texto)
+        return 0
     print(__doc__, file=sys.stderr)
     return 2
 

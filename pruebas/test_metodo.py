@@ -6914,6 +6914,21 @@ class TestValidarPlan(CasoBase):
         self.assertRojo(self.validar(), "nadie tiene asignado cosa_reversa.py",
                         motivo="nadie lo va a escribir")
 
+    def test_archivos_en_lista_debajo_dice_como_escribirlo(self):
+        """Genericidad, 2026-12-13: el arquitecto puso los archivos en viñetas debajo del campo y
+        el validador le dijo «vacío»; no supo qué cambiar en dos vueltas."""
+        t = self.p.dir / "tareas" / "T01-cosa.md"
+        t.write_text(t.read_text().replace("**Archivos que podés tocar:** src/cosa.py",
+                                           "**Archivos que podés tocar:**\n- src/cosa.py"))
+        self.assertRojo(self.validar(), "lista en viñetas", motivo="separado por comas")
+
+    def test_archivos_vacio_de_verdad_sigue_diciendo_vacio(self):
+        """El par: sin nada debajo, el mensaje de siempre."""
+        t = self.p.dir / "tareas" / "T01-cosa.md"
+        t.write_text(t.read_text().replace("**Archivos que podés tocar:** src/cosa.py",
+                                           "**Archivos que podés tocar:**"))
+        self.assertRojo(self.validar(), "campo vacío", motivo="vacío: el gate la rechaza")
+
     def test_el_valor_por_omision_de_una_ruta_de_datos_no_es_un_archivo_a_escribir(self):
         """Genericidad, 2026-12-13: «`--datos RUTA` (default: `gastos.json` en cwd)» nombra la
         ruta que el programa usa al correr. Leído como «nadie lo va a escribir», trabó el plan
@@ -6935,6 +6950,23 @@ class TestValidarPlan(CasoBase):
             "Escribí `gastos.json` con el grupo de ejemplo por defecto.\n"))
         self.assertRojo(self.validar(), "pedir escribir gastos.json sin dueño",
                         motivo="nadie lo va a escribir")
+
+    def test_dejarle_a_una_persona_corregir_un_test_da_rojo(self):
+        """Tanda 9 y banco de arquitectos: «el responsable de la suite actualiza
+        `tests/test_vistas.py` antes de T06a» no lo hace nadie, y T06a quedó roja en 20 de 20."""
+        plan = self.p.dir / "PLAN.md"
+        plan.write_text(plan.read_text() + "\n- Antes de lanzar T01, el responsable de la suite "
+                        "actualiza `tests/test_viejo.py` para el formato nuevo.\n")
+        self.assertRojo(self.validar(), "delegar en una persona un test",
+                        motivo="le deja a una persona cambiar tests/test_viejo.py")
+
+    def test_dejarle_a_una_persona_las_pruebas_de_uso_no_da_rojo(self):
+        """El par: las pruebas de uso SON de la persona (EMPEZAR §3c). Delegarlas no es un
+        defecto, y la regla no puede ser más ancha que el defecto."""
+        plan = self.p.dir / "PLAN.md"
+        plan.write_text(plan.read_text() + "\n- La persona responsable de G3 debe corregir "
+                        "`pruebas-de-uso/cosa.sh` para el formato nuevo.\n")
+        self.assertVerde(self.validar(), "las pruebas de uso son de la persona")
 
     def test_tarea_que_nombra_el_archivo_de_otra_tarea_no_da_rojo(self):
         """Nombrar el módulo de otra tarea es cómo se describe una interfaz."""

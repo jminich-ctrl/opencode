@@ -1,0 +1,108 @@
+# Pre-registro: tanda 10, los arreglos de la tanda 9, del banco y de la genericidad, todo NVIDIA
+
+Escrito el 2026-12-13, antes de lanzar.
+
+## Pregunta
+
+¿Con los arreglos que salieron de la tanda 9, del banco de arquitectos y de la medición 2 de
+genericidad, T06a se integra y el puntaje sube de 2/16? En la tanda 9 y en el banco (20 corridas,
+diez arquitectos) T06a no se integró nunca. La causa de fondo:
+
+- **(b)** El G0 aceptó «T06a rompe tests viejos» y lo respondió dejándoselo a «la persona
+  mantenedora», y en modo autónomo nadie lo hace. Ahora `validar-plan.py` lo rechaza y dice
+  cómo resolverlo dentro de la tarea.
+
+Los arreglos de diagnóstico que acompañan:
+
+- la línea literal de anotación;
+- la vuelta por mutantes con formato fijo;
+- las decisiones en el medio del enunciado se mueven al final;
+- el test en otra carpeta dice dónde va;
+- el campo «Archivos» en lista dice cómo escribirlo;
+- el plan no escribe código: lo de fuera del plan se aparta.
+
+## Diseño
+
+Es el de la tanda 9, con cuatro cambios:
+
+1. **Método congelado** en el commit que trae todos estos arreglos, en un worktree nuevo.
+2. **Objetor de otra familia: Kimi K3.1 Pro por API de NVIDIA** (`objetor-kimi.sh`), no Codex.
+   Lo pidió Jose: todo NVIDIA.
+3. **El juez corre sobre `git archive HEAD`**, no sobre el directorio. La medición 2 de
+   genericidad mostró que el directorio puede traer código que el método nunca integró.
+4. **Plan:** el de la fase 3 sin tocar (`fase2-20261206/base`, rama `fase3`).
+
+Lo demás no cambia:
+
+- Juez v2 (sha256 `c374228dce641c33…`).
+- **Brazos:** UU (Ultra de arquitecto) y US (Super VL), con Lightning de ejecutor en los dos.
+- k = 3 olas en serie, con los dos brazos en paralelo.
+- Capa 2 de UX aparte.
+
+## Predicciones
+
+1. **Ninguna detención (a) de las ya arregladas:**
+   - delegación en una persona;
+   - decisiones en el medio;
+   - test en otra carpeta;
+   - Archivos en lista;
+   - el juez leyendo lo no integrado.
+2. **G0 sobre T06a.** En al menos 4 de las 6 olas el plan que sale del G0 no delega en una persona,
+   y el enunciado de T06a dice que su arquitecto corrige los tests viejos que el contrato
+   contradice.
+3. **T06a.** Se integra en al menos 3 de las 6 olas.
+4. **Puntaje.** La mediana de al menos un brazo sube de 2/16.
+
+## Regla de decisión
+
+Es la de la tanda 9:
+
+- **Calificar:** mediana de al menos 14/16.
+- **Si ningún brazo califica:** cada detención se clasifica (a), (b) o (c), y el próximo arreglo va
+  a la clase con más detenciones.
+- **Ola que no cuenta:** la que tiene más de una tarea ⊘ por la plataforma. Se repite al final.
+- **Si el objetor da ⊘,** la ola cuenta igual y se informa.
+- **Si T06a se integra en 0 de 6 con el plan ya sin delegación,** el contrato de T06a es
+  demasiado grande para un arquitecto de NVIDIA. El próximo paso es partirla en el plan (G0),
+  no tocar el gate.
+
+## Lo que esta tanda no puede decir
+
+Cambian varias cosas a la vez, y una mejora no se atribuye a una sola. Lo que sí se lee es el
+motivo de cada detención. El objetor también cambia de Codex a Kimi: en
+`g0-adversarial-20261211` Kimi marcó T06a en 6 de 9 corridas, así que no se espera que eso
+empeore la predicción 2, pero es una diferencia.
+
+## Después
+
+La medición 3 de genericidad, con el mismo worktree congelado, encadenada al final de esta tanda.
+
+## Revisión G2 de los arreglos (antes de lanzar)
+
+Kimi K3.1 Pro, por la API de NVIDIA, no la pudo hacer. Sobre el diff entero terminó por `length`
+sin texto. Partido en tres, dio dos 503 y una respuesta vacía. La hizo Nemotron 3 Ultra, también
+de otra familia: 24 hallazgos en tres partes.
+
+**Confirmados y arreglados, cada uno con su caso en el test:**
+
+- `planificar.sh` comparaba líneas de `git status`. Un archivo que ya estaba y cambiaba de `??` a
+  `A` se apartaba igual. Ahora compara rutas.
+- Las rutas con espacios llegaban entre comillas. Ahora se lee `status -z`.
+- Dos apartados en el mismo segundo podían ir al mismo destino. Ahora cada destino es único.
+- El test no cubría un archivo versionado. Ahora cubre uno versionado y uno con espacio.
+- `decisiones_al_final` duplicaba la cabecera cuando el original ya tenía la sección, y
+  rechazaba un bloque en el medio cuando además se había agregado algo al final. Arreglado, con un
+  caso nuevo en `test_autor_arquitecto.py`.
+
+**Descartados, con su motivo:**
+
+- Que los tests de «Archivos en lista» fallan: pasan.
+- Que `printf '%s' "$X"` interpreta formatos en X: no, el formato es fijo.
+- Que `tareas/*` no cruza `/` en un `case`: en bash sí lo cruza.
+- Que la ruta va sin comillas en `cat-file`: va entre comillas.
+- Que `checkout HEAD --` deja el índice sucio: restaura también el índice.
+
+**Aceptados como límites y no arreglados.** La regla de delegación sólo lee frases en singular,
+en una línea, con la ruta entre backticks y con los verbos que se midieron. Se acota a propósito
+a la forma observada, en 4 de 4 casos, sin falsos positivos en 17 planes, porque la regla no puede
+ser más ancha que el defecto. Si aparece otra forma, se agrega con su par.

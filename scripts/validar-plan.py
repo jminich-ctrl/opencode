@@ -323,7 +323,16 @@ for tid in sorted(set(tareas) & set(en_disco)):
     m = re.search(r"^\*\*Archivos que podés tocar:\*\* *(.*)$", cuerpo, re.M)
     if m and not m.group(1).strip():
         # Sin alcance el gate da rojo, así que la tarea es inejecutable desde el principio.
-        errores.append(f"{f.name} declara «Archivos que podés tocar» vacío: el gate la rechaza")
+        # Si abajo hay una lista, no está vacío: está en un formato que el gate no lee. Decirle
+        # «vacío» al arquitecto no le dice qué cambiar; en la genericidad (2026-12-13) lo dejó
+        # igual dos vueltas y el G0 quedó en punto muerto.
+        resto = cuerpo[m.end():].lstrip("\n")
+        if re.match(r"[ \t]*[-*+][ \t]+\S", resto):
+            errores.append(f"{f.name} pone «Archivos que podés tocar» en una lista debajo, y el gate "
+                           f"lee sólo la misma línea: escribilo así, separado por comas: "
+                           f"`**Archivos que podés tocar:** src/a.py, src/b.py`")
+        else:
+            errores.append(f"{f.name} declara «Archivos que podés tocar» vacío: el gate la rechaza")
     if not re.search(r"^## Objetivo", cuerpo, re.M):
         avisos.append(f"{f.name} no tiene sección «## Objetivo»")
     n_archivos = len([a for a in re.split(r"[,\s]+", tareas[tid]["archivos"]) if "." in a])
@@ -809,6 +818,28 @@ for tid in sorted(set(tareas) & set(en_disco)):
     p = placeholders(f.read_text())
     if p:
         errores.append(f"{f.name} tiene plantillas sin completar: {', '.join(sorted(p))}")
+
+# ── Trabajo de código delegado en una persona
+# Medido en la tanda 9 (ola 1, UU) y en el banco de arquitectos: el arquitecto aceptó la
+# objeción «T06a rompe tests/test_vistas.py» y la «respondió» con «la persona mantenedora debe
+# actualizar `tests/test_vistas.py` antes de T06a». En modo autónomo nadie la hace: T06a quedó
+# roja en 20 de 20 corridas del banco, con diez arquitectos distintos. Acotado a lo que el método
+# sí puede hacer, tests y código (`tests/`, `src/`, …): las pruebas de uso y la config del método
+# son de la persona de verdad (EMPEZAR §3c), y delegarlas no es un defecto.
+DELEGA = re.compile(r"\b(?:la|una|el)\s+(?:persona|humano|mantenedora?|responsable)\b[^.\n]{0,80}?"
+                    r"\b(?:debe|tiene que|deberá|actualiza|corrige)\b", re.I)
+RUTA_DE_CODIGO = re.compile(r"`((?:tests?|src|app|lib|backend|frontend)/[^`\s]+)`")
+for linea in texto.splitlines():
+    if DELEGA.search(linea):
+        rutas_cod = RUTA_DE_CODIGO.findall(linea)
+        if rutas_cod:
+            errores.append(
+                f"{PLAN.name} le deja a una persona cambiar {', '.join(sorted(set(rutas_cod)))}, y "
+                f"en el método nadie lo hace antes de la tarea. Si es un test que el contrato "
+                f"nuevo contradice, lo corrige el arquitecto de esa tarea cuando escribe sus "
+                f"tests, anotándolo en «## Decisiones del arquitecto» (escribir-tests.sh lo "
+                f"permite con los tests que declara la tabla de tests): decilo así en el "
+                f"enunciado de la tarea. Si es código, es una tarea del plan")
 
 # ── Una tarea PENDIENTE cuyo código ya está commiteado no puede cerrar
 # El método es tests-first y su validador exige que el test FALLE al revertir la

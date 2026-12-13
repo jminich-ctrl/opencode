@@ -95,3 +95,36 @@ defectos del método, que destapó este dominio, y uno de armado:
 
 **Lo que sigue, por la regla:** se re-mide aparte, con k = 3 y el método congelado en el commit
 que trae los dos arreglos.
+
+## Medición 2 (2026-12-13): 0/21 en las 3 olas, el plan no converge
+
+Método congelado en `887aa58`, Kimi como objetor, base `7b125fc`. Ninguna ola llegó a la primera
+tarea: las tres terminaron con el G0 en rojo.
+
+- **Ola 1, (c), 978 s.** Ultra armó un plan de muchas tareas con imports y dependencias que no
+  cerraban entre sí, y en 8 vueltas no lo hizo converger.
+- **Ola 2, (a) de diagnóstico, 262 s.** El arquitecto puso «Archivos que podés tocar» en una
+  lista de viñetas debajo del campo. El validador respondió «declara vacío», y en dos vueltas no
+  supo qué cambiar; `plantillas/FORMA.md` tampoco decía que va en la misma línea. **Arreglado**:
+  el validador explica cómo escribirlo, FORMA lo dice, y hay un par en `test_metodo.py`.
+- **Ola 3, (c), 2282 s.** Con 4 objeciones aceptadas, el plan quedó en 8 vueltas con `Depende de`
+  que no coincidían con la tabla (las tareas partidas T00a–c contra T00), tareas sin test en la
+  tabla y T03 sin el import de su capa.
+
+**Un hallazgo del instrumento, en la ola 3.** El juez dio **21/21** con el plan en rojo. Mientras
+planificaba, el arquitecto había escrito `src/*.py` y `tests/*.py` en el directorio del
+proyecto, sin commitear, y el juez miraba el directorio. Juzgado sobre `git archive HEAD`, que es
+lo que el método integró, da **0/21**. Es el verde falso del catálogo: «el veredicto sobre un
+sujeto provisional». Dos arreglos:
+
+- **En el método:** `planificar.sh` aparta a `.fuera-del-plan/` lo que el arquitecto escribe
+  fuera de PLAN.md, `tareas/`, OBJECIONES-G0.md y los registros. Hay un par en
+  `test_objeciones_g0.py`: lo que ya estaba antes de planificar no se toca, y el brazo nulo da
+  rojo.
+- **Enmienda a este pre-registro, escrita antes de la medición 3:** el juez corre sobre el export
+  de HEAD del proyecto (`lanzar.sh`), no sobre el directorio. Las mediciones 1 y 2 no cambian:
+  0/21 en las dos lecturas, salvo la ola 3 de la medición 2, que queda en 0/21.
+
+**Clasificación:** 2 (c) y 1 (a). Por la regla, el arreglo va a la clase con más detenciones, que
+es la (c): el arquitecto no hace converger un plan para este dominio. La medición 3 se hace con
+los arreglos de la tanda 9 y del banco ya en el método congelado.

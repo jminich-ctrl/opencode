@@ -295,6 +295,8 @@ class TestPlanificarRespondeLasObjeciones(unittest.TestCase):
     ARQUITECTO = ('#!/usr/bin/env bash\n'
                   'if [ "$1" = agent ]; then echo "arquitecto (primary)"; exit 0; fi\n'
                   'echo "$*" >> "$MARCAS/arquitecto"\n'
+                  '[ "${ESCRIBE_CODIGO:-0}" = 1 ] && mkdir -p src && echo "x = 1" > src/intruso.py '
+                  '&& echo "y = 2" > "src/con espacio.py" && echo "agregado" >> AGENTS.md\n'
                   'case "$*" in *OBJECIONES-G0.md*)\n'
                   '  [ "${RESPONDE:-1}" = 1 ] && sed -i.bak '
                   '"s/^1\\. pendiente$/1. acepto: agregué el archivo a la tarea en el plan/; '
@@ -336,6 +338,31 @@ class TestPlanificarRespondeLasObjeciones(unittest.TestCase):
         self.assertIn("1. acepto:", texto)
         self.assertIn("2. descarto:", texto)
         self.assertIn("OBJECIONES-G0.md", (self.marcas / "arquitecto").read_text())
+
+    def test_lo_que_el_arquitecto_escribe_fuera_del_plan_se_aparta(self):
+        """El plan no escribe código: medición 2 de genericidad, ola 3, el arquitecto dejó
+        `src/*.py` y el juez lo midió como producto. Lo que ya estaba antes de planificar no se
+        toca: es el par que separa «apartar lo del arquitecto» de «limpiar todo»."""
+        (self.proy / "notas-de-la-persona.txt").write_text("mío\n")
+        agents_antes = (self.proy / "AGENTS.md").read_text()
+        r = self.planificar(ESCRIBE_CODIGO="1")
+        salida = r.stdout + r.stderr
+        aviso = [l for l in salida.splitlines() if "escribiste fuera del plan:" in l]
+        self.assertEqual(len(aviso), 1, salida[-3000:])
+        for ruta in ("src/intruso.py", "src/con espacio.py", "AGENTS.md"):
+            self.assertIn(ruta, aviso[0])
+        self.assertFalse((self.proy / "src" / "intruso.py").exists())
+        apartados = list((self.proy / ".fuera-del-plan").glob("*/src/intruso.py"))
+        self.assertEqual(len(apartados), 1, salida[-3000:])
+        # Un archivo versionado que cambió vuelve a HEAD, y su versión queda apartada; una ruta
+        # con espacio se aparta entera (revisión G2: comillas de `git status`).
+        self.assertEqual((self.proy / "AGENTS.md").read_text(), agents_antes)
+        self.assertEqual(len(list((self.proy / ".fuera-del-plan").glob("*/AGENTS.md"))), 1)
+        self.assertFalse((self.proy / "src" / "con espacio.py").exists())
+        self.assertEqual(len(list((self.proy / ".fuera-del-plan").glob("*/src/con espacio.py"))), 1)
+        self.assertTrue((self.proy / "notas-de-la-persona.txt").exists())
+        self.assertNotIn("notas-de-la-persona.txt", salida)
+        self.assertIn("el plan está escrito y valida", salida)
 
     def test_si_el_arquitecto_no_responde_g0_es_rojo(self):
         r = self.planificar(RESPONDE="0")

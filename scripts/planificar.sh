@@ -135,10 +135,67 @@ if ! MODELO_SONDA="$MODELO_SONDA_G0" plataforma_responde; then
   exit 1
 fi
 
+# EL PLAN NO ESCRIBE CÓDIGO. Medido en la medición 2 de genericidad (ola 3, 2026-12-13): el
+# arquitecto escribió `src/*.py` y `tests/*.py` mientras planificaba, el plan terminó en rojo,
+# y el juez —que mira el directorio del proyecto— le dio 21/21 a un producto que el método nunca
+# integró. Lo que el arquitecto deja fuera de lo suyo (PLAN.md, tareas/, OBJECIONES-G0.md y los
+# registros del método) se aparta a `.fuera-del-plan/`, sin borrar nada: lo que ya estaba antes
+# de planificar no se toca, porque la foto se saca acá.
+# Las rutas, no las líneas de estado: un archivo que ya estaba y cambia de estado (`??` → `A`)
+# sigue siendo de antes. Con `-z`, sin comillas ni escapes en las rutas raras (revisión G2).
+rutas_en_estado() {
+  local e
+  git -C "$BASE" status --porcelain -z --untracked-files=all 2>/dev/null | while IFS= read -r -d '' e; do
+    case "$e" in
+      R*|C*) printf '%s\n' "${e:3}"; IFS= read -r -d '' e ;;
+      *) printf '%s\n' "${e:3}" ;;
+    esac
+  done
+}
+ANTES_DEL_PLAN="$(rutas_en_estado)"
+APARTADOS_N=0
+es_del_plan() {
+  case "$1" in
+    PLAN.md|PLAN.md.*|tareas/*|OBJECIONES-G0.md|OBJECIONES-G0.md.*|.plan*|.metricas/*|.fuera-del-plan/*) return 0 ;;
+  esac
+  return 1
+}
+apartar_fuera_del_plan() {
+  local ruta destino apartados=""
+  APARTADOS_N=$((APARTADOS_N + 1))
+  destino="$BASE/.fuera-del-plan/$(date -u +%Y%m%dT%H%M%SZ)-$$-$APARTADOS_N"
+  while IFS= read -r ruta; do
+    [ -n "$ruta" ] || continue
+    printf '%s\n' "$ANTES_DEL_PLAN" | grep -qxF -- "$ruta" && continue
+    es_del_plan "$ruta" && continue
+    mkdir -p "$destino/$(dirname "$ruta")"
+    if git -C "$BASE" cat-file -e "HEAD:./$ruta" 2>/dev/null; then
+      cp -p "$BASE/$ruta" "$destino/$ruta" 2>/dev/null
+      git -C "$BASE" checkout -q HEAD -- "$ruta"
+    elif [ -e "$BASE/$ruta" ]; then
+      git -C "$BASE" rm -q --cached -- "$ruta" 2>/dev/null
+      mv "$BASE/$ruta" "$destino/$ruta"
+    fi
+    apartados="$apartados $ruta"
+  done <<EOF_FUERA
+$(rutas_en_estado)
+EOF_FUERA
+  if [ -n "$apartados" ]; then
+    local excluir
+    excluir="$(git -C "$BASE" rev-parse --path-format=absolute --git-path info/exclude 2>/dev/null)"
+    if [ -n "$excluir" ]; then
+      mkdir -p "$(dirname "$excluir")"
+      grep -qxF '.fuera-del-plan/' "$excluir" 2>/dev/null || echo '.fuera-del-plan/' >> "$excluir"
+    fi
+    echo "  ⚠ escribiste fuera del plan:$apartados — el plan no escribe código ni tests: lo aparté en ${destino#"$BASE"/}"
+  fi
+}
+
 # Revisa el plan y deja en PROBLEMAS lo que el arquitecto tiene que arreglar.
 # Los arreglos mecánicos se aplican primero: no gastan una vuelta del modelo.
 revisar() {
   PROBLEMAS=""
+  apartar_fuera_del_plan
   [ -s "$BASE/PLAN.md" ] || { PROBLEMAS="No escribiste PLAN.md."; return; }
   local n_tareas
   n_tareas="$(ls "$BASE"/tareas/T*.md 2>/dev/null | wc -l | xargs)"

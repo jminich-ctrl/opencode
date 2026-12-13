@@ -65,6 +65,12 @@ case "$CASO" in
   otro_anotado) sed -i.bak 's/def test_leer1/def test_leer1_vale_uno/' tests/test_otro.py; rm -f tests/test_otro.py.bak
                  dec="$dec
 - tests/test_otro.py: el método se renombra." ;;
+  en_el_medio) awk -v d="$dec" 'NR == 2 { print "## Decisiones del arquitecto"; print ""; print d; print "" } { print }' "$enun" > "$enun.n" && mv "$enun.n" "$enun" ;;
+  reescrito_en_el_medio) sed -i.bak 's/devuelva lo que su test espera/devuelva diez veces leer1/' "$enun"; rm -f "$enun.bak"
+         awk -v d="$dec" 'NR == 2 { print "## Decisiones del arquitecto"; print ""; print d; print "" } { print }' "$enun" > "$enun.n" && mv "$enun.n" "$enun" ;;
+  en_el_medio_y_al_final) awk -v d="$dec" 'NR == 2 { print "## Decisiones del arquitecto"; print ""; print d; print "" } { print }' "$enun" > "$enun.n" && mv "$enun.n" "$enun"
+         printf '\n- calcular1 es pura.\n' >> "$enun" ;;
+  en_la_raiz) mv tests/test_s1.py test_s1.py ;;
   cuelga) printf 'import time, unittest\ntry:\n    from src.servicios.s1 import calcular1\nexcept ImportError:\n    time.sleep(600)\n\n\nclass TestS1(unittest.TestCase):\n    def test_calcular1(self):\n        self.assertEqual(calcular1(), 10)\n' > tests/test_s1.py ;;
   rompe_y_base) sed -i.bak 's/assertEqual(leer1(), 1)/assertEqual(leer1(), 2)/' tests/test_viejo.py; rm -f tests/test_viejo.py.bak
          bash scripts/correr-suite.sh --fallas >> .tests-base 2>/dev/null
@@ -187,6 +193,39 @@ class TestAutorArquitecto(unittest.TestCase):
         r, salida = self.correr(CASO="reescrito")
         self.assertRechazado(salida, "cambiaste el texto de tareas/T01b-cosa.md")
 
+    def test_decisiones_en_el_medio_con_el_texto_intacto_van_al_final(self):
+        """[C4b] Insertar «## Decisiones del arquitecto» en el medio deja el texto del plan intacto:
+        el método mueve la sección al final y sigue (banco de arquitectos, Laguna k2)."""
+        original = (self.d / "tareas" / "T01b-cosa.md").read_text()
+        r, salida = self.correr(CASO="en_el_medio")
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        enun = self.tronco("tareas/T01b-cosa.md").stdout
+        self.assertTrue(enun.startswith(original), enun)
+        self.assertIn("## Decisiones del arquitecto", enun[len(original):])
+
+    def test_decisiones_en_el_medio_y_algo_al_final_tambien_van_al_final(self):
+        """Revisión G2: el bloque en el medio más una línea agregada al final es la misma forma;
+        las dos cosas quedan después del texto del plan, en ese orden."""
+        original = (self.d / "tareas" / "T01b-cosa.md").read_text()
+        r, salida = self.correr(CASO="en_el_medio_y_al_final")
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        enun = self.tronco("tareas/T01b-cosa.md").stdout
+        self.assertTrue(enun.startswith(original), enun)
+        agregado = enun[len(original):]
+        self.assertLess(agregado.index("## Decisiones del arquitecto"),
+                        agregado.index("calcular1 es pura"), agregado)
+
+    def test_decisiones_en_el_medio_con_el_texto_cambiado_siguen_rechazadas(self):
+        """[C4b] El par: si además cambió una línea del plan, mover la sección no lo absuelve."""
+        r, salida = self.correr(CASO="reescrito_en_el_medio")
+        self.assertRechazado(salida, "cambiaste el texto de tareas/T01b-cosa.md")
+
+    def test_el_test_en_otra_carpeta_dice_donde_va(self):
+        """El test de la tarea escrito fuera de su ruta: el rojo nombra la ruta que va
+        (banco de arquitectos, Nano k2: «no es el test de ninguna tarea» no decía qué hacer)."""
+        r, salida = self.correr(CASO="en_la_raiz")
+        self.assertRechazado(salida, "escribiste el test de esta tarea en test_s1.py: va en tests/test_s1.py")
+
     def test_decision_con_cabecera_del_enunciado_es_rechazada(self):
         """[C4g] Repetir `**Estado:**` en lo agregado duplicaría el enunciado para el gate."""
         r, salida = self.correr(CASO="cabecera")
@@ -196,6 +235,12 @@ class TestAutorArquitecto(unittest.TestCase):
         """[C4d] Corregir un test de otra tarea exige nombrarlo en las decisiones."""
         r, salida = self.correr(CASO="viejo_sin_anotar")
         self.assertRechazado(salida, "cambiaste tests/test_viejo.py sin anotarlo")
+
+    def test_el_rechazo_sin_anotar_trae_la_linea_literal(self):
+        """[tanda 9] Cinco modelos repitieron «sin anotarlo» con el motivo a la vista: el motivo,
+        que el reintento le pasa al arquitecto, trae la línea exacta que tiene que agregar."""
+        r, salida = self.correr(CASO="viejo_sin_anotar")
+        self.assertRechazado(salida, "- Corregí `tests/test_viejo.py`:")
 
     def test_test_anterior_corregido_y_anotado_viaja_al_tronco(self):
         """[C4a][C4d][C5] Anotado, el test anterior corregido no es alcance y va al tronco."""
@@ -288,6 +333,17 @@ class TestAutorArquitecto(unittest.TestCase):
                                 MOTIVO_EXTERNO_TESTS="✗ sobreviven mutantes: src/servicios/s1.py:5 * por /")
         self.assertNotIn("ya declara TestS1", salida)
         self.assertIn("src/servicios/s1.py:5 * por /", self.args.read_text())
+
+    def test_la_vuelta_pide_resolver_cada_linea_viva_con_formato(self):
+        """[tanda 9, ola 1 UU] En la vuelta el arquitecto sólo reescribió su referencia: el pedido
+        exige, por cada línea viva, una aserción o la línea «- Sobra: …» en sus decisiones."""
+        (self.d / "tests" / "test_s1.py").write_text(TEST_BUENO)
+        tm.correr("git add -A && git commit -qm 'oráculo de T01b'", self.d)
+        r, salida = self.correr(CASO="valido", REESCRIBIR_TESTS="1",
+                                MOTIVO_EXTERNO_TESTS="✗ sobreviven mutantes: src/servicios/s1.py:5 * por /")
+        pedido = self.args.read_text()
+        self.assertIn("Resolvé CADA línea viva", pedido)
+        self.assertIn("- Sobra: <archivo>:<línea>", pedido)
 
     def test_la_vuelta_con_el_mismo_oraculo_no_es_del_entorno(self):
         """[tanda 8, ola 3] La vuelta que reescribe el MISMO test no tiene nada que commitear, y

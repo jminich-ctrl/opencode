@@ -21,7 +21,9 @@ bien y falló en cuatro de estas reglas, las cuatro por no tenerlas.
 
 2. **Las cuatro cabeceras, exactamente una vez cada una:**
    `# TNN — <título>`, `**Estado:**`, `**Depende de:**`, `**Archivos que podés tocar:**`.
-   Faltar o estar dos veces es rojo, en el gate y en el validador.
+   Faltar o estar dos veces es rojo, en el gate y en el validador. El valor va en la **misma
+   línea**, separado por comas: `**Archivos que podés tocar:** src/a.py, src/b.py`. Una lista
+   en renglones de abajo el gate no la lee, y la tarea queda sin alcance.
 
 3. **`tests/` y `scripts/` NUNCA van en «Archivos que podés tocar».** El gate los declara
    intocables, así que una tarea que los declara en su alcance es insatisfacible: rojo.

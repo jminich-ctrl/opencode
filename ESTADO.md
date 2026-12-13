@@ -1,4 +1,4 @@
-# Estado — 2026-12-11
+# Estado — 2026-12-13
 
 Dónde está el método hoy, qué se midió y qué falta. Es el único documento de estado: lo que
 estaba en `experimentos/fase2-ta-ESTADO.md` quedó absorbido acá, y los estados, handoffs,
@@ -137,13 +137,23 @@ uno tiene su test.
    muestras independientes del ejecutor cuando el reintento lineal se estanca; la vuelta al
    arquitecto por mutantes vivos (C5 de U03), que sólo se ejercitó con agentes falsos; y las
    ideas 2 y 3 de Groovinads, adoptadas como texto.
-4. **Tanda 9**: pre-registrada (`experimentos/preregistro-tanda9.md`), en curso desde el
-   2026-12-12.
-5. **Genericidad**: pre-registrada (`experimentos/preregistro-genericidad.md`). El proyecto es
-   un CLI de gastos compartidos y tiene un juez ciego de 21 chequeos, calibrado: 21/21 con la
-   referencia, 0/21 vacío, y 19 y 20 con las variantes rotas. Arranca sola cuando termina la
-   tanda 9.
-6. ~~Rutas con espacios en `mutar.py`~~ resuelto el 2026-12-12 (`git diff -z` y `ARCHIVOS`, una
+4. **Tanda 9, cerrada (2026-12-13):** 2/16 en las 6 olas, y ningún brazo califica. T06a no se
+   integra en ninguna ola. [Veredicto](experimentos/preregistro-tanda9.md).
+5. **Banco de arquitectos de NVIDIA, cerrado (2026-12-13):** 10 modelos, k = 2. T06a se integró
+   en 0 de 18 corridas, así que no hay ganador y Ultra sigue por omisión. MiniMax, Mistral y Step
+   quedaron sin medir porque la plataforma los da por DEGRADED. Al mirar el contrato de T06a
+   apareció la causa de fondo: el G0 delegaba en «la persona mantenedora» corregir tests viejos.
+   Ahora `validar-plan.py` lo rechaza.
+   [Resultado](experimentos/preregistro-banco-arquitectos-nvidia.md).
+6. **Genericidad** (CLI de gastos, juez ciego de 21 chequeos). Medición 1 anulada, por defectos
+   del método que destapó el dominio. Medición 2: 0/21 en las 3 olas, con el plan sin converger
+   (2 (c), 1 (a)). Destapó un verde falso: el juez miraba el directorio, y el planificador había
+   escrito código ahí, así que dio 21/21 con el plan en rojo. Ahora `planificar.sh` aparta lo
+   que el arquitecto escribe fuera del plan, y el juez corre sobre HEAD.
+   [Mediciones](experimentos/preregistro-genericidad.md).
+7. **Tanda 10**, pre-registrada (`experimentos/preregistro-tanda10.md`): todos los arreglos,
+   todo NVIDIA (Kimi de objetor). Después sigue la medición 3 de genericidad.
+8. ~~Rutas con espacios en `mutar.py`~~ resuelto el 2026-12-12 (`git diff -z` y `ARCHIVOS`, una
    ruta por línea).
-7. ~~El desborde en el teléfono~~ resuelto el 2026-12-12: `capturar.sh` lo mide con un `iframe`
+9. ~~El desborde en el teléfono~~ resuelto el 2026-12-12: `capturar.sh` lo mide con un `iframe`
    de 390 px del mismo origen, y la capa 2 sube a 7/8 sobre los sembrados.
