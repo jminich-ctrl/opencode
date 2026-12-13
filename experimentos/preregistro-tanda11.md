@@ -20,12 +20,13 @@ En la tanda 10 hubo dos detenciones (a) de UU, que es el brazo que integró T06a
 La ola 3 de la tanda 10 terminó después de escribir esto, con una cuarta (a): la vuelta por
 mutantes era una sola aunque hubiera progreso. Se arregló antes de que esta tanda arrancara
 (esperaba a la genericidad m3), así que el método congelado pasa al commit que la trae, y se
-agrega la predicción 5. Nada más cambia.
+agrega la predicción 4. Entra también el arreglo del rojo de test compartido, de la
+genericidad m3 (un camino en un mensaje del validador). Nada más cambia.
 
 ## Diseño
 
 Es el de la tanda 10 sin más cambio que el método congelado en el commit de la enmienda
-(worktree nuevo; antes decía `47976b9`):
+(worktree nuevo; antes decía `47976b9`; queda en el commit de este arreglo, ver `version.txt`):
 
 - Objetor Kimi K3.1 Pro por NVIDIA.
 - Juez v2 (sha256 `c374228dce641c33…`) sobre `git archive HEAD`.

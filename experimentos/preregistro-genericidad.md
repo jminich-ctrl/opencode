@@ -140,3 +140,14 @@ los arreglos de la tanda 9 y del banco ya en el método congelado.
     título de una fila, o falta la tarea), y Ultra no lo hizo.
   - **(a) ya arreglada en `47976b9`:** «T01c-tests-almacen» declara un test. Esta medición corre
     sobre el método anterior.
+  - **Arreglo del test compartido, hecho:** el rojo propone un archivo propio para cada parte
+    salvo la primera (`tests/test_cuentas_t02b.py`, `tests/test_cuentas_t02c.py` sobre el
+    plan real de la ola 1), sin chocar con otro test declarado. Par (mismo test: rojo con la
+    propuesta; un test por tarea: sin ese rojo), brazo nulo (falla el caso nuevo). G2 de Ultra:
+    ciertos «una sola propuesta» y «puede chocar con otro test», arreglados (el del choque,
+    sin test propio: lo declaro); descartado «ruta sin extensión» (la tabla siempre la trae).
+- **Ola 2: 0/21, G0 verde, T01 integrada, detención en T02.** Sobrevivieron mutantes, hubo la
+  única vuelta al arquitecto de este método (la vuelta con progreso es de `993b188`), y en el
+  intento siguiente Lightning dejó `src/cuentas.py.orig` y `src/cuentas.py.bak2` fuera del
+  alcance, con los reintentos agotados. Clase **(c), ejecutor**: el chequeo de alcance es
+  correcto. El juez da 0/21 porque sin T03 no existe `src.gastos`, el punto de entrada.

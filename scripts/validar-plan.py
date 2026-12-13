@@ -600,8 +600,24 @@ if tests_plan:
         por_ruta.setdefault(ruta, []).append(tid)
     for ruta, ids in sorted(por_ruta.items()):
         if len(ids) > 1:
+            # Genericidad m3, ola 1: T02a, T02b y T02c (una tarea partida) con el mismo test, y
+            # este rojo repetido seis vueltas sin decir qué hacer. El camino: un archivo y una
+            # clase por parte, en la tabla de tests y en el enunciado de cada una.
+            # Una propuesta por parte salvo la primera, que conserva el suyo, y que no choque
+            # con otro test ya declarado (G2 de Ultra).
+            r = pathlib.PurePosixPath(ruta)
+            ocupadas, propuestas = set(por_ruta), []
+            for tid in sorted(ids)[1:]:
+                cand = r.with_name(f"{r.stem}_{tid.lower()}{r.suffix}")
+                k = 2
+                while str(cand) in ocupadas:
+                    cand = r.with_name(f"{r.stem}_{tid.lower()}_{k}{r.suffix}"); k += 1
+                ocupadas.add(str(cand))
+                propuestas.append(f"«{cand}» para {tid}")
             errores.append(f"{' y '.join(sorted(ids))} declaran el mismo archivo de test "
-                           f"«{ruta}»: el segundo pisa al primero")
+                           f"«{ruta}»: el segundo pisa al primero. Dale a cada una su propio "
+                           f"archivo y su clase —por ejemplo {', '.join(propuestas)}—, en la "
+                           f"tabla de tests y en la sección «## Tests» de su enunciado")
 
     # Y la ruta que el archivo de tarea le muestra al agente.
     LINEA_TEST = re.compile(r"^(.*Archivo: )`([^`]+)`(, clase )`?([A-Za-z_]\w*)`?(\..*)$", re.M)

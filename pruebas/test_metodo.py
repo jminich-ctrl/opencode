@@ -7004,6 +7004,36 @@ class TestValidarPlan(CasoBase):
         self.assertRojo(self.validar(), "declara un archivo intocable",
                         motivo="insatisfacible")
 
+    def con_t02(self, test_de_t02):
+        """Suma T02 a las dos tablas del plan, con el test que se le pase."""
+        self.p.escribir_tarea("T02", "src/otra.py")
+        plan = self.p.dir / "PLAN.md"
+        s = plan.read_text()
+        s = s.replace("| T01 | Una cosa | — | src/cosa.py | pendiente |\n",
+                      "| T01 | Una cosa | — | src/cosa.py | pendiente |\n"
+                      "| T02 | Otra cosa | — | src/otra.py | pendiente |\n")
+        clase = "TestCosa" if test_de_t02 == "tests/test_cosa.py" else "TestT02"
+        s = s.replace("| T01 | tests/test_cosa.py | TestCosa |\n",
+                      f"| T01 | tests/test_cosa.py | TestCosa |\n| T02 | {test_de_t02} | {clase} |\n")
+        plan.write_text(s)
+        t = self.p.dir / "tareas" / "T02-cosa.md"
+        t.write_text(t.read_text().replace("`tests/test_t02.py`, clase `TestT02`",
+                                           f"`{test_de_t02}`, clase `{clase}`"))
+
+    def test_dos_tareas_con_el_mismo_test_dicen_como_separarlas(self):
+        """Genericidad m3, ola 1: T02a, T02b y T02c con `tests/test_cuentas.py`, y el rojo
+        —«el segundo pisa al primero»— repetido seis vueltas sin decir qué hacer."""
+        self.con_t02("tests/test_cosa.py")
+        r = self.validar()
+        self.assertRojo(r, "mismo test", motivo="pisa al primero")
+        self.assertIn("tests/test_cosa_t02.py", r.stdout + r.stderr,
+                      "el rojo tiene que proponer un archivo propio para la parte")
+
+    def test_cada_tarea_con_su_test_no_da_ese_rojo(self):
+        """El par: con un archivo por tarea, el rojo no aparece."""
+        self.con_t02("tests/test_t02.py")
+        self.assertNotIn("pisa al primero", self.validar().stdout)
+
     def test_tarea_que_declara_un_test_dice_quien_lo_corrige(self):
         """Tanda 10, ola 2: el arquitecto armó una tarea «actualizar tests heredados» y el
         rojo de intocable no le decía el camino; ocho vueltas oscilando. Para un test, el
