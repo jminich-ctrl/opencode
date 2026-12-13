@@ -49,7 +49,13 @@ case "$AUTOR_TESTS" in
   arquitecto|chico) ;;
   *) echo "✗ AUTOR_TESTS=$AUTOR_TESTS: vale «arquitecto» o «chico»" >&2; exit 1 ;;
 esac
-ARQ_MOTOR="${ARQ_MOTOR:-claude}"; MODELO_ARQ="${MODELO_ARQ:-claude-opus-5-5}"
+# Por omisión, Nemotron 3 Ultra por NVIDIA (opencode), como dice METODO.md y como se midió en la
+# tanda 5. Era `claude -p` con Opus: un cambio de costo y de proveedor que el G0 de la
+# unificación cerró sin que lo viera una persona, y que la revisión de Jose vetó (U4,
+# 2026-12-12). Opus sigue disponible con ARQ_MOTOR=claude.
+ARQ_MOTOR="${ARQ_MOTOR:-opencode}"
+if [ "$ARQ_MOTOR" = claude ]; then MODELO_ARQ="${MODELO_ARQ:-claude-opus-5-5}"
+else MODELO_ARQ="${MODELO_ARQ:-nvidia/nvidia/nemotron-3-ultra-550b-a55b}"; fi
 # Sólo importa con el arquitecto: con `chico`, un ARQ_MOTOR heredado no cambia nada y no aborta.
 if [ "$AUTOR_TESTS" = "arquitecto" ]; then
   case "$ARQ_MOTOR" in
@@ -797,7 +803,7 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
         # Un test anterior es el test DECLARADO de otra tarea en la tabla de tests del plan, no
         # cualquier archivo con nombre de test: un módulo de producción `test_*.py` entraba por
         # el nombre y viajaba al tronco (revisión G2 de Codex).
-        if ! grep -qE "^\|[[:space:]]*T[0-9]+[a-z]?[[:space:]]*\|[[:space:]]*\`?$(printf '%s' "$_f" | sed 's/[.[\*^$/]/\\&/g')\`?[[:space:]]*\|" "$BASE/PLAN.md" 2>/dev/null; then
+        if ! python3 "$AQUI/_tests_del_plan.py" declarado "$BASE/PLAN.md" "$_f"; then
           malo "tocaste $_f, que no es el test de ninguna tarea del plan: sólo podés corregir tests declarados en la tabla de tests de PLAN.md"
           break
         fi
@@ -811,7 +817,15 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
           malo "el test anterior $_f perdió métodos: se corrige lo que el enunciado nuevo contradice, no se borra"
           break
         fi
-        if ! printf '%s\n' "$_decisiones" | grep -qF "$_f"; then
+        # La anotación nombra el test por su ruta o, si en la tabla de tests del plan no hay otro
+        # con el mismo nombre, por su nombre suelto: «Tests de T03 (`test_vistas.py`) …
+        # actualizados» es una anotación, y se rechazaba hasta el punto muerto (tanda 8, ola 4,
+        # UU). El juicio vive en `_tests_del_plan.py`: en `grep -E` no se podía escribir bien.
+        # Fuera del worktree: un archivo ahí lo verían los chequeos de alcance.
+        _dec_tmp="$(mktemp)"; printf '%s\n' "$_decisiones" > "$_dec_tmp"
+        python3 "$AQUI/_tests_del_plan.py" anotado "$BASE/PLAN.md" "$_dec_tmp" "$_f"; _rc_anot=$?
+        rm -f "$_dec_tmp"
+        if [ "$_rc_anot" != 0 ]; then
           malo "cambiaste $_f sin anotarlo en «## Decisiones del arquitecto» de $ENUNCIADO_REL"
           break
         fi

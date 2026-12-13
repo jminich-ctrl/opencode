@@ -59,6 +59,9 @@ case "$CASO" in
   viejo_anotado) sed -i.bak 's/def test_leer1/def test_leer1_vale_uno/' tests/test_viejo.py; rm -f tests/test_viejo.py.bak
                  dec="$dec
 - tests/test_viejo.py: el método se renombra para nombrar el valor." ;;
+  viejo_anotado_nombre) sed -i.bak 's/def test_leer1/def test_leer1_vale_uno/' tests/test_viejo.py; rm -f tests/test_viejo.py.bak
+                 dec="$dec
+- Test de T01a (\`test_viejo.py\`) actualizado: el método se renombra para nombrar el valor." ;;
   otro_anotado) sed -i.bak 's/def test_leer1/def test_leer1_vale_uno/' tests/test_otro.py; rm -f tests/test_otro.py.bak
                  dec="$dec
 - tests/test_otro.py: el método se renombra." ;;
@@ -135,26 +138,38 @@ class TestAutorArquitecto(unittest.TestCase):
                          "un oráculo rechazado llegó al tronco")
 
     def test_oraculo_valido_llega_al_tronco_sin_la_referencia(self):
-        """[C1][C2][C4e][C5] Por omisión escribe el arquitecto (`claude -p`, Opus, en el
-        worktree); al tronco van el test y el enunciado con decisiones, la referencia no."""
+        """[C1][C2][C4e][C5] Por omisión escribe el arquitecto en el worktree; al tronco van el
+        test y el enunciado con decisiones, la referencia no.
+
+        Premisa cambiada y declarada (veto U4 de la revisión G0 de Jose, 2026-12-12): el
+        arquitecto por omisión es Nemotron 3 Ultra por opencode, no `claude -p` con Opus. Lo de
+        `claude -p` pasó a `test_motor_claude`."""
         r, salida = self.correr(CASO="valido")
         self.assertIn("aceptado y copiado", salida, salida[-2500:])
         texto = self.args.read_text()
         cwd, opcion, pedido = texto.split("\n", 2)
         self.assertTrue(cwd.endswith("tests-T01b"), f"no corrió en el worktree de la tarea: {cwd}")
-        self.assertEqual("-p", opcion)
-        self.assertIn("\n--model\nclaude-opus-5-5\n", texto)
-        self.assertIn("\n--permission-mode\nacceptEdits\n", texto)
+        self.assertIn("run --agent build --model nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+                      self.opencode.read_text())
         self.assertIn("## Decisiones del arquitecto", pedido)
         self.assertIn("bash scripts/correr-suite.sh tests/test_s1.py::TestS1", pedido)
-        self.assertFalse(self.opencode.exists() and "run" in self.opencode.read_text(),
-                         "con el arquitecto por omisión no se lanza opencode")
         self.assertEqual(TEST_BUENO, self.tronco("tests/test_s1.py").stdout)
         self.assertIn("- calcular1 no recibe argumentos.",
                       self.tronco("tareas/T01b-cosa.md").stdout)
         self.assertNotEqual(0, self.tronco("src/servicios/s1.py").returncode,
                             "la referencia llegó al tronco")
         self.assertFalse((self.d / "src" / "servicios" / "s1.py").exists())
+
+    def test_motor_claude(self):
+        """[C2] ARQ_MOTOR=claude: `claude -p` con Opus por omisión, en modo acceptEdits."""
+        r, salida = self.correr(CASO="valido", ARQ_MOTOR="claude")
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        texto = self.args.read_text()
+        self.assertEqual("-p", texto.split("\n", 2)[1])
+        self.assertIn("\n--model\nclaude-opus-5-5\n", texto)
+        self.assertIn("\n--permission-mode\nacceptEdits\n", texto)
+        self.assertFalse(self.opencode.exists() and "run" in self.opencode.read_text(),
+                         "con ARQ_MOTOR=claude no se lanza opencode")
 
     def test_motor_opencode(self):
         """[C2] ARQ_MOTOR=opencode: `opencode run --agent build --model $MODELO_ARQ`."""
@@ -187,6 +202,22 @@ class TestAutorArquitecto(unittest.TestCase):
         r, salida = self.correr(CASO="viejo_anotado")
         self.assertIn("aceptado y copiado", salida, salida[-2500:])
         self.assertIn("def test_leer1_vale_uno", self.tronco("tests/test_viejo.py").stdout)
+
+    def test_anotar_el_test_anterior_por_su_nombre_alcanza(self):
+        """[tanda 8, ola 4, UU] «Test de T01a (`test_viejo.py`) actualizado» anota el test: no
+        hay otro test del plan con ese nombre."""
+        r, salida = self.correr(CASO="viejo_anotado_nombre")
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        self.assertIn("def test_leer1_vale_uno", self.tronco("tests/test_viejo.py").stdout)
+
+    def test_el_nombre_suelto_no_alcanza_si_hay_dos_tests_que_se_llaman_igual(self):
+        plan = self.d / "PLAN.md"
+        plan.write_text(plan.read_text().replace(
+            "| T01a | tests/test_viejo.py | TestViejo |\n",
+            "| T01a | tests/test_viejo.py | TestViejo |\n| T00 | otros/test_viejo.py | TestOtroViejo |\n"))
+        tm.correr("git add -A && git commit -qm 'un homónimo en el plan'", self.d)
+        r, salida = self.correr(CASO="viejo_anotado_nombre")
+        self.assertRechazado(salida, "cambiaste tests/test_viejo.py sin anotarlo")
 
     def test_referencia_con_fallas_nuevas_es_rechazada(self):
         """[C4e] Con la referencia, una falla que no estaba en la línea base es rojo."""

@@ -83,7 +83,8 @@ segunda dio un rojo de alcance en el gate nuevo, porque el arnés copiaba el gat
 commitearlo y quedaba como cambio de la tarea. Las dos se descartaron. Cuenta la tercera.
 
 **Fuera de este cambio:** `TestMutar::test_invalidar_bytecode_*` y `…_no_sobrevive_por_bytecode_viejo`
-fallan igual con el `mutar.py` de antes.
+fallaban porque la suite se corrió con `PYTHONDONTWRITEBYTECODE=1`, y esos dos tests necesitan el
+`.pyc` en disco. Corridos con bytecode habilitado, pasan. No es un defecto.
 
 ### Revisión G2 (Codex), después de medir
 
@@ -110,5 +111,23 @@ tiene un test que falla si se la saca (verificado sacándolas de a una):
 - **B: si la copia al tronco fallaba, el archivo viejo quedaba idéntico a HEAD** y se daba por
   idéntico el oráculo nuevo. Ahora se compara con `cmp` contra lo que se validó en el worktree.
 
-Preexistente, no se tocó: `mutar.py` parte por espacios las rutas de archivo (`src/mi modulo.py`).
-Queda anotado en `ESTADO.md`.
+Preexistente, y arreglado después: `mutar.py` partía por espacios las rutas de archivo
+(`src/mi modulo.py`). Ahora usa `git diff -z` y `ARCHIVOS` con una ruta por línea; lo cubre
+`pruebas/test_mutar_rutas_con_espacios.py`, que falla con el código anterior.
+
+### Segunda revisión G2 (Codex): rutas con espacios y la anotación por nombre
+
+- **Rutas con espacios en el resto del gate.** El alcance, la reversión y la higiene parten por
+  espacios. Es un problema anterior y no se soporta: el gate ahora da **rojo** con «hay rutas con
+  espacios» cuando la tarea las declara o las cambia, en vez de leer el alcance mal y en silencio
+  (declarar `src/mi modulo.py` habilitaba todo `src/`). Lo cubre
+  `pruebas/test_gate_rutas_con_espacios.py`, que falla sin el arreglo. `mutar.py` sí las soporta.
+- **La anotación por nombre y los tests declarados.** Pasaron a `scripts/_tests_del_plan.py`,
+  porque con `grep -E` no se escribían bien. Los cuatro defectos que reprodujo Codex:
+  - `test_viejo.py.disabled` anotaba `test_viejo.py`;
+  - `otros/tests/test_viejo.py` anotaba `tests/test_viejo.py`;
+  - un título de tarea contaba como homónimo;
+  - `+` en el nombre rompía la regex.
+
+  Hay un caso para cada uno en `pruebas/test_tests_del_plan.py`.
+- **Límite declarado:** una ruta con retorno de carro (`\r`) en el nombre no se soporta.

@@ -187,6 +187,7 @@ fallas() {
   local sb sf rb rf
   sb="$(correr_backend 2>&1)"; rb=$?
   sf="$(correr_frontend 2>&1)"; rf=$?
+  FALLAS_RB=$rb; FALLAS_RF=$rf   # para `--fallas-estricto`, que pregunta si las suites corrieron
   {
     # pytest nombra la ruta desde la raíz del proyecto: se toma tal cual.
     printf '%s\n' "$sb" | grep -oE '^(FAILED|ERROR) [^ ]+' | sed 's/ *$//'
@@ -228,6 +229,15 @@ salir() {
 }
 
 if [ "$SEL" = "--fallas" ]; then fallas; exit 0; fi
+# `--fallas-estricto`: lo mismo, pero sale 3 si el backend no corrió (0 o 1) o el frontend no
+# corrió ni está vacío (0, 1 o 9). Lo usa mutar.py (`SUITE_REGRESION`): con `--fallas` una suite
+# que no arrancó da una lista vacía, y eso se leía como «limpia» (revisión G2 de Codex).
+if [ "$SEL" = "--fallas-estricto" ]; then
+  _lista="$(mktemp)"; fallas > "$_lista"
+  case "${FALLAS_RB:-}" in 0|1) ;; *) rm -f "$_lista"; exit 3 ;; esac
+  case "${FALLAS_RF:-}" in 0|1|9) ;; *) rm -f "$_lista"; exit 3 ;; esac
+  cat "$_lista"; rm -f "$_lista"; exit 0
+fi
 
 case "$SEL" in
   "")

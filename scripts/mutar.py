@@ -58,7 +58,11 @@ CODIGO = [c.strip().rstrip("/") for c in os.environ.get("CODIGO", "src").split("
 # así: el filtro no veía nada y esto devolvía 2 («nada que mutar»). Es el mismo agujero que
 # el paso 4 del gate ya documenta para su reversión, «archivos nuevos: nada que revertir».
 # Con `ARCHIVOS` el llamador dice cuáles son y no se adivina del índice de git.
-ARCHIVOS = [a for a in os.environ.get("ARCHIVOS", "").split() if a.strip()]
+# Uno por línea; si no hay saltos de línea, separados por espacios (los llamadores viejos). Por
+# línea es lo único que deja pasar una ruta con espacios (revisión G2 de Codex, 2026-12-12).
+_ARCHIVOS = os.environ.get("ARCHIVOS", "")
+ARCHIVOS = [a.strip() for a in (_ARCHIVOS.splitlines() if "\n" in _ARCHIVOS else _ARCHIVOS.split())
+            if a.strip()]
 # Cuántos sobrevivientes se listan: un número, o "todos" (lo que pide la auditoría).
 DETALLE = os.environ.get("DETALLE", "10").strip() or "10"
 # Los tests que YA PASABAN también matan mutantes. `SUITE` es la clase de la tarea; esto es un
@@ -650,8 +654,8 @@ def lineas_cambiadas(archivo):
 
 def main():
     del_git = subprocess.run(
-        ["git", "diff", "--name-only", "--relative", BASE],
-        capture_output=True, text=True).stdout.split()
+        ["git", "diff", "--name-only", "-z", "--relative", BASE],
+        capture_output=True, text=True).stdout.split("\0")   # -z: una ruta con espacios es UNA
     archivos = [a for a in dict.fromkeys(del_git + ARCHIVOS)
                 if a.endswith(".py") and "test" not in a
                 and any(a.startswith(c + "/") for c in CODIGO)]

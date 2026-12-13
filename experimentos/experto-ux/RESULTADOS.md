@@ -112,3 +112,35 @@ Lo que se corrigió:
 
 Después de los arreglos se volvió a correr la capa 1 sobre el banco y los números no cambian:
 base 0, sembrados 0/8, tanda 3 «sin estilos» 6/6.
+
+## Enmienda: la captura angosta, a 390 px de verdad (escrita antes de correr)
+
+Chrome sin cabeza no baja de 500 px de viewport. Se midió con `--window-size=390`: da 500 en los
+tres modos (`new`, `old`, por omisión). `capturar.sh` ahora pone una copia de la página, con
+`<base>` al servidor, dentro de un `iframe` de 390 px servido del mismo origen que el marco. El
+marco lee el `scrollWidth` del `iframe` y lo escribe en `desborde-390.txt` (oculto en la
+captura). Par discriminante: la base y v1 dan 375, y v2 (tarjetas de 28rem) da 464. La captura
+angosta pasa a ser esa franja de 390 px, y el pedido de la capa 2 deja de decir «no informes
+desbordes».
+
+**Predicción, antes de correr:** con la captura nueva, la capa 2 encuentra v2 (k=1), y en la base
+(k=3) no informa ningún desborde como Crítico o Mayor. Si se cumple, los sembrados pasan a contar
+7/8. Si no, quedan 6/8 y se dice. Esto no cambia la decisión de adopción, que ya se tomó con 6/8.
+
+**Resultado de la enmienda:**
+
+- **v2, encontrado (Mayor):** «En el celular las tarjetas se cortan por la derecha y el contenido
+  se sale de la pantalla». Evidencia: `2-catalogo-390.png`, donde las tarjetas pasan los 390 px.
+- **Base, k=3:** ningún desborde informado, en ninguna severidad.
+- **Sembrados: 7/8** con la captura nueva. Sólo queda v3, el 404 del «Publicar» de la ficha: para
+  verlo hay que seguir el enlace, y las capturas no lo hacen.
+
+**Revisión G2 de la captura angosta (Codex).**
+
+- **Captura incompleta.** Si falta una captura o la medición de una página, `capturar.sh` sale con
+  ⊘ (código 2) en vez de dejar un `desborde-390.txt` vacío que se leyera como «sin desborde».
+  `critico.sh` no corre sin las tres capturas y las dos mediciones.
+- **Corridas anteriores.** Lo de una corrida anterior en el directorio de salida se borra antes de
+  capturar.
+- **El `<base>`.** Se inserta también con `<head data-…>` o `<HEAD>`, y sin `<head>` va al
+  principio.

@@ -4,11 +4,16 @@
 # el directorio de captura y se le pide no leer afuera; se revisa en la salida.
 set -u
 D="$(cd "$1" && pwd)"; S="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"  # absoluta: corre en $D
+# Sin las tres capturas y la medición de las dos páginas, no hay qué revisar: ⊘ (revisión G2).
+if [ "$(grep -c '^DESBORDE ' "$D/desborde-390.txt" 2>/dev/null)" != 2 ] \
+   || [ ! -s "$D/1-catalogo-1280.png" ] || [ ! -s "$D/2-catalogo-390.png" ] || [ ! -s "$D/3-ficha.png" ]; then
+  echo "⊘ captura incompleta en $D: sin revisar" > "$S"; echo "rc=2" >> "$S"; exit 2
+fi
 read -r -d '' PEDIDO <<'TXT'
 Sos un experto en UX/UI revisando un sitio de clasificados (publicar y buscar avisos de venta).
 En este directorio están tres capturas de pantalla (1-catalogo-1280.png: catálogo en escritorio;
-2-catalogo-390.png: catálogo en una ventana angosta, que por una limitación del navegador sin
-cabeza mide 500 px de viewport y no 390, así que NO informes desbordes de ancho; 3-ficha.png: la
+2-catalogo-390.png: el catálogo en un teléfono de 390 px de ancho (la franja de la izquierda;
+lo que queda a la derecha de los 390 px es fondo de la captura, no del sitio); 3-ficha.png: la
 ficha de un aviso) y el HTML de catalogo.html, ficha.html, ficha2.html y error.html (el
 formulario después de mandar un precio inválido). Trabajá sólo con los archivos de este
 directorio. Mirá las capturas con Read.

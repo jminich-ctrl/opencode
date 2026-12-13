@@ -103,7 +103,7 @@ Kimi corrió después (2026-12-12): 3/3 sobre el defecto, 0/3 en los dos control
 - **El mensaje falso «es del entorno».** Ya no sale cuando la vuelta C5 deja el oráculo idéntico.
 - **Experto de UX/UI en dos capas.** La capa 1, `scripts/revisar-ux.py`, es determinista: entra
   en `revisar_entregable.sh` y no bloquea. La capa 2 es Claude con la rúbrica de Nielsen: 6/8
-  sobre defectos sembrados a ciegas, 6/6 «sin estilos» en la tanda 3, 0 FP.
+  sobre defectos sembrados a ciegas (7/8 con la captura angosta corregida), 6/6 «sin estilos» en la tanda 3, 0 FP.
   [Resultados](experimentos/experto-ux/RESULTADOS.md).
 
 Los tres pasaron por la revisión G2 de Codex, que encontró 13 problemas; están corregidos y cada
@@ -119,17 +119,31 @@ uno tiene su test.
      se puede aplicar, porque la tanda 6 no tiene puntaje.
    - **Lo que sigue es la tanda 9** (punto 4), y antes conviene resolver la compatibilidad de T06a
      en el plan. El G0 adversarial ya la marca.
-2. **Jose lee los planes de ajuste y de unificación** (G0); puede vetar cualquier decisión
-   cerrada por Claude haciendo de Jose.
+2. ~~Jose lee los planes de ajuste y de unificación~~. Hecho el 2026-12-12 por un revisor
+   independiente que hizo de Jose. Firmó A1–A8, U2 y U3; vetó U1, U4, U5 y la línea base de
+   «3 fallas».
+   - **T08: el test de copias del gate estaba rojo en HEAD.** El commit 6108a50 cambió la
+     plantilla y no los ejemplos. Ya está arreglado: las copias tienen el cambio y su
+     `correr-suite.sh` tiene `--fallas-estricto`.
+   - **U4 (Opus por omisión):** revertido. El arquitecto de `escribir-tests.sh` vuelve a ser Ultra
+     por opencode, y `ARQ_MOTOR=claude` queda como opción.
+   - **U1 (el gate como juez):** la tanda 9 es la medición. Si la mutación vuelve a dar rojos falsos
+     en 2 o más olas, pasa a aviso.
+   - **U5:** la tabla de METODO.md ya no dice «funciona»; registra el 2/16 de la tanda 8.
+   - **Línea base:** se corre la suite completa antes de cada commit, no un subconjunto. El rojo
+     de T08 se escapó por correr un subconjunto.
+   - Los estados de los dos PLAN.md quedaron al día.
 3. **Sin medir todavía**: si los arreglos v4 ayudan con un ejecutor más débil que Lightning; las
    muestras independientes del ejecutor cuando el reintento lineal se estanca; la vuelta al
    arquitecto por mutantes vivos (C5 de U03), que sólo se ejercitó con agentes falsos; y las
    ideas 2 y 3 de Groovinads, adoptadas como texto.
-4. **Tanda 9**: el pipeline con la mutación de regresión, G0 adversarial y el experto UX
-   informado aparte. Se pre-registra antes de lanzar.
-5. **Genericidad**: un tercer proyecto de otro tipo (no web de clasificados ni juego), con un
-   juez escrito por alguien que no conozca el método.
-6. **Conocido, sin arreglar**: `mutar.py` parte por espacios las rutas de archivo; un
-   `src/mi modulo.py` queda sin mutar y se informa ⊘ (revisión G2 de Codex, preexistente).
-7. **El desborde en el teléfono** no se puede medir: Chrome sin cabeza no baja de 500 px. Hace
-   falta emular el dispositivo.
+4. **Tanda 9**: pre-registrada (`experimentos/preregistro-tanda9.md`), en curso desde el
+   2026-12-12.
+5. **Genericidad**: pre-registrada (`experimentos/preregistro-genericidad.md`). El proyecto es
+   un CLI de gastos compartidos y tiene un juez ciego de 21 chequeos, calibrado: 21/21 con la
+   referencia, 0/21 vacío, y 19 y 20 con las variantes rotas. Arranca sola cuando termina la
+   tanda 9.
+6. ~~Rutas con espacios en `mutar.py`~~ resuelto el 2026-12-12 (`git diff -z` y `ARCHIVOS`, una
+   ruta por línea).
+7. ~~El desborde en el teléfono~~ resuelto el 2026-12-12: `capturar.sh` lo mide con un `iframe`
+   de 390 px del mismo origen, y la capa 2 sube a 7/8 sobre los sembrados.

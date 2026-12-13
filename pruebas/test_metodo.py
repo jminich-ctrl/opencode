@@ -8758,6 +8758,8 @@ class TestElGateNoCastigaNadaQueElAgenteNoHayaLeido(unittest.TestCase):
     # Rojos que NO son del agente: fallas del método, del entorno o del plan. El agente no
     # puede hacer nada con ellos y no tienen por qué estar en AGENTS.md.
     DEL_METODO = (
+        # Un límite del gate, no una regla para el agente: no sabe juzgar rutas con espacios.
+        "hay rutas con espacios",
         "el entorno se movió",
         "falta el corredor",
         "falta scripts/_corredor.sh",

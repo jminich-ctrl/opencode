@@ -331,8 +331,14 @@ archivos_de_la_tarea() {
   # por eso, y este lector no depende de que el paso 0 haya corrido. Es `awk` y no `head -1`
   # porque `head` cierra el pipe y con `pipefail` la función volvería con el rc de un `sed`
   # muerto por SIGPIPE: el arreglo no puede traer su propio modo de falla.
-  sed -n 's/^\*\*Archivos que podés tocar:\*\* *//p' "tareas/${TAREA:-}"-*.md 2>/dev/null \
-    | awk 'NR == 1' | tr ',' '\n' | grep -oE '[A-Za-z0-9_./-]+(\.[A-Za-z0-9]+|/)' | sort -u
+  campo_archivos | awk 'NR == 1' | tr ',' '\n' | grep -oE '[A-Za-z0-9_./-]+(\.[A-Za-z0-9]+|/)' | sort -u
+}
+
+# Las líneas del campo, crudas: el único lector, que usan `archivos_de_la_tarea` y el rojo de
+# rutas con espacios. Dos lectores del mismo campo se arreglan de a uno. Cada uso acota a la
+# primera línea con `awk 'NR == 1'`, a la vista.
+campo_archivos() {
+  sed -n 's/^\*\*Archivos que podés tocar:\*\* *//p' "tareas/${TAREA:-}"-*.md 2>/dev/null
 }
 
 # ¿Este archivo está dentro de lo que la tarea declara? Mismo criterio que el paso 2: un
@@ -706,6 +712,21 @@ else
   # cambió nada porque el paso 2 nunca lo había usado. Un arreglo que vive en un hermano y no
   # en el otro — por sexta vez en este repo.
   PERMITIDOS="$(archivos_de_la_tarea)"
+  # Rutas con espacios: el lector del alcance parte la línea de «Archivos que podés tocar» por
+  # espacios, y varios pasos recorren listas con `for f in $LISTA`. Declarar `src/mi modulo.py`
+  # daba los permisos `src/` y `modulo.py`, y eso habilitaba cualquier archivo de src/ (revisión
+  # G2 de Codex, 2026-12-12). No se soportan: se dice en rojo en vez de juzgar mal en silencio.
+  CON_ESPACIOS="$(git diff --name-only -z --relative "$BASE_REF" 2>/dev/null | tr '\0' '\n'; git ls-files -z --others --exclude-standard | tr '\0' '\n')"
+  CON_ESPACIOS="$(printf '%s\n' "$CON_ESPACIOS" | grep -vE "$INFRA" | grep ' ' || true)"
+  # Y en la declaración: un elemento de la lista (separada por comas) que tiene un espacio y
+  # termina como una ruta.
+  DECL_ESPACIOS="$(campo_archivos | awk 'NR == 1' | tr ',' '\n' | sed 's/^[[:space:]`]*//; s/[[:space:]`]*$//' | grep ' ' \
+    | grep -E '\.[A-Za-z0-9]+$|/$' || true)"
+  [ -n "$DECL_ESPACIOS" ] && CON_ESPACIOS="$(printf '%s\n%s' "$CON_ESPACIOS" "$DECL_ESPACIOS" | grep . || true)"
+  if [ -n "$CON_ESPACIOS" ]; then
+    rojo "hay rutas con espacios, y el gate no las juzga bien: renombralas"
+    printf '%s\n' "$CON_ESPACIOS" | sed 's/^/     → /'
+  fi
   if [ -n "${TAREA:-}" ] && [ -z "$PERMITIDOS" ]; then
     rojo "la tarea $TAREA no declara \"Archivos que podés tocar\": sin alcance no hay gate"
   elif [ -z "${TAREA:-}" ]; then
@@ -1093,15 +1114,23 @@ if [ -n "${TAREA:-}" ] && [ "${FALLOS:-0}" = "0" ]; then
   else
     RUTA_M="$(echo "$ESPERADO_M" | cut -d' ' -f1)"
     CLASE_M="$(echo "$ESPERADO_M" | cut -d' ' -f2)"
-    CODIGO_M="$(for f in $PY_MUT; do dirname "$f"; done | sort -u | paste -sd, -)"
+    CODIGO_M="$(printf '%s\n' "$PY_MUT" | while IFS= read -r f; do dirname "$f"; done | sort -u | paste -sd, -)"
     # `ARCHIVOS` y no sólo `CODIGO`: una tarea que CREA su implementación deja el archivo
     # sin trackear, y `git diff` no lo lista. Nombrarlos es lo único que hace que un archivo
     # nuevo se mute, y crear el archivo es el caso más común.
-    SAL_M="$(BASE=HEAD CODIGO="$CODIGO_M" ARCHIVOS="$(printf '%s ' $PY_MUT)" \
+    SAL_M="$(BASE=HEAD CODIGO="$CODIGO_M" ARCHIVOS="$PY_MUT"$'\n' \
              SUITE="bash scripts/correr-suite.sh \"$RUTA_M::$CLASE_M\"" \
+             SUITE_REGRESION="bash scripts/correr-suite.sh --fallas-estricto" \
              "${PY_PROYECTO:-python3}" "$MUT" 2>&1)"; RC_M=$?
     case "$RC_M" in
-      0) verde "los mutantes de esta implementación mueren: $CLASE_M distingue el cambio" ;;
+      0) if printf '%s\n' "$SAL_M" | grep -q 'lo mata '; then
+           # Testigo: cuáles murieron por un test que YA pasaba y no por la clase de la tarea.
+           # Sin nombrarlo, «mueren» no diría quién los mató (pre-registro mutacion-regresion).
+           verde "los mutantes de esta implementación mueren: $CLASE_M, o un test que ya pasaba"
+           printf '%s\n' "$SAL_M" | grep 'lo mata ' | sed 's/^ */     /'
+         else
+           verde "los mutantes de esta implementación mueren: $CLASE_M distingue el cambio"
+         fi ;;
       # El 2 de mutar.py son cuatro motivos: tres «no había mutantes» (legítimos) y el tope
       # inválido, que es configuración y no puede salir verde.
       2) if printf '%s\n' "$SAL_M" | grep -qE 'no hay código Python cambiado que mutar|el diff no tiene nada que mutar con provecho|no quedó ningún mutante con efecto'; then
@@ -1119,10 +1148,10 @@ if [ -n "${TAREA:-}" ] && [ "${FALLOS:-0}" = "0" ]; then
       # Lo que NO puede decir es «cubre esas líneas»: eso sería afirmar lo contrario de lo
       # que acabó de medir, y hay un test que lo prohíbe.
       3) rojo "sobreviven mutantes, y hay líneas que $CLASE_M NO EJECUTA"
-         printf '%s\n' "$SAL_M" | grep '→' | sed 's/^/     /'
+         printf '%s\n' "$SAL_M" | grep -E '→|lo mata ' | sed 's/^/     /'
          echo "     Si mockeás lo que esta tarea define, estás reemplazando lo que vino a probar." ;;
       1) rojo "sobreviven mutantes: $CLASE_M cubre esas líneas y no verifica su comportamiento"
-         printf '%s\n' "$SAL_M" | grep '→' | sed 's/^/     /' ;;
+         printf '%s\n' "$SAL_M" | grep -E '→|lo mata ' | sed 's/^/     /' ;;
       *) vacuo "mutar.py no pudo correr (código $RC_M)"
          printf '%s\n' "$SAL_M" | sed 's/^/     /' ;;
     esac
