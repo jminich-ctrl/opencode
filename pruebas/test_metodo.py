@@ -21064,6 +21064,60 @@ class TestUnTestNoPuedeObligarUnContratoQueElEnunciadoNoDeclara(unittest.TestCas
                          f"sin esquema tiene que ser ⊘, no un veredicto:\n{r.stdout}")
         self.assertIn("no afirma nada", r.stdout, f"\n{r.stdout}")
 
+    def otra_tarea(self, d, nombre, depende, texto):
+        """Escribe otra tarea del plan, con su línea «Depende de» y un texto."""
+        (d / "tareas" / nombre).write_text(
+            f"# {nombre[:3]}\n\n**Estado:** hecha\n**Depende de:** {depende}\n\n{texto}\n")
+
+    def depende_de(self, d, depende, texto=""):
+        t = d / "tareas" / "T01-cosa.md"
+        t.write_text(t.read_text().replace("**Depende de:** —", f"**Depende de:** {depende}")
+                     + texto)
+
+    def test_una_clave_que_declara_la_tarea_que_el_enunciado_hereda_no_se_marca(self):
+        """Tanda 10, ola 1, brazo UU: T07a dice «Todo lo de T06a sigue valiendo», T06a declara
+        `foto_url`, y el chequeo dio punto muerto sobre un test correcto. Acá T01 hereda de
+        T02, que a su vez dice que lo de T03 sigue valiendo, y T03 declara la clave."""
+        d = self.proyecto("def f() -> dict:\n    \"\"\"Devuelve el aviso.\"\"\"",
+                          "def test_f():\n    assert f() == {'foto_url': 'x'}\n")
+        self.depende_de(d, "T02", "\n- Todo lo de T02 sigue valiendo.\n")
+        self.otra_tarea(d, "T02-medio.md", "T03", "Agrega el listado; lo de T03 sigue valiendo.")
+        self.otra_tarea(d, "T03-base.md", "—", "Cada aviso tiene `foto_url`.")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 0,
+                         f"acusó una clave que declara lo heredado:\n{r.stdout}{r.stderr}")
+
+    def test_depender_de_una_tarea_sin_nombrarla_no_hereda_su_contrato(self):
+        """El par, con la forma de T21 de clasificados: «Depende de: T20» y nada más, y T20
+        nombra la clave. Depender no es heredar el contrato: sigue marcada."""
+        d = self.proyecto("def f() -> dict:\n    \"\"\"Devuelve el aviso.\"\"\"",
+                          "def test_f():\n    assert f() == {'foto_url': 'x'}\n")
+        self.depende_de(d, "T02")
+        self.otra_tarea(d, "T02-medio.md", "—", "Cada aviso tiene `foto_url`.")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+        self.assertIn("foto_url", r.stdout, r.stdout)
+
+    def test_la_linea_depende_de_con_sangria_tampoco_hereda(self):
+        """G2 de Ultra: con la línea sangrada o en una lista, la regex no la quitaba y el
+        `T02` de esa línea se leía como herencia."""
+        d = self.proyecto("def f() -> dict:\n    \"\"\"Devuelve el aviso.\"\"\"",
+                          "def test_f():\n    assert f() == {'foto_url': 'x'}\n")
+        t = d / "tareas" / "T01-cosa.md"
+        t.write_text(t.read_text().replace("**Depende de:** —", "  - **Depende de:** T02"))
+        self.otra_tarea(d, "T02-medio.md", "—", "Cada aviso tiene `foto_url`.")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+
+    def test_tareas_que_se_nombran_en_ciclo_no_cuelgan_el_chequeo(self):
+        """Dos enunciados que se nombran entre sí no dejan el chequeo dando vueltas."""
+        d = self.proyecto("def f() -> dict:\n    \"\"\"Devuelve algo.\"\"\"",
+                          "def test_f():\n    assert f() == {'inventada': 1}\n")
+        self.depende_de(d, "—", "\nLo de T02 sigue valiendo.\n")
+        self.otra_tarea(d, "T02-otra.md", "—", "Lo de T01 sigue valiendo.")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+
     def test_un_in_sobre_una_coleccion_no_es_un_contrato(self):
         """`assert "x" in algo` no dice que `algo` sea un dict: puede ser un set o una lista,
         y entonces lo de la izquierda no es una clave. Lo midió T06b, cuyo test siembra

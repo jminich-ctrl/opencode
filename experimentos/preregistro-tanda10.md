@@ -106,3 +106,41 @@ de otra familia: 24 hallazgos en tres partes.
 en una línea, con la ruta entre backticks y con los verbos que se midieron. Se acota a propósito
 a la forma observada, en 4 de 4 casos, sin falsos positivos en 17 planes, porque la regla no puede
 ser más ancha que el defecto. Si aparece otra forma, se agrega con su par.
+
+## Durante la corrida (ola 1)
+
+- **Objetor ⊘ en los dos brazos:** HTTP 404 de NVIDIA a los 62 s, a la vez; Kimi respondió
+  bien a una prueba mínima minutos después. Por la regla de arriba, la ola cuenta y se informa.
+- **US, detención en T06a (etapa de tests), clase (c):** Super cambió `tests/test_vistas.py`
+  y `tests/test_web_avisos.py` sin la línea «- Corregí …» que el rechazo le daba escrita;
+  sus decisiones son de diseño y ninguna nombra los tests viejos. Rojo verdadero.
+- **UU, T05 + T06a + T06b integradas: primera vez que T06a se integra** (0/19 en el banco).
+  Detención en T07a, clase **(a), rojo falso del método**: `_contrato.py` acusó `titulo`,
+  `descripcion`, `precio_centavos` y `foto_url` como contrato inventado. T07a dice «Todo lo de
+  T06a sigue valiendo» y T06a las declara, pero el chequeo leía sólo el enunciado propio, y
+  el proyecto crea su tabla en Python, no en una migración, así que tampoco eran columna.
+  Arreglo (en main, no en el worktree congelado de la tanda): el chequeo suma el texto de las
+  tareas que el enunciado NOMBRA en su cuerpo, con la misma regla hacia atrás. No la línea
+  «Depende de»: seguir todas las dependencias se comía T21 de clasificados, hallazgo
+  verificado a mano (T20 nombra `message_id` sólo como parámetro). Par discriminante, brazo
+  nulo (falla el caso nuevo), y sobre el test real de T07a: viejo rc=1, nuevo rc=0. G2 de
+  Ultra: 3 hallazgos; arreglado el de la línea «Depende de» con sangría; descartados el
+  archivo sin guión (el plan nombra `TNN-tema.md`) y dos archivos con el mismo ID (no se vio
+  nunca; el efecto sería sólo más permisivo), aceptado como límite.
+- **Puntaje de la ola 1:** UU 4/16, US 2/16.
+
+## Durante la corrida (ola 2)
+
+- **Objetor:** corrió en los dos brazos (Kimi, 3 objeciones en UU).
+- **UU, G0 rojo tras 8 vueltas, clase (a), el método no transmite su regla:** la objeción 1 de
+  Kimi vio bien el conflicto (los tests heredados contradicen T06a) y recomendó lo que el
+  método no puede correr: «una etapa explícita de actualización de los tests heredados» antes
+  de T06a. Ultra la creó (T05b/T05c, sólo tests viejos), y el validador le dijo «intocable,
+  insatisfacible» y «pendiente con su código commiteado», sin decir el camino del método: que
+  los corrige el arquitecto de T06a al escribir sus tests, anotándolo. Ocho vueltas oscilando
+  entre armar y desarmar esa tarea. Arreglos (en main): el pedido al objetor dice la regla, y
+  el mensaje de «intocable» sobre un test dice el camino.
+- **US, detención en T06a (etapa de tests), clase (c):** igual que en la ola 1, Super cambió
+  `tests/test_vistas.py` sin la línea «- Corregí …»; después no escribió la clase, y el tercer
+  intento no trazó ningún ítem del contrato. Rojo verdadero.
+- **Puntaje de la ola 2:** UU 2/16 (nada integrado, G0 rojo); US 2/16 (T05 integrada).

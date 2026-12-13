@@ -162,6 +162,42 @@ def columnas_del_esquema(proyecto):
     return cols
 
 
+# Con sangría también (G2 de Ultra): una línea «Depende de» que no se quita haría heredar.
+DEPENDE = re.compile(r"^[ \t>*-]*\*\*Depende de:\*\*.*$", re.M)
+ID_TAREA = re.compile(r"\bT\d+[a-z]?\b")
+
+
+def enunciado_con_lo_que_hereda(tarea):
+    """El texto de la tarea y el de las tareas que su texto NOMBRA, con la misma regla.
+
+    Medido el 2026-12-13 en la tanda 10 (ola 1, brazo UU): T07a dice «Todo lo de T06a sigue
+    valiendo», y su test arma avisos con `titulo`, `descripcion`, `precio_centavos` y
+    `foto_url`. Las cuatro las declara T06a, pero este chequeo leía sólo el enunciado propio,
+    y como el proyecto crea su tabla en Python y no en una migración, tampoco eran columna.
+    Dos rechazos y punto muerto sobre un test correcto.
+
+    Cuenta lo que el enunciado nombra en su TEXTO, no la línea «**Depende de:**». Seguir
+    todas las dependencias es más ancho que el defecto: T21 de clasificados depende de T20,
+    que nombra `message_id` sólo como parámetro de `get_message`, y su test obliga esa clave
+    en un dict que ningún enunciado declara —hallazgo verificado a mano que se perdía—.
+    Depender de una tarea no es heredar su contrato; decir «lo de T06a sigue valiendo», sí.
+    """
+    vistos, textos, pendientes = set(), [], [tarea]
+    while pendientes:
+        t = pendientes.pop()
+        if t in vistos or not t.is_file():
+            continue
+        vistos.add(t)
+        texto = t.read_text()
+        textos.append(texto)
+        propio = ID_TAREA.match(t.name)
+        for ident in sorted(set(ID_TAREA.findall(DEPENDE.sub("", texto)))):
+            if propio and ident == propio.group(0):
+                continue
+            pendientes.extend(sorted(t.parent.glob(f"{ident}-*.md")))
+    return "\n".join(textos)
+
+
 def main(ruta_test, ruta_tarea, proyecto="."):
     test = pathlib.Path(ruta_test)
     tarea = pathlib.Path(ruta_tarea)
@@ -178,7 +214,7 @@ def main(ruta_test, ruta_tarea, proyecto="."):
     claves = claves_que_obliga(test.read_text())
     if not claves:
         return 0
-    enunciado = sin_tildes(tarea.read_text())
+    enunciado = sin_tildes(enunciado_con_lo_que_hereda(tarea))
     # Nombradas en el enunciado, en cualquier parte: entre backticks, en una firma, en prosa.
     # No se exige una forma porque lo que se mide es si la PALABRA está, no cómo se escribió.
     columnas = columnas_del_esquema(proyecto)
@@ -196,7 +232,7 @@ def main(ruta_test, ruta_tarea, proyecto="."):
     print("     " + ", ".join(inventadas[:12]))
     print("     El contrato lo está inventando el test, y una vez aceptado lo obliga para")
     print("     siempre: toda implementación tiene que adivinar ese mapeo exacto. Lo declara")
-    print(f"     el enunciado ({tarea.name}), no el que escribe el test.")
+    print(f"     el enunciado ({tarea.name}, o una tarea que nombra), no el que escribe el test.")
     return 1
 
 

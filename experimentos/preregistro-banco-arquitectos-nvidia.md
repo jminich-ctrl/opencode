@@ -67,8 +67,8 @@ dos modelos que integran 1 de 2.
 
 ## Resultado (2026-12-13)
 
-**T06a integrada: 0 de 18 corridas terminadas.** Kimi y Inkling siguen en su k = 2, pero ya no
-pueden llegar a 2 de 2 porque su k = 1 fue «no». El juez dio 2/16 en todas, que es la línea de
+**T06a integrada: 0 de 20 corridas** (las 20 terminaron; Kimi e Inkling k = 2 cerraron después
+de la decisión y no la cambian). El juez dio 2/16 en todas, que es la línea de
 base del punto de partida.
 
 | modelo | k1 | k2 |
@@ -79,8 +79,8 @@ base del punto de partida.
 | Lightning 30B | (c) reescribió el enunciado | (b) su referencia rompe `tests/test_vistas.py` |
 | Nano Omni 30B | (c) reescribió el enunciado | (a) de diagnóstico, y después (c): ver abajo |
 | Laguna XS 2.1 | (c) oráculo | (a) decisiones en el medio del enunciado, rechazadas como texto cambiado |
-| Kimi K3.1 Pro | (c) tras 12 cortes de plataforma, 11119 s | en curso, con cortes 503 |
-| Inkling 2 small | cortado por tiempo, 14401 s | en curso |
+| Kimi K3.1 Pro | (c) tras 12 cortes de plataforma, 11119 s | (c) tras 13 cortes seguidos, el último de plataforma, 6289 s |
+| Inkling 2 small | cortado por tiempo, 14401 s | cortado por tiempo, 14402 s |
 
 MiniMax, Mistral y Step quedan **sin medir**, no malos.
 
