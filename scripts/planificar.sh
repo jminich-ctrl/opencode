@@ -191,11 +191,60 @@ EOF_FUERA
   fi
 }
 
+# Dos enunciados con el mismo ID: el validador pide uno por tarea, y el arquitecto no tiene
+# herramienta para borrar (FORMA.md, regla 15), así que ese rojo no tiene salida para él.
+# Medido el 2026-12-13 en la genericidad m3 (ola 3): `T02-cuentas.md` y
+# `T02-saldos-liquidar.md`, lo mismo con T03 y T01, seis vueltas cada uno y G0 rojo. Se
+# conserva el que nombra PLAN.md (si nombra uno solo), si no el que ya estaba commiteado, si
+# no el primero que se escribió; los otros, sólo si son nuevos de esta sesión, se apartan.
+apartar_enunciados_repetidos() {
+  local tid f conserva n destino="" apartados=""
+  for tid in $(ls "$BASE/tareas" 2>/dev/null | sed -nE 's/^(T[0-9]+[a-z]?)-.*\.md$/\1/p' | sort | uniq -d); do
+    conserva=""; n=0
+    for f in "$BASE/tareas/$tid"-*.md; do
+      grep -qF "${f##*/}" "$BASE/PLAN.md" 2>/dev/null && { n=$((n + 1)); conserva="$f"; }
+    done
+    [ "$n" = 1 ] || conserva=""
+    if [ -z "$conserva" ]; then
+      n=0
+      for f in "$BASE/tareas/$tid"-*.md; do
+        git -C "$BASE" cat-file -e "HEAD:./tareas/${f##*/}" 2>/dev/null && { n=$((n + 1)); conserva="$f"; }
+      done
+      [ "$n" = 1 ] || conserva=""
+    fi
+    [ -n "$conserva" ] || conserva="$(ls -tr "$BASE/tareas/$tid"-*.md | head -1)"
+    for f in "$BASE/tareas/$tid"-*.md; do
+      [ "$f" = "$conserva" ] && continue
+      git -C "$BASE" cat-file -e "HEAD:./tareas/${f##*/}" 2>/dev/null && continue
+      if [ -z "$destino" ]; then
+        APARTADOS_N=$((APARTADOS_N + 1))
+        destino="$BASE/.fuera-del-plan/$(date -u +%Y%m%dT%H%M%SZ)-$$-$APARTADOS_N/tareas"
+        mkdir -p "$destino"
+      fi
+      git -C "$BASE" rm -q --cached -- "tareas/${f##*/}" 2>/dev/null
+      mv "$f" "$destino/"
+      apartados="$apartados ${f##*/} (quedó ${conserva##*/})"
+    done
+  done
+  if [ -n "$apartados" ]; then
+    local excluir
+    excluir="$(git -C "$BASE" rev-parse --path-format=absolute --git-path info/exclude 2>/dev/null)"
+    if [ -n "$excluir" ]; then
+      mkdir -p "$(dirname "$excluir")"
+      grep -qxF '.fuera-del-plan/' "$excluir" 2>/dev/null || echo '.fuera-del-plan/' >> "$excluir"
+    fi
+    AVISO_REPETIDOS="había más de un enunciado con el mismo ID; aparté en ${destino#"$BASE"/}:$apartados. Si era otra tarea, escribila con un ID propio (por ejemplo T02b) y su fila en las dos tablas."
+    echo "  ⚠ $AVISO_REPETIDOS"
+  fi
+}
+
 # Revisa el plan y deja en PROBLEMAS lo que el arquitecto tiene que arreglar.
 # Los arreglos mecánicos se aplican primero: no gastan una vuelta del modelo.
 revisar() {
   PROBLEMAS=""
   apartar_fuera_del_plan
+  AVISO_REPETIDOS=""
+  apartar_enunciados_repetidos
   [ -s "$BASE/PLAN.md" ] || { PROBLEMAS="No escribiste PLAN.md."; return; }
   local n_tareas
   n_tareas="$(ls "$BASE"/tareas/T*.md 2>/dev/null | wc -l | xargs)"
@@ -244,6 +293,12 @@ revisar() {
   # defecto del plan y no se le pide al arquitecto que lo arregle.
   PROBLEMAS="$( { echo "$forma"; echo "$cobertura"; echo "$etapas"; echo "$cruce"; echo "$objeciones"; } \
                 | grep '✗' | sed 's/^ *✗ *//' || true)"
+  # Si quedan rojos, el arquitecto vuelve: que sepa qué enunciado se apartó y por qué. Si el
+  # plan ya valida, no es un rojo: queda el aviso en el log.
+  if [ -n "$PROBLEMAS" ] && [ -n "$AVISO_REPETIDOS" ]; then
+    PROBLEMAS="$PROBLEMAS
+$AVISO_REPETIDOS"
+  fi
 }
 
 # ── HABLÓ Y NO ESCRIBIÓ

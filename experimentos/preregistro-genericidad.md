@@ -151,3 +151,25 @@ los arreglos de la tanda 9 y del banco ya en el método congelado.
   intento siguiente Lightning dejó `src/cuentas.py.orig` y `src/cuentas.py.bak2` fuera del
   alcance, con los reintentos agotados. Clase **(c), ejecutor**: el chequeo de alcance es
   correcto. El juez da 0/21 porque sin T03 no existe `src.gastos`, el punto de entrada.
+- **Ola 3: 0/21, G0 rojo tras 8 vueltas.** Dominan dos rojos:
+  - **(a) «T0x tiene más de un archivo»,** 6 veces por cada una de T01, T02 y T03: Ultra
+    escribió dos enunciados con el mismo ID (`T02-cuentas.md` y `T02-saldos-liquidar.md`), y
+    el arquitecto no tiene herramienta para borrar (FORMA, regla 15). Un rojo sin salida.
+  - **(c) Cabeceras como secciones,** 4 veces: `## Estado` en vez de `**Estado:**`. El
+    mensaje y FORMA dicen la forma.
+- **Arreglo de la (a), hecho:** `planificar.sh` aparta los enunciados repetidos nuevos de la
+  sesión. Conserva el que nombra PLAN.md, si no el commiteado, si no el primero escrito, y le
+  dice al arquitecto qué apartó y que una tarea distinta lleva un ID propio. Brazo nulo:
+  reproduce la falla de la ola 3, rojo «más de un archivo» dos veces, punto muerto y G0 rojo.
+  Con el arreglo el plan valida y el commiteado queda. G2 de Ultra: «`T01-*.md` toma
+  `T01a-z.md`», falso, verificado con archivos; nada más.
+
+### Resultado de la medición 3
+
+0/21 en las 3 olas, sobre el método `30db2e1`. Detenciones: (a) 3, (c) 3.
+
+- **(a):** el test compartido, los enunciados repetidos, y una ya arreglada (tarea de test).
+- **(c):** el requisito sin fila, los respaldos de Lightning y las cabeceras como secciones.
+
+Los arreglos (a) están en main. La genericidad se vuelve a medir con el método que los trae,
+después de la tanda 11.

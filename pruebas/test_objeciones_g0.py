@@ -306,6 +306,7 @@ class TestPlanificarRespondeLasObjeciones(unittest.TestCase):
                   'echo "$*" >> "$MARCAS/arquitecto"\n'
                   '[ "${ESCRIBE_CODIGO:-0}" = 1 ] && mkdir -p src && echo "x = 1" > src/intruso.py '
                   '&& echo "y = 2" > "src/con espacio.py" && echo "agregado" >> AGENTS.md\n'
+                  '[ "${REPITE_ENUNCIADO:-0}" = 1 ] && cp "$(ls tareas/T01a-*.md | head -1)" tareas/T01a-repetido.md\n'
                   'case "$*" in *OBJECIONES-G0.md*)\n'
                   '  [ "${RESPONDE:-1}" = 1 ] && sed -i.bak '
                   '"s/^1\\. pendiente$/1. acepto: agregué el archivo a la tarea en el plan/; '
@@ -371,6 +372,22 @@ class TestPlanificarRespondeLasObjeciones(unittest.TestCase):
         self.assertEqual(len(list((self.proy / ".fuera-del-plan").glob("*/src/con espacio.py"))), 1)
         self.assertTrue((self.proy / "notas-de-la-persona.txt").exists())
         self.assertNotIn("notas-de-la-persona.txt", salida)
+        self.assertIn("el plan está escrito y valida", salida)
+
+    def test_un_enunciado_repetido_del_arquitecto_se_aparta(self):
+        """Genericidad m3, ola 3: dos enunciados con el mismo ID, seis vueltas de «T02 tiene más
+        de un archivo», y el arquitecto sin herramienta para borrar (FORMA, regla 15). El nuevo
+        se aparta; el que estaba commiteado queda."""
+        original = sorted((self.proy / "tareas").glob("T01a-*.md"))
+        self.assertEqual(len(original), 1)
+        r = self.planificar(REPITE_ENUNCIADO="1")
+        salida = r.stdout + r.stderr
+        self.assertIn("había más de un enunciado con el mismo ID", salida, salida[-3000:])
+        self.assertIn("T01a-repetido.md", salida)
+        self.assertFalse((self.proy / "tareas" / "T01a-repetido.md").exists())
+        self.assertTrue(original[0].exists(), "el commiteado no se toca")
+        self.assertEqual(len(list((self.proy / ".fuera-del-plan").glob("*/tareas/T01a-repetido.md"))), 1)
+        self.assertNotIn("tiene más de un archivo", salida)
         self.assertIn("el plan está escrito y valida", salida)
 
     def test_si_el_arquitecto_no_responde_g0_es_rojo(self):
