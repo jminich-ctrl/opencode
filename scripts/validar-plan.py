@@ -663,10 +663,26 @@ ENTREGA = re.compile(r"\b(?:versiona|commitea|entrega|incluye en el repo)", re.I
 IMPERATIVO = re.compile(r"\b(?:escribí|creá|generá|agregá|armá|guardá|dejá)\b", re.I)
 
 
-def se_escribe_al_correr(r, pedido):
-    """True si `r` es un archivo de datos que el pedido describe como salida del código al correr."""
+OMISION = re.compile(r"\b(?:default|por omisión|por defecto|predeterminad[oa])\b", re.I)
+
+
+def es_valor_por_omision(r, pedido):
+    """True si `r` es un archivo de datos que el pedido sólo nombra como valor por omisión de
+    algo (una opción, una ruta configurable): el programa lo lee o lo crea al correr, y no hay
+    tarea que lo tenga que escribir.
+
+    Genericidad, 2026-12-13: el CLI de gastos decía «`--datos RUTA` (default: `gastos.json` en
+    cwd)» y el validador lo leyó como un archivo que nadie escribe. El arquitecto gastó la vuelta
+    entera en ese rojo falso y el plan quedó en punto muerto en las tres olas."""
     if r.rsplit(".", 1)[-1].lower() not in DATOS_DE_CORRIDA:
         return False
+    oraciones = _oraciones_con(r, pedido)
+    return bool(oraciones) and all(OMISION.search(o) and not IMPERATIVO.search(o)
+                                   and not ENTREGA.search(o) for o in oraciones)
+
+
+def _oraciones_con(r, pedido):
+    """Las oraciones del pedido que nombran `r` entre backticks."""
     oraciones = []
     # El fin de oración es un punto seguido de espacio, un párrafo nuevo o un ítem de lista: el
     # punto de `cosa.py` no corta, y un salto de línea dentro de la oración tampoco («Cuando
@@ -678,6 +694,14 @@ def se_escribe_al_correr(r, pedido):
         ini = max(c for c in cortes if c <= m.start())
         fin = min(c for c in cortes if c >= m.end())
         oraciones.append(pedido[ini:fin])
+    return oraciones
+
+
+def se_escribe_al_correr(r, pedido):
+    """True si `r` es un archivo de datos que el pedido describe como salida del código al correr."""
+    if r.rsplit(".", 1)[-1].lower() not in DATOS_DE_CORRIDA:
+        return False
+    oraciones = _oraciones_con(r, pedido)
     return bool(oraciones) and all(TERCERA.search(o) and EJECUCION.search(o) and not
                                    ENTREGA.search(o) and not IMPERATIVO.search(o) for o in oraciones)
 
@@ -761,7 +785,7 @@ for tid in sorted(set(tareas) & set(en_disco)):
         # tabla de tests— lo resuelve sin mirar el disco.
         if ya_existe(r, pedido):
             continue
-        if se_escribe_al_correr(r, pedido):
+        if se_escribe_al_correr(r, pedido) or es_valor_por_omision(r, pedido):
             continue
         errores.append(f"{arch.name} le pide escribir «{r}», y no está en su alcance ni en "
                        f"el de ninguna otra tarea: nadie lo va a escribir")

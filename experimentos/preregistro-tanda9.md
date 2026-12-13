@@ -121,3 +121,38 @@ cambian un test viejo y no lo anotan, aun con el motivo exacto en el reintento. 
 definición. Pero la repetición entre familias apunta a que el pedido podría hacerlo mecánico:
 darle la línea literal que tiene que agregar. Va como candidato al próximo arreglo, después del
 banco.
+
+### Ola 3 (2026-12-13): UU 2/16, US 2/16
+
+- **UU, clase (b).** El plan no salió del G0: lo cortó el validador después de 8 vueltas. Para
+  responder la objeción («que alguien actualice los tests viejos antes de T06a»), el arquitecto
+  creó una tarea T03b que edita `tests/test_vistas.py` y `tests/test_web_avisos.py`. El método no
+  lo permite: un test viejo se corrige anotándolo en la tarea que lo contradice. El validador lo
+  atajó bien y el arquitecto no convergió. Es un defecto de plan inducido por la objeción, y el
+  arreglo propuesto no cabe en el método.
+- **US, clase (c).** El oráculo se aceptó al cuarto intento. El paso 4b dio rojo con mutantes vivos y
+  la vuelta al arquitecto dejó el mismo oráculo: es el mismo patrón que la ola 1 UU.
+
+## Veredicto (2026-12-13)
+
+- **Puntajes:** las 6 olas dieron 2/16, con mediana 2/16 en cada brazo. **Ningún brazo califica.**
+- **Predicción 1 (sin rojos falsos que detengan una ola): se cumple.** El diagnóstico falso de
+  entorno de la ola 1 UU no fue la detención, y ya está arreglado (`parte_del_gate`).
+- **Predicción 2 (el G0 marca T06a en al menos 3 de 6): se cumple, 6/6.** El arquitecto aceptó
+  todas las objeciones.
+- **Predicción 3 (al menos 4 de 6 pasan T06a): falla, 0/6.**
+- **Predicción 4 (la mediana sube): falla.**
+- **Detenciones:** (a) 0, (b) 1, (c) 5.
+  - Las (c) son de dos formas:
+    - tres por un oráculo que no pasa su propia validación: cambia tests viejos sin anotarlo o no
+      cubre el contrato;
+    - dos por mutantes vivos en el HTML del formulario, con una vuelta al arquitecto que no
+      refuerza el oráculo.
+  - La cláusula del veto U1 no se dispara: los mutantes son genuinos (borrar el botón «Publicar»
+    no lo nota ningún test). No son rojos falsos.
+- **Lo que sigue, por la regla:** el arreglo va a la clase (c), así que no se cambia el gate. Hay
+  dos candidatos:
+  - que el reintento le dé al arquitecto la línea literal de la anotación;
+  - que la vuelta por mutantes le muestre al arquitecto las líneas vivas como ítems a verificar.
+
+  El banco de arquitectos de NVIDIA decide antes si el cuello es el modelo.

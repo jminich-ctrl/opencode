@@ -67,3 +67,31 @@ reparto, saldos y liquidación, y rechaza entradas inválidas. No es web ni jueg
 
 Que sea genérico para otros stacks: es Python, como los otros dos. Que lo sea para proyectos
 grandes: éste tiene tres módulos.
+
+## Medición 1 (2026-12-13): 0/21 en las 3 olas, no cuenta como medición del método
+
+Método congelado en `ae9bee6`, con Kimi como objetor. Ninguna ola llegó a la primera tarea. Dos
+defectos del método, que destapó este dominio, y uno de armado:
+
+- **(a) Rojo falso del validador del plan, olas 1 y 2.** T03 decía «`--datos RUTA` (default:
+  `gastos.json` en cwd)», y `validar-plan.py` lo leyó como «le pide escribir `gastos.json` y nadie
+  lo va a escribir». El arquitecto (Ultra) gastó la segunda vuelta entera en ese rojo: editó T01
+  y quiso editar T03 sin cambios. Los otros dos rojos quedaron iguales y el G0 se detuvo en
+  punto muerto. Esos otros rojos eran genuinos: claves de requisitos que no aparecían en la tabla
+  de tareas, y plantillas sin completar. **Arreglado** en `es_valor_por_omision` de
+  `validar-plan.py`, con un par discriminante en `test_metodo.py`; sin el arreglo, el caso del
+  valor por omisión da rojo.
+- **(a) La documentación decía una cosa y el código otra, ola 3.** El plan pasó el G0 con las
+  objeciones de Kimi (5 aceptadas). Después `correr-todo.sh` en modo autónomo exige
+  `pruebas-de-uso/<clave>.sh` para cada requisito y se detuvo antes de la primera tarea, aunque
+  `EMPEZAR.md` §3c decía que «no hace falta tenerlas todas». **Arreglado en `EMPEZAR.md`**: en
+  modo autónomo sí hacen falta.
+- **De armado, mío haciendo de Jose.** El proyecto no traía pruebas de uso, que según §3c las
+  pone el proyecto. Las escribí en `base/pruebas-de-uso/` (commit 7b125fc), una por clave, a
+  partir del contrato de OBJETIVO.md y no del juez. Calibración: pasan las 6 con la referencia,
+  fallan las 6 sin producto, y pasan con las dos variantes rotas (son pruebas de humo; el detalle
+  lo mide el juez). Además, mi lanzador hacía `checkout main` y la rama de la base es `master`.
+  El juez corre igual sobre el árbol de trabajo.
+
+**Lo que sigue, por la regla:** se re-mide aparte, con k = 3 y el método congelado en el commit
+que trae los dos arreglos.

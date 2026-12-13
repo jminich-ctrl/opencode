@@ -6914,6 +6914,28 @@ class TestValidarPlan(CasoBase):
         self.assertRojo(self.validar(), "nadie tiene asignado cosa_reversa.py",
                         motivo="nadie lo va a escribir")
 
+    def test_el_valor_por_omision_de_una_ruta_de_datos_no_es_un_archivo_a_escribir(self):
+        """Genericidad, 2026-12-13: «`--datos RUTA` (default: `gastos.json` en cwd)» nombra la
+        ruta que el programa usa al correr. Leído como «nadie lo va a escribir», trabó el plan
+        en las tres olas."""
+        t = self.p.dir / "tareas" / "T01-cosa.md"
+        t.write_text(t.read_text().replace(
+            "## Objetivo\n\nQue haya una cosa.",
+            "## Objetivo\n\nQue haya una cosa.\n\n## Contrato\n\n"
+            "- `cosa listar` lista las cosas.\n\n"
+            "Opción global: `--datos RUTA` (default: `gastos.json` en cwd)\n"))
+        self.assertVerde(self.validar(), "gastos.json es el valor por omisión de --datos")
+
+    def test_pedir_escribir_el_archivo_de_datos_sigue_dando_rojo(self):
+        """El par del anterior: el mismo archivo, pedido como entrega, sigue sin dueño."""
+        t = self.p.dir / "tareas" / "T01-cosa.md"
+        t.write_text(t.read_text().replace(
+            "## Objetivo\n\nQue haya una cosa.",
+            "## Objetivo\n\nQue haya una cosa.\n\n## Contrato\n\n"
+            "Escribí `gastos.json` con el grupo de ejemplo por defecto.\n"))
+        self.assertRojo(self.validar(), "pedir escribir gastos.json sin dueño",
+                        motivo="nadie lo va a escribir")
+
     def test_tarea_que_nombra_el_archivo_de_otra_tarea_no_da_rojo(self):
         """Nombrar el módulo de otra tarea es cómo se describe una interfaz."""
         plan = self.p.dir / "PLAN.md"

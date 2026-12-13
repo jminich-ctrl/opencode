@@ -171,7 +171,11 @@ medido: en `ejemplo-clasificados`, dos pruebas de uso de quince líneas encontra
 publicaba una sola ruta y que el frontend no se podía construir, con 73 tests del proyecto en
 verde y el smoke en 0.
 
-No hace falta tenerlas todas desde el día uno. Hace falta que las que no estén **se vean**.
+No hace falta tenerlas todas desde el día uno si corrés a mano: hace falta que las que no
+estén **se vean**. **En modo autónomo (`AUTONOMO_LOCAL=1`) sí hacen falta todas:**
+`correr-todo.sh` corre `verificar-encargo.py --solo-cobertura` antes de la primera tarea, y una
+clave sin prueba lo detiene en rojo. Lo destapó la genericidad (2026-12-13): un proyecto armado
+sin `pruebas-de-uso/` pasó el G0 y se frenó antes de la primera tarea, en las tres olas.
 
 ## 4. Hacé la primera tarea vos
 
