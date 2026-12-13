@@ -159,3 +159,48 @@ ser más ancha que el defecto. Si aparece otra forma, se agrega con su par.
   ver los tests heredados contra T06a; Ultra armó T05a/T05b/T05c para «actualizar» los tests
   viejos, y el validador los rechazó como intocables sin camino. Corre sobre el worktree
   congelado, anterior al arreglo, así que no lo mide.
+
+## Durante la corrida (ola 3, US)
+
+- **US, detención en T06a (implementación), clase (a):** por primera vez Super anotó la
+  corrección y sus tests de T06a se aceptaron. Lightning implementó con una rama por categoría
+  (`" selected" if cat == "movilidad" else ""`), sobrevivieron mutantes dos veces, hubo la
+  única vuelta al arquitecto (Super reforzó el test, aceptado), y la nueva implementación dejó
+  vivos mutantes DISTINTOS (`</select>` antes; `movilidad` y otra comparación después) otras
+  dos veces. Punto muerto. Es (a): el método da una sola vuelta por mutantes aunque haya
+  progreso, y el detector de punto muerto compara la clase del motivo, no el conjunto de
+  mutantes.
+
+## Resultado (2026-12-13)
+
+| ola | UU | US |
+|---|---|---|
+| 1 | 4/16: T05, **T06a**, T06b; (a) contrato heredado en T07a | 2/16: (c) T06a sin anotar |
+| 2 | 2/16: G0 rojo, (a) tarea de tests viejos | 2/16: T05; (c) T06a sin anotar |
+| 3 | 2/16: G0 rojo, la misma (a) | 2/16: T05; (a) vuelta por mutantes única |
+
+Objetor: ⊘ en la ola 1 (404 de NVIDIA), corrió en las olas 2 y 3.
+
+**Predicciones:**
+
+1. **Ninguna (a) de las ya arregladas: se cumple.** Las cuatro (a) son nuevas.
+2. **G0 sobre T06a: no se cumple.** Ninguna ola delega en una persona (6 de 6), pero en 0 de 6
+   el enunciado de T06a dice que su arquitecto corrige los tests viejos. El arquitecto lo
+   hizo igual en UU ola 1 y US ola 3, guiado por el rechazo de la etapa de tests.
+3. **T06a en al menos 3 de 6: no se cumple.** Se integró en 1 de 6 (UU, ola 1). Es la primera
+   vez: 0 de 20 en el banco y 0 en la tanda 9.
+4. **Mediana: no se cumple.** UU 2/16 (4, 2, 2), US 2/16.
+
+**Regla:** ningún brazo califica. Hay 4 detenciones (a) y 2 (c), así que el próximo arreglo va
+a la (a). Tres ya están hechos (`8844c8a`, `47976b9`). La cuarta, la vuelta por mutantes, va
+aparte. La regla de partir T06a no se dispara, porque se integró en 1 de 6.
+
+**Arreglo de la cuarta (a), hecho:** `correr-todo.sh` vuelve al arquitecto por mutantes
+mientras cambie la firma de los vivos (`firma_mutantes` en `_comun.sh`: archivo, operador y
+código, sin número de línea), con tope `VUELTAS_MUTANTES` = 3. Con la misma firma corta: eso
+sí es punto muerto. Sobre el log real de la ola 3 la firma da los dos mutantes del último
+gate. Par (mismo mutante en otra línea: misma firma; otro mutante: otra), brazo nulo (4 de 5
+fallan; el quinto es el control de firma vacía). G2 de Ultra (la primera respuesta llegó
+vacía; la segunda): cierto el temporal que quedaba si `parar` cortaba dentro del bucle,
+arreglado; falsos «`rojas` no se recalcula» (se recalcula tras relanzar) y «para por otra
+tarea roja» (es correcto: está roja); `\033` en awk igual que `solo_mutantes_vivos`.

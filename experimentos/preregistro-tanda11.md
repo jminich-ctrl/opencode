@@ -15,9 +15,17 @@ En la tanda 10 hubo dos detenciones (a) de UU, que es el brazo que integró T06a
   la armó, y el rojo de «intocable» no decía el camino. G0 rojo tras 8 vueltas, dos veces.
   Arreglado en `47976b9`: el pedido al objetor dice la regla y el rojo dice el camino.
 
+## Enmienda antes de lanzar (2026-12-13)
+
+La ola 3 de la tanda 10 terminó después de escribir esto, con una cuarta (a): la vuelta por
+mutantes era una sola aunque hubiera progreso. Se arregló antes de que esta tanda arrancara
+(esperaba a la genericidad m3), así que el método congelado pasa al commit que la trae, y se
+agrega la predicción 5. Nada más cambia.
+
 ## Diseño
 
-Es el de la tanda 10 sin más cambio que el método congelado en `47976b9` (worktree nuevo):
+Es el de la tanda 10 sin más cambio que el método congelado en el commit de la enmienda
+(worktree nuevo; antes decía `47976b9`):
 
 - Objetor Kimi K3.1 Pro por NVIDIA.
 - Juez v2 (sha256 `c374228dce641c33…`) sobre `git archive HEAD`.
@@ -32,7 +40,10 @@ Es el de la tanda 10 sin más cambio que el método congelado en `47976b9` (work
 2. **T07a.** En las olas de UU que llegan a T07a, su etapa de tests no se detiene por
    «contrato que el enunciado no declara» sobre claves que una tarea nombrada declara.
 3. **Alcance.** UU integra T06a en al menos 2 de 3 olas, y su mediana sube de 2/16.
-4. **US.** Sin predicción de mejora: sus detenciones de la tanda 10 fueron (c) (Super no
+4. **Vuelta por mutantes.** Ninguna tarea se detiene por punto muerto de mutantes con la
+   firma cambiando entre vueltas (el log dice «vuelta N al arquitecto» con N > 1 cuando hace
+   falta).
+5. **US.** Sin predicción de mejora: sus detenciones de la tanda 10 fueron (c) (Super no
    escribe la línea de anotación). Se registra para comparar.
 
 ## Regla de decisión

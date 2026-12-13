@@ -1388,6 +1388,28 @@ solo_mutantes_vivos() {
        END { exit !(rojo && rc == "1" && m > 0 && !otro && m == n + 0) }' "$log"
 }
 
+# La firma de los mutantes que sobrevivieron en el ÚLTIMO gate del log: una línea por
+# mutante, «archivo [operador] código», ordenadas y sin el número de línea (que se corre cuando
+# el código cambia). Vacía si no hay mutantes vivos.
+#
+# Medido el 2026-12-13 en la tanda 10 (ola 3, US): la vuelta al arquitecto por mutantes era
+# UNA, y el arquitecto mató los que le mostraron (`</select>`); la implementación siguiente
+# dejó vivos OTROS (`movilidad`), y la tarea quedó en punto muerto aunque cada vuelta
+# avanzaba. Con la firma, correr-todo.sh distingue progreso (cambió) de punto muerto (igual).
+firma_mutantes() {
+  local log="$1"
+  [ -f "$log" ] || return 0
+  awk '{ gsub(/\033\[[0-9;]*m/, "") }
+       $0 == "=== gate ===" { g = 1; sec = ""; n = 0; delete f; next }
+       !g { next }
+       /^── / { sec = $2; sub(/\.$/, "", sec); next }
+       sec == "4b" && /^ *→ / {
+         l = $0; sub(/^ *→ */, "", l)
+         sub(/:[0-9]+ +\[/, " [", l); gsub(/  +/, " ", l); sub(/ +$/, "", l)
+         f[++n] = l }
+       END { for (i = 1; i <= n; i++) print f[i] }' "$log" | sort -u
+}
+
 # Si el intento anterior de esta tarea puede reanudarse, escribe su parche en un temporal e
 # imprime la ruta. Sale 1 sin imprimir nada si no corresponde.
 #

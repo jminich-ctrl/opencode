@@ -28773,3 +28773,62 @@ class TestLaConvencionDeNombresNoDejaNadaQueElegir(unittest.TestCase):
         for pieza in ("T04a", "T04c", "T04d"):
             self.assertIn(pieza, tramo,
                           f"la doc no muestra el resultado concreto: falta {pieza}")
+
+
+class TestLaVueltaPorMutantesSigueMientrasHayProgreso(unittest.TestCase):
+    """Tanda 10, ola 3, brazo US: la vuelta al arquitecto por mutantes era UNA. El arquitecto
+    mató los que le mostraron (`</select>`), la implementación siguiente dejó vivos OTROS
+    (`movilidad`), y la tarea quedó en punto muerto avanzando. Ahora `correr-todo.sh` vuelve
+    mientras cambie la firma de los mutantes vivos, con tope; la firma la da `firma_mutantes`."""
+
+    def log(self, *gates):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-firma-"))
+        self.addCleanup(tirar_dir, d)
+        p = d / ".tarea.log"
+        partes = ["=== T01", "el agente corrió el gate y vio:", "── 4b. ¿Los tests distinguen?",
+                  "          → src/x.py:1  [borrar la sentencia]   del_agente()"]
+        for mutantes in gates:
+            partes += ["=== gate ===", "── 4. ¿Los tests fallan sin la implementación?",
+                       "  ✓ fallan", "── 4b. ¿Los tests distinguen ESTA implementación?"]
+            if mutantes:
+                partes.append("  ✗ sobreviven mutantes: TestX cubre esas líneas y no verifica")
+                partes += [f"          → {m}" for m in mutantes]
+            partes += ["", "GATE ROJO (1 fallo/s)", "=== rc=1"]
+        p.write_text("\n".join(partes) + "\n=== fin T01 · hoy\n")
+        return p
+
+    def firma(self, p):
+        return correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; firma_mutantes "{p}"',
+                      RAIZ).stdout.strip()
+
+    def test_la_firma_es_la_del_ultimo_gate_sin_numero_de_linea(self):
+        p = self.log(['src/v.py:40  [borrar la sentencia]   partes.append("</select>")'],
+                     ['src/v.py:133  [invertir la comparación]   x if c == "movilidad" else ""',
+                      'src/v.py:135  [invertir la comparación]   x if c == "otros" else ""'])
+        self.assertEqual(self.firma(p).split("\n"),
+                         ['src/v.py [invertir la comparación] x if c == "movilidad" else ""',
+                          'src/v.py [invertir la comparación] x if c == "otros" else ""'])
+
+    def test_el_mismo_mutante_en_otra_linea_es_la_misma_firma(self):
+        """Sin progreso: el código se corrió dos líneas y sobrevive lo mismo."""
+        a = self.log(['src/v.py:133  [invertir la comparación]   x if c == "otros" else ""'])
+        b = self.log(['src/v.py:135  [invertir la comparación]   x if c == "otros" else ""'])
+        self.assertEqual(self.firma(a), self.firma(b))
+        self.assertNotEqual(self.firma(a), "", "la firma no puede salir vacía con un mutante")
+
+    def test_otro_mutante_es_otra_firma(self):
+        """El par: lo que sobrevive cambió, eso es progreso."""
+        a = self.log(['src/v.py:40  [borrar la sentencia]   partes.append("</select>")'])
+        b = self.log(['src/v.py:133  [invertir la comparación]   x if c == "movilidad" else ""'])
+        self.assertNotEqual(self.firma(a), self.firma(b))
+
+    def test_sin_mutantes_vivos_la_firma_es_vacia(self):
+        self.assertEqual(self.firma(self.log([])), "")
+
+    def test_correr_todo_vuelve_mientras_cambia_la_firma_y_con_tope(self):
+        """Chequeo de forma del cableado: la conducta pide arquitecto y ejecutor reales."""
+        s = codigo_de(SCRIPTS / "correr-todo.sh")
+        self.assertIn('firma_mutantes "$log_t"', s)
+        self.assertIn('"${VUELTAS_MUTANTES:-3}"', s, "la vuelta tiene que tener tope")
+        self.assertIn("sobreviven los mismos mutantes que en la vuelta anterior", s,
+                      "la misma firma tiene que cortar: es el punto muerto de verdad")

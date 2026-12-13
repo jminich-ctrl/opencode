@@ -505,19 +505,35 @@ for etapa in "${ETAPAS[@]}"; do
     done
     parar "$n" "el agente declaró imposible(s): ${imposibles[*]}. Leé el motivo: suele ser cierto."
   fi
-  # [C5] Con el arquitecto, una tarea roja SÓLO por mutantes vivos (paso 4b) vuelve UNA vez al
+  # [C5] Con el arquitecto, una tarea roja SÓLO por mutantes vivos (paso 4b) vuelve al
   # arquitecto: el ejecutor no puede tocar el test, y un mutante vivo puede ser una aserción
-  # que al test le falta (METODO.md, «El paso 4 es grueso; mutar es fino»). Una vez por etapa y
-  # por corrida (este bloque corre una sola vez por etapa); y el ejecutor se relanza sólo si el
-  # arquitecto dejó un oráculo NUEVO commiteado: sin él, la tarea reanudaría su parche viejo
-  # contra el mismo test (revisión G2 de Codex).
+  # que al test le falta (METODO.md, «El paso 4 es grueso; mutar es fino»). El ejecutor se
+  # relanza sólo si el arquitecto dejó un oráculo NUEVO commiteado: sin él, la tarea reanudaría
+  # su parche viejo contra el mismo test (revisión G2 de Codex).
+  #
+  # Vuelve MIENTRAS HAYA PROGRESO, hasta VUELTAS_MUTANTES (3) por etapa: si sobreviven los
+  # MISMOS mutantes que en la vuelta anterior, es punto muerto y se para. Antes era una sola
+  # vuelta; en la tanda 10 (ola 3, US) el arquitecto mató los mutantes que le mostraron, la
+  # implementación siguiente dejó vivos otros, y la tarea se paró avanzando.
   if [ "$AUTOR_TESTS" = "arquitecto" ] && [ "${#rojas[@]}" -gt 0 ]; then
-    vuelta=()
-    for t in "${rojas[@]}"; do
-      solo_mutantes_vivos "$RAIZ/../trabajo-$t/.tarea.log" && vuelta+=("$t")
-    done
-    if [ "${#vuelta[@]}" -gt 0 ]; then
-      echo "── 1b/3 vuelta al arquitecto (sólo sobrevivieron mutantes): ${vuelta[*]}"
+    FIRMAS_DIR="$(mktemp -d)"
+    vueltas_m=0
+    while [ "${#rojas[@]}" -gt 0 ] && [ "$vueltas_m" -lt "${VUELTAS_MUTANTES:-3}" ]; do
+      vuelta=()
+      for t in "${rojas[@]}"; do
+        log_t="$RAIZ/../trabajo-$t/.tarea.log"
+        solo_mutantes_vivos "$log_t" || continue
+        firma="$(firma_mutantes "$log_t")"
+        if [ -f "$FIRMAS_DIR/$t" ] && [ "$firma" = "$(cat "$FIRMAS_DIR/$t")" ]; then
+          echo "  ✗ $t: sobreviven los mismos mutantes que en la vuelta anterior: sin progreso, queda roja"
+          continue
+        fi
+        printf '%s' "$firma" > "$FIRMAS_DIR/$t"
+        vuelta+=("$t")
+      done
+      [ "${#vuelta[@]}" -gt 0 ] || break
+      vueltas_m=$((vueltas_m + 1))
+      echo "── 1b/3 vuelta $vueltas_m al arquitecto (sólo sobrevivieron mutantes): ${vuelta[*]}"
       relanzar=()
       for t in "${vuelta[@]}"; do
         antes="$(git -C "$RAIZ" rev-parse HEAD)"
@@ -541,8 +557,11 @@ for etapa in "${ETAPAS[@]}"; do
         case "$v" in VERDE) ;; IMPOSIBLE) imposibles+=("$t") ;; *) rojas+=("$t") ;; esac
       done
       [ "${#imposibles[@]}" -eq 0 ] \
-        || parar "$n" "el agente declaró imposible(s) después de la vuelta al arquitecto: ${imposibles[*]}. Leé el motivo: suele ser cierto."
-    fi
+        || { rm -rf "$FIRMAS_DIR"; parar "$n" "el agente declaró imposible(s) después de la vuelta al arquitecto: ${imposibles[*]}. Leé el motivo: suele ser cierto."; }
+      # Sin relanzar no hay log nuevo: otra vuelta miraría los mismos mutantes.
+      [ "${#relanzar[@]}" -gt 0 ] || break
+    done
+    rm -rf "$FIRMAS_DIR"
   fi
   [ "${#rojas[@]}" -eq 0 ] || parar "$n" "quedaron en rojo: ${rojas[*]}"
 

@@ -128,3 +128,15 @@ sujeto provisional». Dos arreglos:
 **Clasificación:** 2 (c) y 1 (a). Por la regla, el arreglo va a la clase con más detenciones, que
 es la (c): el arquitecto no hace converger un plan para este dominio. La medición 3 se hace con
 los arreglos de la tanda 9 y del banco ya en el método congelado.
+
+## Medición 3 (en curso, método `30db2e1`)
+
+- **Ola 1: 0/21, G0 rojo tras 8 vueltas.** Los rojos que más se repiten:
+  - **(a) Partes de una tarea partida con el mismo archivo de test,** 6 veces: T02a, T02b y T02c
+    con `tests/test_cuentas.py`. El rojo dice «el segundo pisa al primero» y no el camino, que
+    es darle a cada parte su archivo y su clase. Es la misma forma que el «intocable» de la
+    tanda 10: un rojo sin camino. Se arregla en main.
+  - **(c) Requisito `errores` sin fila,** 6 veces: el mensaje ya dice qué hacer (la clave en el
+    título de una fila, o falta la tarea), y Ultra no lo hizo.
+  - **(a) ya arreglada en `47976b9`:** «T01c-tests-almacen» declara un test. Esta medición corre
+    sobre el método anterior.
