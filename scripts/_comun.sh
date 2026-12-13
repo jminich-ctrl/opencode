@@ -181,6 +181,17 @@ parte_del_agente() {
        END { n = g ? g - 1 : NR; for (i = 1; i <= n; i++) print l[i] }' "$1"
 }
 
+# La otra mitad: lo que imprimió el gate final, después del último «=== gate ===». Vacío si el
+# gate no corrió. Los marcadores del gate (ENTORNO_MOVIDO, DEUDA_DE_MOCK) se buscan SÓLO acá:
+# en la tanda 9 (ola 1, UU, T06a) el ejecutor hizo `cat scripts/gate.sh`, el código fuente
+# quedó en su mitad del log con el literal ENTORNO_MOVIDO, y `correr-plan.sh` diagnosticó
+# «el entorno se movió» sobre un rojo de mutantes. Un marcador leído en el texto equivocado
+# acusa a quien no fue.
+parte_del_gate() {
+  awk '{ l[NR] = $0; if ($0 == "=== gate ===") g = NR }
+       END { if (g) for (i = g + 1; i <= NR; i++) print l[i] }' "$1"
+}
+
 # Lo que el gate NO juzgó, uno por línea, tal como lo dejó en el log.
 #
 # El gate ya decía «GATE VERDE — con 3 chequeo/s que no pudieron correr» y desde hoy los

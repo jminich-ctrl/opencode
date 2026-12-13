@@ -32,7 +32,11 @@ reparto, saldos y liquidación, y rechaza entradas inválidas. No es web ni jueg
 - Un brazo: **UU**. Arquitecto Nemotron 3 Ultra, ejecutor Lightning, con las configs de la tanda 3,
   igual que la tanda 9.
 - k = 3 olas, cada una sobre un clon limpio de `base/`. Tres pasos:
-  1. `planificar.sh`, del encargo al plan, con el G0 adversarial por omisión (objetor Codex).
+  1. `planificar.sh`, del encargo al plan, con el G0 adversarial. Enmienda del 2026-12-13,
+     antes de la primera ola válida: todo NVIDIA, a pedido de Jose. El objetor es Kimi K3.1 Pro,
+     llamado por la API con `objetor-kimi.sh`. En `g0-adversarial-20261211` midió igual que
+     Codex: marcó el defecto 3 de 3 veces y los controles 0 de 3. Un primer lanzamiento salió
+     anulado en 0 s: la base no versionaba `tareas/`. Quedó en `anuladas-20261212/`.
   2. `correr-todo.sh`, el pipeline unificado.
   3. El juez, sobre la rama `main` del proyecto.
 - El método congelado es el mismo commit que la tanda 9.

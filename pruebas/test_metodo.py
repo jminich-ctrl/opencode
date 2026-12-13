@@ -6280,7 +6280,10 @@ class TestLoQueLaAuditoriaEncontro(unittest.TestCase):
         def extraer(nombre):
             i = fuente.index(f"{nombre}() {{")
             return fuente[i:fuente.index("\n}", i) + 2]
-        script = (extraer("archivos_de_la_tarea") + "\n" + extraer("declarado_por_la_tarea")
+        # Premisa cambiada y declarada (2026-12-13): `archivos_de_la_tarea` lee el campo con
+        # `campo_archivos`, el único lector, que comparte con el rojo de rutas con espacios.
+        script = (extraer("campo_archivos") + "\n"
+                  + extraer("archivos_de_la_tarea") + "\n" + extraer("declarado_por_la_tarea")
                   + '\ndeclarado_por_la_tarea "frontend/src/design/_favorites.scss"\n')
         r = correr("bash -c " + shlex.quote(script), proy, TAREA="T19")
         self.assertEqual(r.returncode, 0,
@@ -25221,7 +25224,9 @@ class TestLaDeudaDelMockSeLeCobraAQuienLaDebe(unittest.TestCase):
         copiada en dos lugares es la clase de defecto que esta suite ya encontró dos veces.
         Acá se afirma que el gate emite exactamente lo que `correr-plan.sh` busca."""
         plan = (SCRIPTS / "correr-plan.sh").read_text()
-        marcadores = re.findall(r"grep -q '([A-Z_]+)' \"\$log\"", plan)
+        # Premisa cambiada y declarada (tanda 9, 2026-12-13): el marcador se busca en la parte
+        # del gate del log (`parte_del_gate "$log" | grep -q`), no en el log entero.
+        marcadores = re.findall(r"parte_del_gate \"\$log\" 2>/dev/null \| grep -q '([A-Z_]+)'", plan)
         self.assertIn("DEUDA_DE_MOCK", marcadores,
                       f"el runner no reconoce el veredicto: {marcadores}")
         d = self.proyecto()

@@ -69,3 +69,55 @@ el pipeline se detuvo en dos lugares:
 Cambian tres cosas a la vez respecto de la tanda 8: el arreglo de la mutación, la anotación por
 nombre y el G0 adversarial. Una mejora no se atribuye a una sola de ellas, salvo por el motivo de
 cada detención, que sí se puede leer.
+
+## Resultados (se completan ola por ola)
+
+### Ola 1 (2026-12-13): UU 2/16, US 2/16
+
+**Etapa 0, G0 adversarial.** En los dos brazos el objetor (Codex) marcó la compatibilidad de T06a
+con `tests/test_vistas.py` y `tests/test_web_avisos.py`. El arquitecto aceptó las 5 objeciones en
+cada brazo. Predicción 2: 2 de 2 olas hasta acá.
+
+T05 pasó y se integró en los dos brazos. Los dos se detuvieron en T06a:
+
+- **UU, clase (c).** El arquitecto corrigió y anotó los dos tests viejos, y el oráculo quedó
+  aceptado. El ejecutor dejó los tests de T06a en verde, pero el paso 4b dio rojo con 4 mutantes
+  vivos en `src/vistas.py`: borrar el `</select>`, el label de la foto, el botón «Publicar» o un
+  `val_categoria = ""`. Ningún test de la suite los mata: el paso imprime la regresión y no hubo
+  líneas «lo mata». La vuelta al arquitecto dejó el mismo oráculo. Es un oráculo flojo en la
+  forma del formulario. No es un rojo falso según la definición (a) del pre-registro: el producto
+  podría perder el botón y ningún test lo notaría.
+  - **Defecto (a) secundario, que no cambió el resultado.** `correr-plan.sh` diagnosticó «el entorno
+    se movió». El ejecutor había hecho `cat scripts/gate.sh`, y el literal `ENTORNO_MOVIDO` del
+    código fuente quedó en su parte del log. El diagnóstico salteó el reintento del ejecutor, pero
+    la vuelta al arquitecto corrió igual, y un reintento del ejecutor no arregla mutantes de un
+    oráculo flojo. Se arregló después en el repo, sin tocar el método congelado: `parte_del_gate`
+    en `_comun.sh`, con `pruebas/test_marcadores_del_gate.py` (el brazo nulo da 3 de 4 rojos).
+- **US, clase (c).** El arquitecto (Super VL):
+  - en dos intentos no escribió `tests/test_vistas_catalogo.py`;
+  - en el tercero cambió `tests/test_vistas.py` sin nombrarlo en sus decisiones: D1 a D11 no lo
+    mencionan. Es un rojo genuino;
+  - después entró en ciclo.
+
+**Predicción 1:** sin rojos falsos que detengan una ola, hasta acá. El defecto de entorno es
+falso pero no fue la detención.
+
+### Ola 2 (2026-12-13): UU 2/16, US 2/16
+
+El G0 marcó T06a en los dos brazos, con 10 y 7 menciones, y el arquitecto aceptó las 5
+objeciones. T05 se integró en los dos. Los dos se detuvieron en la validación del oráculo de
+T06a.
+
+- **UU, clase (c).** Dos veces «cambiaste `tests/test_vistas.py` sin anotarlo»: lo marca como punto
+  muerto. La sección de decisiones del parche no nombra ningún archivo de `tests/`, así que el rojo
+  es genuino.
+- **US, clase (c).** Tres intentos, tres rojos distintos:
+  - sin anotación;
+  - el test no cubre los ítems del contrato;
+  - el test obliga un contrato que el enunciado no declara.
+
+**Patrón, descriptivo.** En las olas 1–2 y en el banco de arquitectos, cinco modelos distintos
+cambian un test viejo y no lo anotan, aun con el motivo exacto en el reintento. Es (c) según la
+definición. Pero la repetición entre familias apunta a que el pedido podría hacerlo mecánico:
+darle la línea literal que tiene que agregar. Va como candidato al próximo arreglo, después del
+banco.

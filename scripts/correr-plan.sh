@@ -277,9 +277,9 @@ for etapa in "${ETAPAS[@]}"; do
       # punto muerto acusada de romper el hasheo de contraseñas. La causa era
       # `Table 'clasificados.users' doesn't exist` en el MySQL que comparten todos los
       # worktrees. Dos intentos y el plan detenido por algo que la tarea no podía causar.
-      if grep -q 'ENTORNO_MOVIDO' "$log" 2>/dev/null; then
+      if parte_del_gate "$log" 2>/dev/null | grep -q 'ENTORNO_MOVIDO'; then
         echo "  ⊘ $t: el entorno se movió, no es la tarea. No se reintenta contra ella."
-        grep -m2 '     causa: ' "$log" 2>/dev/null | sed 's/^ */      /'
+        parte_del_gate "$log" 2>/dev/null | grep -m2 '^     causa: ' | sed 's/^ */      /'
         echo "      El MySQL del proyecto lo comparten todos los worktrees: lo que una"
         echo "      etapa deja, la siguiente lo encuentra. Log: $log"
         ENTORNO+=("$t")
@@ -291,9 +291,9 @@ for etapa in "${ETAPAS[@]}"; do
       # punto muerto le cobra a la tarea un defecto del contrato. Medido el 2026-11-01 en
       # `f1793535892`: T03c, que escribe `src/rutas/r3.py` y no toca ni `s3` ni `d3`, quedó
       # como la tarea a decidir por el ⊘ que T03b había dejado tres tareas antes.
-      if grep -q 'DEUDA_DE_MOCK' "$log" 2>/dev/null; then
+      if parte_del_gate "$log" 2>/dev/null | grep -q 'DEUDA_DE_MOCK'; then
         echo "  ⊘ $t: el rojo es de un ⊘ anotado antes, no de esta tarea. No se reintenta."
-        grep -m3 ' aceptó .* con ⊘ sobre patch' "$log" 2>/dev/null | sed 's/^ */      /'
+        parte_del_gate "$log" 2>/dev/null | grep -m3 ' aceptó .* con ⊘ sobre patch' | sed 's/^ */      /'
         echo "      El contrato de ESE test no declara con qué import se trae el nombre"
         echo "      parcheado. Lo decide quien planifica. Log: $log"
         DEUDA+=("$t")
