@@ -362,8 +362,23 @@ test_de_la_tarea() {
   # y lo que la identifica es la ruta y la clase juntas, no el prefijo. Anclar en «Archivo:»
   # perdía T16; anclar en `tests/` perdía las 31 de clasificados, cuyas rutas son
   # `backend/tests/` y `frontend/tests/`. Con esto: 34 de 50 tareas acotables, contra 3.
-  sed -n 's/.*`\([^`]*\)`, *clase `\([A-Za-z0-9_]*\)`.*/\1 \2/p' \
-    "tareas/${TAREA:-}"-*.md 2>/dev/null | head -1
+  local d
+  d="$(sed -n 's/.*`\([^`]*\)`, *clase `\([A-Za-z0-9_]*\)`.*/\1 \2/p' \
+    "tareas/${TAREA:-}"-*.md 2>/dev/null | head -1)"
+  # Y si el enunciado no lo dice, la tabla «Tests que tenemos que escribir» de PLAN.md, que es
+  # de donde lo lee `escribir-tests.sh`: el arquitecto escribió y aceptó el test por esa fila.
+  # Medido el 2026-12-14 en la genericidad m5, ola 1: T01 y T02 con sus tests aceptados, y el
+  # paso 4b dio «la tarea no declara su test» —un ⊘ que el gate cuenta como rojo— en los dos
+  # reintentos del ejecutor. Sólo filas cuya segunda celda es una ruta de test y la tercera un
+  # nombre de clase: la tabla de tareas también empieza con «| T01 |», y una descripción puede
+  # terminar en una ruta de test con una dependencia `T02` al lado (revisión G2 de Ultra).
+  [ -n "$d" ] || d="$(awk -F'|' -v t="${TAREA:-}" '{
+      for (i = 2; i <= 4; i++) { c[i] = $i; gsub(/^[ \t`]+|[ \t`]+$/, "", c[i]) }
+      if (c[2] == t && c[3] !~ / / \
+          && c[3] ~ /(^|\/)(test_[^\/]*|[^\/]*_test\.[^\/]*|[^\/]*\.(test|spec)\.[^\/]*)$/ \
+          && c[4] ~ /^[A-Za-z_][A-Za-z0-9_]*$/ && c[4] !~ /^T[0-9]+[a-z]?$/) { print c[3] " " c[4]; exit }
+    }' PLAN.md 2>/dev/null)"
+  printf '%s\n' "$d" | grep . || true
 }
 
 # El tronco del proyecto desde cualquier worktree. El `.metricas/` del proyecto vive en el

@@ -5053,6 +5053,9 @@ class TestHuecosQueEncontraronLosMutantes(CasoBase):
         t = self.p.dir / "tareas" / "T01-cosa.md"
         t.write_text(t.read_text().replace(
             "Archivo: `tests/test_cosa.py`, clase `TestCosa`.", "Sin declarar todavía."))
+        # Ni en la tabla de tests del plan: desde la genericidad m5 el gate también la lee ahí.
+        plan = self.p.dir / "PLAN.md"
+        plan.write_text(plan.read_text().replace("| T01 | tests/test_cosa.py | TestCosa |\n", ""))
         self.p.git("add -A"); self.p.git('commit -qm "sin test declarado"')
         self.p.implementar()
         r = self.p.gate("T01")
@@ -14099,6 +14102,42 @@ class TestElPaso4DistingueDeVerdad(CasoBase):
                     f"tareas/{tid}-x.md | head -1"), d)
                 self.assertEqual(r.stdout.strip(), espera,
                                  f"la declaracion de {tid} se leyo mal")
+
+    def test_sin_declaracion_en_el_enunciado_lee_la_tabla_de_tests_del_plan(self):
+        """Genericidad m5, ola 1: el arquitecto declaró los tests sólo en la tabla «Tests que
+        tenemos que escribir» de PLAN.md —de donde los lee escribir-tests.sh—, y el paso 4b dio
+        «la tarea no declara su test» en los reintentos del ejecutor. Se corre la función de
+        cada copia del gate, no una copia de la regla."""
+        plan = ("| T01 | Almacen: leer y escribir | — | src/almacen.py | pendiente |\n"
+                "| T02 | Cuentas | — | src/cuentas.py | pendiente |\n\n"
+                "## Tests que tenemos que escribir\n\n| Tarea | Archivo de test | Clase |\n"
+                "|---|---|---|\n| T01 | tests/test_almacen.py | TestAlmacen |\n")
+        casos = {
+            # sin declaración en el enunciado: la fila de la tabla de tests
+            "T01": ("**Prohibido tocar:** tests/, scripts/", "tests/test_almacen.py TestAlmacen"),
+            # el par: la tabla de TAREAS también empieza con «| T02 |», y no es un test
+            "T02": ("**Prohibido tocar:** tests/, scripts/", ""),
+            # y la declaración del enunciado sigue mandando sobre la tabla
+            "T03": ("Archivo: `tests/test_x.py`, clase `TestX`.", "tests/test_x.py TestX"),
+            # una fila de TAREAS cuya descripción termina en ruta de test y cuya dependencia es
+            # un id (revisión G2 de Ultra)
+            "T04": ("**Prohibido tocar:** scripts/", ""),
+        }
+        for gate in self.GATES:
+            fuente = gate.read_text()
+            i = fuente.index("test_de_la_tarea() {")
+            funcion = fuente[i:fuente.index("\n}\n", i) + 3]
+            d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-tabla-t4-"))
+            self.addCleanup(tirar_dir, d)
+            (d / "tareas").mkdir()
+            (d / "PLAN.md").write_text("| T04 | Corregir tests/test_viejo.py | T02 | x |\n"
+                                       + plan + "| T03 | tests/test_otro.py | TestOtro |\n")
+            for tid, (linea, _) in casos.items():
+                (d / "tareas" / f"{tid}-x.md").write_text(linea + "\n")
+            for tid, (_, espera) in casos.items():
+                with self.subTest(gate=str(gate.relative_to(RAIZ)), tarea=tid):
+                    r = correr("bash -c " + shlex.quote(f"{funcion}\nTAREA={tid} test_de_la_tarea"), d)
+                    self.assertEqual(r.stdout.strip(), espera, r.stderr)
 
     def test_el_acotamiento_alcanza_a_las_tareas_reales_de_los_dos_ejemplos(self):
         """Datos reales, no de juguete. El patron viejo anclaba en `tests/` y las rutas de

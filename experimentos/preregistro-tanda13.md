@@ -28,3 +28,9 @@ Lo demás, igual: Ultra replicado (U1, U2), Lightning de ejecutor, Kimi de objet
 - **Si `[C5v]` dispara y Ultra igual no usa ninguno de los dos caminos en ≥ 2/3 de los casos:**
   es (c) de Ultra en ese paso, y se mide otro arquitecto sólo para la vuelta por mutantes.
 - **Si la detención más frecuente pasa a ser de Lightning:** banco de ejecutores.
+
+## Durante la corrida
+
+- **Ola 1, objetor ⊘ en U1 y U2:** el v2 agotó los tres intentos (un 503 y después el tope de
+  1100 s). Entre las tandas 12 y 13, Kimi K3.1 Pro en NVIDIA quedó ⊘ en 4 de 8 corridas. **Más
+  reintentos no lo arreglan:** el próximo paso es medir otro objetor de otra familia que Ultra.

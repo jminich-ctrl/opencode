@@ -611,6 +611,8 @@ log="$BASE/.plan.log"
 inicio=$(date +%s)
 huella=""
 vuelta=0
+# Cortes PASAJEROS de la plataforma en esta corrida: no gastan una vuelta (ver abajo).
+cortes_plan=0
 limpias=0
 # `revisar` la llena, pero puede no haber corrido todavía (modo INSTRUCCION) y abajo se la
 # lee para decidir el pedido de la vuelta 1. Sin esto, `set -u` mata el script.
@@ -717,6 +719,18 @@ while [ "$YA_VALIDA" -eq 0 ] && [ "$vuelta" -lt "$INTENTOS" ]; do
       revisar
       break
     fi
+  elif [ -n "$err" ] && corte_pasajero "$err" && [ "$cortes_plan" -lt "${PLAN_CORTES_MAX:-2}" ]; then
+    # UN 502 NO ES UN PLAN EN ROJO. Hasta el 2026-12-14 cualquier error terminaba el G0, y
+    # `escribir-tests.sh` ya trataba el mismo corte como «no cuenta contra la tarea» y
+    # reintentaba: el arreglo vivía en un hermano y no en el otro. Medido en la genericidad m5,
+    # ola 2: el plan venía arreglando rojos y en la vuelta 3 NVIDIA devolvió `Bad Gateway`; la
+    # ola entera se perdió por eso. Sólo los cortes pasajeros (5xx, 429, conexión caída): el
+    # techo de tiempo NO —«el agente no respondió» ya gastó 1200 s y otra vuelta es otro muro—.
+    cortes_plan=$((cortes_plan+1))
+    echo "  ↻ la plataforma cortó la vuelta ($err): no cuenta; reintento en ${PLAN_PLATAFORMA_ESPERA:-60}s ($cortes_plan de ${PLAN_CORTES_MAX:-2})"
+    sleep "${PLAN_PLATAFORMA_ESPERA:-60}"
+    vuelta=$((vuelta-1))
+    continue
   elif [ -n "$err" ]; then
     echo "  ✗ el agente cortó por un error: $err"
     # El corte puede dejar filas nuevas sin enunciado. El veredicto se emite

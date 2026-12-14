@@ -307,6 +307,10 @@ class TestPlanificarRespondeLasObjeciones(unittest.TestCase):
                   '[ "${ESCRIBE_CODIGO:-0}" = 1 ] && mkdir -p src && echo "x = 1" > src/intruso.py '
                   '&& echo "y = 2" > "src/con espacio.py" && echo "agregado" >> AGENTS.md\n'
                   '[ "${REPITE_ENUNCIADO:-0}" = 1 ] && cp "$(ls tareas/T01a-*.md | head -1)" tareas/T01a-repetido.md\n'
+                  # CORTA=N: las primeras N llamadas mueren con el 502 de NVIDIA, pintado como opencode.
+                  'n=$(cat "$MARCAS/cortes" 2>/dev/null || echo 0)\n'
+                  'if [ "$n" -lt "${CORTA:-0}" ]; then echo $((n+1)) > "$MARCAS/cortes"; '
+                  'printf "\\033[91m\\033[1mError: \\033[0mBad Gateway: {\\"status\\":502}\\n"; exit 1; fi\n'
                   'case "$*" in *OBJECIONES-G0.md*)\n'
                   '  [ "${RESPONDE:-1}" = 1 ] && sed -i.bak '
                   '"s/^1\\. pendiente$/1. acepto: agregué el archivo a la tarea en el plan/; '
@@ -389,6 +393,24 @@ class TestPlanificarRespondeLasObjeciones(unittest.TestCase):
         self.assertEqual(len(list((self.proy / ".fuera-del-plan").glob("*/tareas/T01a-repetido.md"))), 1)
         self.assertNotIn("tiene más de un archivo", salida)
         self.assertIn("el plan está escrito y valida", salida)
+
+    def test_un_corte_pasajero_de_la_plataforma_no_termina_el_g0(self):
+        """Genericidad m5, ola 2: un 502 de NVIDIA en la vuelta 3 terminó el G0 en rojo, y
+        escribir-tests.sh trata ese mismo corte como «no cuenta contra la tarea»."""
+        r = self.planificar(CORTA="1", PLAN_PLATAFORMA_ESPERA="0")
+        salida = r.stdout + r.stderr
+        self.assertIn("la plataforma cortó la vuelta", salida, salida[-3000:])
+        self.assertNotIn("el agente cortó por un error", salida)
+        self.assertEqual(r.returncode, 0, salida[-3000:])
+        self.assertIn("1. acepto:", (self.proy / "OBJECIONES-G0.md").read_text())
+
+    def test_una_plataforma_caida_sigue_cortando(self):
+        """El par: con más cortes que el tope, el G0 corta igual, con el motivo."""
+        r = self.planificar(CORTA="9", PLAN_PLATAFORMA_ESPERA="0")
+        salida = r.stdout + r.stderr
+        self.assertEqual(salida.count("la plataforma cortó la vuelta"), 2, salida[-3000:])
+        self.assertIn("el agente cortó por un error", salida)
+        self.assertNotEqual(r.returncode, 0)
 
     def test_si_el_arquitecto_no_responde_g0_es_rojo(self):
         r = self.planificar(RESPONDE="0")

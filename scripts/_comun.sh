@@ -384,6 +384,16 @@ corte_de_plataforma() {
   return 0
 }
 
+# ¿El error que devolvió `error_del_agente` es un corte PASAJERO de la plataforma —una respuesta
+# 5xx o 429, o la conexión caída—, que vale reintentar sin contarlo? El techo de tiempo («el
+# agente no respondió») y un permiso denegado no lo son: repetirlos es repetir el mismo muro.
+corte_pasajero() {
+  case "$1" in
+    *"no respondió"*|*"permiso denegado"*) return 1 ;;
+  esac
+  printf '%s\n' "$1" | grep -qE 'Bad Gateway|Service Unavailable|Gateway Timeout|Too Many Requests|overloaded|rate limit|"status": ?(5[0-9][0-9]|429)|ECONNRESET|socket hang up|Cannot connect to API|Unable to connect'
+}
+
 error_del_agente() {
   # Sin los colores, y UNA sola vez para los tres chequeos. El log guarda la salida de
   # opencode con escapes ANSI: la línea real es `\e[91m\e[1mError: \e[0m{"message":…}`, así

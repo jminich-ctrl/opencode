@@ -248,3 +248,54 @@ con el mismo juez (`4a61564f76a8c29f`), 3 olas.
 **Regla:** si se cumple la 3, la próxima medición sube a cuánto del juez cubre. Si no, cada
 detención se clasifica; una (a) se arregla, y con (c) en 3 de 3 se cambia el modelo del papel
 que falló.
+
+### Medición 5, durante la corrida
+
+- **Ola 1: 0/21, G0 verde.** Los tests de T01 y T02 se aceptaron al primer intento. En la m4
+  T01 no había pasado; la predicción 2 se cumple en esta ola.
+- **Primeros intentos del ejecutor, (c) de Lightning:** T01 tenía «señales suprimidas»
+  (`except OSError` que no hace nada), y en T02 el modelo emitió una llamada a herramienta como
+  texto.
+- **Reintentos, (a) del método:** los dos dieron «⊘ la tarea no declara su test». El gate
+  (`test_de_la_tarea`) buscaba la declaración sólo en el enunciado, y el arquitecto la había
+  puesto únicamente en la tabla «Tests que tenemos que escribir» de PLAN.md, que es de donde
+  la lee `escribir-tests.sh`. Sin poder mutar, el ⊘ se contó como rojo.
+- **Arreglo, en main y en las tres copias del gate:** si el enunciado no declara el test, la
+  función lee la fila de la tabla de tests. Sólo cuenta una fila con una ruta de test sin
+  espacios y una clase que no sea un id de tarea.
+  - Test, que corre la función de cada copia: lee la tabla; no toma la tabla de tareas; el
+    enunciado manda sobre la tabla.
+  - Brazo nulo: falla.
+  - Proyecto real: la función vieja da vacío para T01–T03; la nueva, las tres filas.
+  - G2 de Ultra: un hallazgo cierto, una descripción que termina en ruta de test con una
+    dependencia `T02` al lado; ya tiene guarda, y el test la cubre y falla sin ella. Tres
+    descartados: la ruta con espacios es limitación previa del consumidor; `TAREA` vacía no
+    llega a la función; con 4 columnas `$4` sigue siendo la clase.
+- **Ola 1, otro rojo de contrato en los tests de T01, que no fue detención (costó un intento):**
+  `json.dump({"otra_clave": "valor"}, f)` arma un archivo con una clave ajena para verificar
+  que `leer` la ignore. No es ida y vuelta: el dict va a `json.dump`, no a la implementación, y
+  no se compara. Es una clave que la implementación tiene que no conocer. **No se arregla:** la
+  única forma de distinguirla de una entrada que la implementación sí lee es semántica, y una
+  regla más ancha dejaría pasar contratos inventados. Queda como candidato.
+- **Ola 2: 0/21, G0 rojo por la plataforma.** El plan venía bajando rojos (3, 2, …) y en la
+  vuelta 3 NVIDIA devolvió `Bad Gateway` (502). `planificar.sh` terminó el G0 ahí, cuando
+  `escribir-tests.sh` trata ese mismo corte como «no cuenta» y reintenta. Arreglo preparado:
+  un corte pasajero (5xx, 429, conexión) no gasta una vuelta, con tope de 2. Se aplica y se
+  prueba fuera de la corrida.
+- **Ola 3: 0/21, G0 rojo, (c) del arquitecto.** Ocho vueltas, y los rojos fueron 3, 2, 8, 9,
+  10, 9, 9 y 7: no converge. Al partir T02 y T03 en sub-tareas creó entregas duplicadas
+  (`liquidar` lo entregan T02c y T03d, `main` lo entregan cuatro) y dependencias sin declarar.
+  Un problema por vuelta lo hizo más lento —el mismo rojo de capa en T03a, T03b, T03c y T03d,
+  uno por vuelta—, pero el plan empeoraba igual.
+
+**Resultado de la medición 5: 0/21 ×3.** Predicciones:
+
+1. G0 ≥ 2/3: **no**. 1 de 3; ola 2 por la plataforma, ola 3 (c).
+2. Ningún rojo sobre un dict de ida y vuelta ni de lista con el campo vacío: **se cumple**.
+   Hubo un rojo de contrato de otra forma (la clave ajena), que costó un intento.
+3. Integrar T01 y T02: **no**. La ola 1 tuvo los tests aceptados y paró en la implementación:
+   (c) de Lightning, y después la (a) del gate que no leía la tabla de tests, ya arreglada.
+
+**Regla:** no se cumple la 3. Detenciones: una (a) arreglada (la tabla de tests), una de
+plataforma con su arreglo preparado y una (c) del arquitecto. La medición 6 va con los dos
+arreglos.

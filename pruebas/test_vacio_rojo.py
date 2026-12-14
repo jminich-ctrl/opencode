@@ -23,6 +23,10 @@ class TestVacioEsRojo(unittest.TestCase):
         self.p.escribir_tarea("T01", "src/cosa.py")
         t = self.p.dir / "tareas" / "T01-cosa.md"
         t.write_text(t.read_text().split("## Tests")[0])
+        # Ni en la tabla de tests del plan: desde la genericidad m5 el gate también la lee ahí.
+        plan = self.p.dir / "PLAN.md"
+        if plan.exists():
+            plan.write_text(plan.read_text().replace("| T01 | tests/test_cosa.py | TestCosa |\n", ""))
         self.p.git("add -A"); self.p.git('commit -qm "sin test declarado"')
         self.p.implementar()
         r = self.p.gate("T01")
