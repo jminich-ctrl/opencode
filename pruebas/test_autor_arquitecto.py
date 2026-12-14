@@ -56,6 +56,10 @@ case "$CASO" in
 **Estado:** hecha" ;;
   vacuo) printf '%s' "$TEST_VACUO" > tests/test_s1.py ;;
   viejo_sin_anotar) sed -i.bak 's/def test_leer1/def test_leer1_vale_uno/' tests/test_viejo.py; rm -f tests/test_viejo.py.bak ;;
+  dos_sin_anotar) for v in tests/test_viejo.py tests/test_otro.py; do sed -i.bak 's/def test_leer1/def test_leer1_vale_uno/' "$v"; rm -f "$v.bak"; done ;;
+  uno_de_dos_anotado) for v in tests/test_viejo.py tests/test_otro.py; do sed -i.bak 's/def test_leer1/def test_leer1_vale_uno/' "$v"; rm -f "$v.bak"; done
+                 dec="$dec
+- tests/test_viejo.py: el método se renombra para nombrar el valor." ;;
   viejo_anotado) sed -i.bak 's/def test_leer1/def test_leer1_vale_uno/' tests/test_viejo.py; rm -f tests/test_viejo.py.bak
                  dec="$dec
 - tests/test_viejo.py: el método se renombra para nombrar el valor." ;;
@@ -241,6 +245,35 @@ class TestAutorArquitecto(unittest.TestCase):
         que el reintento le pasa al arquitecto, trae la línea exacta que tiene que agregar."""
         r, salida = self.correr(CASO="viejo_sin_anotar")
         self.assertRechazado(salida, "- Corregí `tests/test_viejo.py`:")
+
+    def declarar_test_otro(self):
+        plan = self.d / "PLAN.md"
+        plan.write_text(plan.read_text().replace(
+            "| T01a | tests/test_viejo.py | TestViejo |\n",
+            "| T01a | tests/test_viejo.py | TestViejo |\n| T00 | tests/test_otro.py | TestOtro |\n"))
+        tm.correr("git add -A && git commit -qm 'test_otro declarado'", self.d)
+
+    def test_dos_tests_sin_anotar_van_en_un_solo_rechazo(self):
+        """[tanda 11, ola 2, UU] El rojo nombraba sólo el primer test sin anotar; el arquitecto lo
+        anotaba y el segundo se comía otro reintento, hasta el punto muerto. Ahora van los dos,
+        cada uno con su línea literal, en el mismo rechazo."""
+        self.declarar_test_otro()
+        r, salida = self.correr(CASO="dos_sin_anotar")
+        lineas = [l for l in salida.splitlines() if "sin anotarlo" in l and "✗" in l]
+        self.assertTrue(lineas, salida[-2500:])
+        self.assertIn("tests/test_viejo.py", lineas[0])
+        self.assertIn("tests/test_otro.py", lineas[0])
+        self.assertIn("- Corregí `tests/test_viejo.py`:", lineas[0])
+        self.assertIn("- Corregí `tests/test_otro.py`:", lineas[0])
+
+    def test_con_uno_anotado_el_rechazo_nombra_solo_el_otro(self):
+        """El par: el anotado no se vuelve a pedir."""
+        self.declarar_test_otro()
+        r, salida = self.correr(CASO="uno_de_dos_anotado")
+        lineas = [l for l in salida.splitlines() if "sin anotarlo" in l and "✗" in l]
+        self.assertTrue(lineas, salida[-2500:])
+        self.assertIn("tests/test_otro.py", lineas[0])
+        self.assertNotIn("tests/test_viejo.py", lineas[0])
 
     def test_test_anterior_corregido_y_anotado_viaja_al_tronco(self):
         """[C4a][C4d][C5] Anotado, el test anterior corregido no es alcance y va al tronco."""

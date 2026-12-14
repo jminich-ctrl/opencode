@@ -68,3 +68,36 @@ Es la de la tanda 10, con un agregado:
 - Nada sobre otros objetores ni sobre Codex.
 - Con k = 3, un 2 de 3 no separa de 1 de 3 con confianza. Es una señal de dirección, no una
   estimación.
+
+## Durante la corrida (ola 1)
+
+- **Objetor:** corrió en los dos brazos, y **los dos pasaron el G0** (en la tanda 10, UU dio
+  G0 rojo en las olas 2 y 3).
+- **UU, 2/16:** T05 integrada (con una vuelta por mutantes resuelta). Los tests de T06a se
+  aceptaron al primer intento, y la implementación quedó en rojo dos veces, **(c) ejecutor**:
+  Lightning dejó `SUMMARY.md` fuera del alcance, y en el segundo intento (136 s) no agregó
+  `q`, `categoria` ni `valores` a la firma de `pagina_avisos`, que el contrato declara.
+- **US, (c) arquitecto:** los tests de T06a no se aceptaron en 3 intentos: no trazó los ítems
+  del contrato y no escribió la clase.
+
+## Durante la corrida (ola 2)
+
+- **Objetor:** ⊘ en UU (503 de NVIDIA a los 109 s); corrió en US. La ola cuenta igual.
+- **UU, 2/16, detención en T06a (etapa de tests), clase (a):** Ultra cambió
+  `tests/test_vistas.py` y `tests/test_web_avisos.py` sin anotar. El rojo nombró sólo el
+  primero (`break` después del primer archivo); Ultra lo anotó con la línea literal, y el
+  segundo se comió otro reintento, hasta el punto muerto. Arreglo en main: `escribir-tests.sh`
+  junta todos los tests sin anotar en un solo rechazo, con una línea literal por archivo. Par
+  (dos sin anotar: los dos en el rojo; uno anotado: sólo el otro), brazo nulo (falla el caso
+  nuevo). Corre sobre `c7e11de`, así que esta tanda no lo mide.
+- **US, 2/16, (c) arquitecto:** punto muerto en los tests de T06a, no escribió la clase.
+  G2 de Ultra: 4 hallazgos, ninguno cierto como defecto del cambio. Rutas con espacios es un
+  límite que `$VIEJOS` ya tenía, aceptado. «Una sola línea» es a propósito: el reintento pasa
+  las líneas con ✗. «Falta la anotación en el test» es falso: era el `+` del diff, y el test
+  pasa. «Código muerto tras `malo`» es falso: `malo` no termina el proceso.
+
+## Durante la corrida (ola 3)
+
+- **Cortada por un apagado de la máquina** (UU en T05, US en T06a). Se apartó en
+  `ola3-cortada-por-apagado` y se repite entera con el mismo método (`c7e11de`), como una ola
+  perdida por la plataforma.

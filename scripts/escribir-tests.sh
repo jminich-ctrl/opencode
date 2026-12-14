@@ -808,6 +808,7 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
         dim enunciado ✓
       fi
       # [C4d] Un test anterior corregido: existía, no pierde métodos, y está anotado.
+      _sin_anotar=""
       for _f in $VIEJOS; do
         paso tests_anteriores
         # Un test anterior es el test DECLARADO de otra tarea en la tabla de tests del plan, no
@@ -842,13 +843,26 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
         python3 "$AQUI/_tests_del_plan.py" anotado "$BASE/PLAN.md" "$_dec_tmp" "$_f"; _rc_anot=$?
         rm -f "$_dec_tmp"
         if [ "$_rc_anot" != 0 ]; then
-          # La línea literal va en el motivo, que el reintento le pasa al arquitecto: en la tanda 9
-          # y el banco de arquitectos, cinco modelos repitieron este rojo con el motivo a la vista.
-          malo "cambiaste $_f sin anotarlo en «## Decisiones del arquitecto» de $ENUNCIADO_REL. Agregá en esa sección una línea así: «- Corregí \`$_f\`: <qué assert cambió y qué parte de este enunciado lo contradice>»"
-          break
+          # Se juntan TODOS los que faltan y van en un solo rojo. Con `break` salía el primero, el
+          # arquitecto lo anotaba, y el segundo se comía otro reintento: tanda 11, ola 2, UU llegó
+          # al punto muerto anotando `test_vistas.py` cuando el rojo recién le nombró después
+          # `test_web_avisos.py`, que había cambiado en el mismo intento.
+          _sin_anotar="${_sin_anotar:+$_sin_anotar }$_f"
+          continue
         fi
         echo "  ↻ corrigió $_f, anotado en sus decisiones"
       done
+      if [ -n "${_sin_anotar:-}" ]; then
+        # La línea literal va en el motivo, que el reintento le pasa al arquitecto: en la tanda 9
+        # y el banco de arquitectos, cinco modelos repitieron este rojo con el motivo a la vista.
+        _lineas=""; _nombres=""
+        for _f in $_sin_anotar; do
+          _nombres="${_nombres:+$_nombres, }$_f"
+          _lineas="$_lineas «- Corregí \`$_f\`: <qué assert cambió y qué parte de este enunciado lo contradice>»"
+        done
+        malo "cambiaste $_nombres sin anotarlo en «## Decisiones del arquitecto» de $ENUNCIADO_REL. Agregá en esa sección una línea por archivo:$_lineas"
+      fi
+      _sin_anotar=""
     fi
     rm -f "$_orig"
     # Desde acá los cruces contra el enunciado leen el del worktree: lo que el test obliga puede
