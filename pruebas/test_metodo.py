@@ -6922,6 +6922,17 @@ class TestValidarPlan(CasoBase):
                                            "**Archivos que podés tocar:**\n- src/cosa.py"))
         self.assertRojo(self.validar(), "lista en viñetas", motivo="separado por comas")
 
+    def test_archivos_en_lista_debajo_no_se_acusa_tambien_de_no_coincidir(self):
+        """Genericidad m4, ola 2: con la lista debajo, el primer rojo era «la tabla declara y la
+        tarea no: src/cosa.py», que es falso —la tarea lo declara— y es el único que el
+        arquitecto recibe por vuelta. Arregló otra cosa y el plan quedó en punto muerto."""
+        t = self.p.dir / "tareas" / "T01-cosa.md"
+        t.write_text(t.read_text().replace("**Archivos que podés tocar:** src/cosa.py",
+                                           "**Archivos que podés tocar:**\n- src/cosa.py"))
+        r = self.validar()
+        self.assertRojo(r, "lista en viñetas", motivo="separado por comas")
+        self.assertNotIn("no declaran los mismos archivos", r.stdout)
+
     def test_archivos_vacio_de_verdad_sigue_diciendo_vacio(self):
         """El par: sin nada debajo, el mensaje de siempre."""
         t = self.p.dir / "tareas" / "T01-cosa.md"
@@ -21170,6 +21181,34 @@ class TestUnTestNoPuedeObligarUnContratoQueElEnunciadoNoDeclara(unittest.TestCas
                           "def test_f():\n    assert f() == {'inventada': 1}\n")
         self.depende_de(d, "—", "\nLo de T02 sigue valiendo.\n")
         self.otra_tarea(d, "T02-otra.md", "—", "Lo de T01 sigue valiendo.")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+
+    def test_un_dict_de_ida_y_vuelta_no_es_contrato(self):
+        """Genericidad m4, ola 1, T01: `datos = {"otra_cosa": 123}`, `escribir(ruta, datos)`,
+        `assertEqual(guardado, datos)`. La implementación escribe lo que recibe y no conoce la
+        clave; el chequeo la acusó hasta el punto muerto."""
+        d = self.proyecto("def escribir(ruta: str, datos: dict) -> None:\n    \"\"\"Escribe crudo.\"\"\"",
+                          "def test_crudo():\n    datos = {'otra_cosa': 123}\n"
+                          "    escribir('x', datos)\n    assert leer('x') == datos\n")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 0, f"acusó un dict de ida y vuelta:\n{r.stdout}")
+
+    def test_un_dict_solo_comparado_sigue_siendo_contrato(self):
+        """El par: el mismo dict, sin pasarlo a la implementación, es la salida que se exige."""
+        d = self.proyecto("def leer(ruta: str) -> dict:\n    \"\"\"Lee.\"\"\"",
+                          "def test_leer():\n    esperado = {'otra_cosa': 123}\n"
+                          "    assert leer('x') == esperado\n")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+        self.assertIn("otra_cosa", r.stdout)
+
+    def test_un_dict_solo_pasado_sigue_siendo_contrato(self):
+        """El otro control: la entrada que la implementación LEE (los avisos de `pagina_avisos`)
+        obliga sus claves."""
+        d = self.proyecto("def pagina(avisos: list) -> str:\n    \"\"\"Arma la página.\"\"\"",
+                          "def test_pagina():\n    aviso = {'otra_cosa': 'a'}\n"
+                          "    assert 'a' in pagina([aviso])\n")
         r = self.correr_chequeo(d)
         self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
 

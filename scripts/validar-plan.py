@@ -302,7 +302,12 @@ for tid in sorted(set(tareas) & set(en_disco)):
     # `Login.jsx` y la tarea `Login.vue`, en un proyecto React— así que el deductor
     # paralelizaba tareas que sí chocan y el gate juzgaba otro alcance que el planificado.
     m_alc = re.search(r"^\*\*Archivos que podés tocar:\*\* *(.*)$", cuerpo, re.M)
-    if m_alc:
+    # CAMPO VACÍO: lo informa el chequeo de abajo, con su causa. Comparado contra la tabla da
+    # «la tabla declara y la tarea no: src/almacen.py» aunque la tarea lo declara en viñetas,
+    # y como el arquitecto recibe UN problema por vuelta, recibía ése. Medido el 2026-12-13
+    # en la genericidad m4, ola 2: tres tareas con la lista debajo, el arquitecto «arregló» T01
+    # agregando otro archivo a la lista, y el G0 quedó en punto muerto a la tercera vuelta.
+    if m_alc and m_alc.group(1).strip():
         del_archivo = rutas(m_alc.group(1))
         de_la_tabla = rutas(tareas[tid]["archivos"])
 

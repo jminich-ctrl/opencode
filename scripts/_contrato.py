@@ -77,6 +77,35 @@ def nodos_internos_del_test(arbol):
             # tanda 4 armó el cuerpo como texto (`extra=sobra`) y pasó.
             if (getattr(n.func, "id", None) or getattr(n.func, "attr", "")) == "urlencode":
                 internos.update(id(a) for a in n.args if isinstance(a, ast.Dict))
+    # IDA Y VUELTA. Un dict que el test le DA a la implementación y después compara con lo que
+    # vuelve no obliga claves: la implementación no tiene que conocerlas. Medido el
+    # 2026-12-13 en la genericidad m4 (ola 1, T01): `datos = {"otra_cosa": 123}`,
+    # `escribir(ruta, datos)`, `assertEqual(guardado, datos)` —«escribir no valida, escribe lo
+    # que reciba»— y el chequeo lo acusó dos veces hasta el punto muerto. Sólo con las dos
+    # condiciones: pasado como argumento Y comparado. Un dict sólo comparado es la salida que
+    # se exige (T20); uno sólo pasado es la entrada que la implementación lee (los avisos de
+    # `pagina_avisos`); el `return_value` de un mock no es un argumento.
+    literales = {}
+    for n in ast.walk(arbol):
+        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Dict) \
+                and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
+            literales.setdefault(n.targets[0].id, []).append(n.value)
+    pasados, comparados = set(), set()
+    for n in ast.walk(arbol):
+        if isinstance(n, ast.Call):
+            nombre = getattr(n.func, "id", None) or getattr(n.func, "attr", "")
+            args = list(n.args) + [k.value for k in n.keywords]
+            nombres = {a.id for a in args if isinstance(a, ast.Name)}
+            if nombre.startswith("assert"):
+                comparados |= nombres
+            else:
+                pasados |= nombres
+        if isinstance(n, ast.Compare):
+            for lado in [n.left, *n.comparators]:
+                if isinstance(lado, ast.Name):
+                    comparados.add(lado.id)
+    for v in pasados & comparados:
+        internos.update(id(d) for d in literales.get(v, []))
     return internos
 
 

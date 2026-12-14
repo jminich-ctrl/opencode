@@ -191,3 +191,60 @@ cinco arreglos (a) de la tanda 10 y los dos de la medición 3. Se lanza al termi
 **Regla:** la de siempre. Cada detención se clasifica (a), (b) o (c), y el próximo arreglo va a
 la clase con más. Si 3 de 3 olas terminan en (c) del mismo modelo, el próximo paso es probar
 otro arquitecto u otro ejecutor en este proyecto, no tocar el método.
+
+### Medición 4, durante la corrida
+
+- **Ola 1: 0/21, G0 verde** (la predicción 1 se cumple en esta ola). Detención en los tests de
+  T01, clase **(a), rojo falso del método**: `_contrato.py` acusó `otra_cosa`, la clave de un
+  dict que el test le pasa a `escribir` y compara con lo que vuelve («escribir no valida,
+  escribe lo que reciba»). La implementación no tiene que conocer esa clave. Dos rechazos y
+  punto muerto.
+- **Arreglo, en main:** el dict asignado a una variable que el test pasa como argumento Y
+  compara en un assert es de ida y vuelta, y sus claves no son contrato.
+  - Par: sólo comparado, o sólo pasado, sigue siendo contrato.
+  - Brazo nulo: falla el caso nuevo.
+  - Caso real: viejo rc 1, nuevo rc 0.
+  - Guarda «T20 y T21 siguen marcados»: pasa.
+  - Barrido sobre 84 pares test/tarea de las tandas 10 y 11 y la genericidad: ningún
+    veredicto cambia.
+  - G2 de Ultra: sus tres «verdes falsos» son ida y vuelta real (el test obliga a conservar lo
+    recibido, no el nombre de la clave), descartados. Su «rojo falso» (dos variables distintas
+    con las mismas claves) es comportamiento previo, aceptado como límite.
+- **Olas 2 y 3: 0/21, G0 rojo, la misma (a).** El arquitecto puso «Archivos que podés tocar»
+  en viñetas debajo del campo, en T01, T02 y T03. El validador emitía dos rojos por tarea, y
+  el primero era falso: «la tabla declara y la tarea no: src/almacen.py», cuando la tarea sí
+  lo declara, en la lista. Como el arquitecto recibe un problema por vuelta, recibió ése; en
+  la ola 2 «arregló» T01 agregando otro archivo, y las dos olas terminaron en punto muerto.
+- **Arreglo:** con el campo vacío no se compara contra la tabla. Ese caso ya lo informa el
+  rojo de la lista, que dice cómo escribirlo.
+  - Test: con la lista debajo no aparece «no declaran los mismos archivos».
+  - Par: con otro archivo en la misma línea, el rojo de desacuerdo sigue saliendo (test
+    existente).
+
+**Resultado de la medición 4: 0/21 ×3.** Predicciones:
+
+1. G0 ≥ 2/3: **no**. Verde 1 de 3; las dos rojas por la (a) de arriba.
+2. Ningún rojo de enunciado repetido ni de test compartido: **se cumple**. No apareció
+   ninguno en las tres olas.
+3. Al menos una ola integra T02: **no**. La ola 1 paró antes, en T01, por la (a) del contrato
+   de ida y vuelta.
+
+Las tres detenciones fueron (a), las dos ya arregladas en main. La medición 5 va con los dos
+arreglos.
+
+## Medición 5 (pre-registrada el 2026-12-14, antes de lanzar)
+
+Método congelado en el mismo commit que la tanda 12: los dos arreglos de la m4, más el objetor
+que reintenta (`OBJETOR=objetor-kimi-reintento.sh`). Corre encadenada detrás de la tanda 12,
+con el mismo juez (`4a61564f76a8c29f`), 3 olas.
+
+**Predicciones:**
+
+1. G0 verde en ≥ 2 de 3.
+2. Ningún rojo «el test obliga un contrato» sobre un dict de ida y vuelta, y ningún rojo
+   «no declaran los mismos archivos» con el campo vacío.
+3. Al menos una ola integra T01 y T02.
+
+**Regla:** si se cumple la 3, la próxima medición sube a cuánto del juez cubre. Si no, cada
+detención se clasifica; una (a) se arregla, y con (c) en 3 de 3 se cambia el modelo del papel
+que falló.
