@@ -151,7 +151,7 @@ uno tiene su test.
      había dejado código, y dio 21/21 con el plan en rojo. Ahora el juez corre sobre HEAD.
    - **Medición 3:** dos (a), arregladas: el rojo de test compartido no decía el camino, y un
      enunciado repetido no tenía salida para el arquitecto.
-   - **Medición 4:** pre-registrada y corriendo, sobre `bfa455c`.
+   - **Medición 4:** 0/21 ×3 con 3 (a), arregladas. La medición 5 corre sobre `51343d0`.
    [Mediciones](experimentos/preregistro-genericidad.md).
 7. **Tandas 10 y 11, cerradas (2026-12-13), todo NVIDIA, con Kimi de objetor.**
    - **Resultados:** T06a se integró por primera vez, en 1 de 6 olas en cada tanda. El máximo
@@ -169,7 +169,18 @@ uno tiene su test.
      en 3 de 6 olas de UU) y el método en `4679538` o posterior. Hay que buscarle reemplazo a
      Super o dejar sólo UU.
    [Tanda 10](experimentos/preregistro-tanda10.md), [tanda 11](experimentos/preregistro-tanda11.md).
-8. ~~Rutas con espacios en `mutar.py`~~ resuelto el 2026-12-12 (`git diff -z` y `ARCHIVOS`, una
+8. **Tanda 12, cerrada (2026-12-14):** Ultra replicado, sin Super.
+   - **Resultados:** U1 2, 6, 4 y U2 2, 3, 2. El máximo pasa a 6/16; la mediana, a 2,5. T06a
+     se integró en 3 de 6.
+   - **Detenciones:** ninguna (a). (c) de Ultra en 4 de 6, tres de ellas la vuelta por
+     mutantes con el oráculo idéntico; ese caso ya da rojo del intento (`[C5v]`, `f1ad59e`).
+     (c) de Lightning en 2.
+   - **Objetor:** el reintento no alcanzó (⊘ en 2 de 6). El v2 tiene tope por intento.
+   - **Genericidad:** la medición 4 cerró en 0/21 con 3 (a), arregladas en `51343d0`. La
+     medición 5 corre sobre `51343d0`.
+   - **Próximo:** la tanda 13, pre-registrada.
+   [Tanda 12](experimentos/preregistro-tanda12.md), [tanda 13](experimentos/preregistro-tanda13.md).
+9. ~~Rutas con espacios en `mutar.py`~~ resuelto el 2026-12-12 (`git diff -z` y `ARCHIVOS`, una
    ruta por línea).
-9. ~~El desborde en el teléfono~~ resuelto el 2026-12-12: `capturar.sh` lo mide con un `iframe`
+10. ~~El desborde en el teléfono~~ resuelto el 2026-12-12: `capturar.sh` lo mide con un `iframe`
    de 390 px del mismo origen, y la capa 2 sube a 7/8 sobre los sembrados.
