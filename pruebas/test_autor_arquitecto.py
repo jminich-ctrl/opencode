@@ -75,6 +75,7 @@ case "$CASO" in
   en_el_medio_y_al_final) awk -v d="$dec" 'NR == 2 { print "## Decisiones del arquitecto"; print ""; print d; print "" } { print }' "$enun" > "$enun.n" && mv "$enun.n" "$enun"
          printf '\n- calcular1 es pura.\n' >> "$enun" ;;
   en_la_raiz) mv tests/test_s1.py test_s1.py ;;
+  sobra) printf -- '- Sobra: src/servicios/s1.py:5 — el contrato no pide dividir.\n' >> "$enun" ;;
   cuelga) printf 'import time, unittest\ntry:\n    from src.servicios.s1 import calcular1\nexcept ImportError:\n    time.sleep(600)\n\n\nclass TestS1(unittest.TestCase):\n    def test_calcular1(self):\n        self.assertEqual(calcular1(), 10)\n' > tests/test_s1.py ;;
   rompe_y_base) sed -i.bak 's/assertEqual(leer1(), 1)/assertEqual(leer1(), 2)/' tests/test_viejo.py; rm -f tests/test_viejo.py.bak
          bash scripts/correr-suite.sh --fallas >> .tests-base 2>/dev/null
@@ -386,8 +387,29 @@ class TestAutorArquitecto(unittest.TestCase):
         r, salida = self.correr(CASO="valido", REESCRIBIR_TESTS="1",
                                 MOTIVO_EXTERNO_TESTS="✗ sobreviven mutantes: src/servicios/s1.py:5 * por /")
         self.assertNotIn("es del entorno", salida, salida[-2500:])
-        self.assertIn("quedó idéntico al del tronco", salida)
+        # Desde la tanda 12 el mismo oráculo es un rojo del intento ([C5v]), no un commit vacío.
+        self.assertIn("en esta vuelta no cambiaste ni tests/test_s1.py", salida)
         self.assertFalse((self.d / ".metricas" / "entorno-T01b").exists())
+
+    def test_la_vuelta_que_solo_cambia_la_referencia_se_rechaza_en_el_intento(self):
+        """[tanda 11 ola 3, tanda 12 ola 1] Ultra reescribió sólo `src/vistas.py`: se aceptaba y
+        la tarea quedaba roja sin gastar los otros intentos. Ahora es un rojo con el camino."""
+        r, salida = self.correr(CASO="valido")
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        r, salida = self.correr(CASO="valido", REESCRIBIR_TESTS="1",
+                                MOTIVO_EXTERNO_TESTS="✗ sobreviven mutantes: src/servicios/s1.py:5 * por /")
+        self.assertIn("✗ en esta vuelta no cambiaste ni tests/test_s1.py", salida, salida[-2500:])
+        self.assertIn("- Sobra: <archivo>:<línea>", salida)
+        self.assertNotIn("aceptado y copiado", salida)
+
+    def test_la_vuelta_que_anota_sobra_no_da_ese_rojo(self):
+        """El par: una línea «- Sobra:» en las decisiones es una de las dos salidas válidas."""
+        r, salida = self.correr(CASO="valido")
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        r, salida = self.correr(CASO="sobra", REESCRIBIR_TESTS="1",
+                                MOTIVO_EXTERNO_TESTS="✗ sobreviven mutantes: src/servicios/s1.py:5 * por /")
+        self.assertNotIn("en esta vuelta no cambiaste", salida, salida[-2500:])
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
 
     def test_autor_desconocido_es_error(self):
         """[C1] Otro valor de AUTOR_TESTS: error y salida 1, sin lanzar a nadie."""

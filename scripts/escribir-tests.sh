@@ -766,6 +766,20 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
     dim alcance ✓
   fi
 
+  # ── [C5v] LA VUELTA POR MUTANTES TIENE QUE CAMBIAR EL ORÁCULO.
+  #
+  # El pedido de la vuelta dice que reescribir sólo la referencia no resuelve nada. Igual, un
+  # intento que hacía sólo eso pasaba todos los chequeos —el test es el del tronco, ya
+  # validado—, se aceptaba, y recién al commitear aparecía «el oráculo quedó idéntico»: la
+  # tarea quedaba roja sin gastar los otros intentos. Medido dos veces con Ultra: tanda 11,
+  # ola 3, T07a, y tanda 12, ola 1, U2, T06a, donde el único archivo del parche fue
+  # `src/vistas.py`. Como rojo del intento, el arquitecto recibe por qué y vuelve a probar.
+  # Sólo si el test ya está en el tronco: uno nuevo no tiene contra qué ser idéntico.
+  if [ "$VUELTA" = 1 ] && [ "$fallos" -eq 0 ] && git cat-file -e "HEAD:./$ruta" 2>/dev/null \
+     && git diff --quiet HEAD -- "$ruta" "$ENUNCIADO_REL" 2>/dev/null; then
+    malo "en esta vuelta no cambiaste ni $ruta ni «## Decisiones del arquitecto» de $ENUNCIADO_REL, así que los mutantes siguen vivos: por cada línea viva, agregá en $ruta la aserción que la verifica, o anotá «- Sobra: <archivo>:<línea> — <por qué>» en esa sección. Cambiar la implementación de referencia no cuenta"
+  fi
+
   # ── [C4b–d,g] Las reglas del oráculo del arquitecto, las de `validar_oraculo` en
   # `ta-tarea.sh`. El enunciado de referencia es el de HEAD: el que el plan escribió.
   if [ "$AUTOR_TESTS" = "arquitecto" ] && [ "$fallos" -eq 0 ]; then

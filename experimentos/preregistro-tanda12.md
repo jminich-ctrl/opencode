@@ -33,3 +33,25 @@ HEAD, la base `fase3` y 3 olas.
   - Si es (c) de Lightning, se mide otro ejecutor en un banco aparte.
   - Si es (c) de Ultra, se mide la guía de la vuelta por mutantes.
 - Cada detención se clasifica (a), (b) o (c) antes de mirar el puntaje.
+
+## Durante la corrida
+
+- **Ola 1, U1: 2/16.** El objetor dio ⊘ (código 142): el primer intento contra Kimi se colgó
+  hasta el tope de `nvs.py` (300 s por lectura) y el reintento se comió el resto de
+  `LIMITE_OBJETOR=2400`. **El reintento no lo salvó.** G0 sin objeciones. Detención en T05,
+  (c) del ejecutor: señales suprimidas (`except sqlite3.OperationalError`) y tests rojos.
+- **Ola 1, U2: 2/16.** G0 verde con objetor.
+  - **T06a, (c) de Ultra.** El primer rechazo fue por un test viejo sin anotar, y lo arregló al
+    intento siguiente: el rechazo único funcionó. Después, en la vuelta por mutantes, reescribió
+    sólo `src/vistas.py` y el oráculo quedó idéntico. Es la segunda vez (la primera fue en la
+    tanda 11, ola 3, T07a).
+  - **Parte del método:** ese intento se aceptaba y la tarea quedaba roja sin gastar los otros
+    2 intentos.
+  - **Arreglo `[C5v]`, en main:** en la vuelta, un intento que no cambia ni el test ni el
+    enunciado es un rojo del intento, con el camino («agregá la aserción o anotá Sobra:»).
+  - **Pruebas:**
+    - par: una vuelta que anota «Sobra:» se acepta;
+    - brazo nulo: fallan los dos casos;
+    - el test que esperaba «quedó idéntico» ahora espera el rojo nuevo, porque cambia la
+      conducta especificada y no es un test retocado para que pase;
+    - G2 de Ultra: 5 hallazgos, ninguno cierto.
