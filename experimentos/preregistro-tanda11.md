@@ -101,3 +101,42 @@ Es la de la tanda 10, con un agregado:
 - **Cortada por un apagado de la máquina** (UU en T05, US en T06a). Se apartó en
   `ola3-cortada-por-apagado` y se repite entera con el mismo método (`c7e11de`), como una ola
   perdida por la plataforma.
+- **UU (repetida), 5/16, el mejor puntaje hasta ahora:** objetor ⊘ (otra vez), G0 verde.
+  T05, **T06a** y T06b integradas. T06a quedó en punto muerto por mutantes, y **la vuelta por
+  mutantes la rescató**. Los tests de T07a se aceptaron, sin el rojo falso del contrato
+  heredado. Detención en T07a, **(c) arquitecto:** en la vuelta por mutantes Ultra dejó el
+  test idéntico; no agregó la aserción ni anotó «Sobra:», que eran los dos caminos que el
+  pedido le daba. Rojo correcto: «la vuelta no dejó un oráculo nuevo».
+- **US (repetida), 2/16, (c) arquitecto:** los tests de T06a no se aceptaron en 3 intentos
+  (no escribió la clase, no anotó, no trazó [C1]).
+
+## Resultado (2026-12-13)
+
+| ola | UU | US |
+|---|---|---|
+| 1 | 2/16: T05; (c) ejecutor en T06a (`SUMMARY.md`, firma sin `q`/`valores`) | 2/16: T05; (c) tests de T06a |
+| 2 | 2/16: T05; (a) un rojo por test sin anotar, ya arreglado en `4679538` | 2/16: T05; (c) tests de T06a |
+| 3 | **5/16**: T05, **T06a**, T06b; (c) arquitecto en la vuelta de T07a | 2/16: T05; (c) tests de T06a |
+
+Objetor: corrió en las 3 olas de US y sólo en la ola 1 de UU (⊘ por 503 en la 2 y la 3).
+
+**Predicciones:**
+
+1. **G0: se cumple con una sola ola.** UU pasó el G0 en la única ola en que corrió el objetor.
+   Ningún plan trae una tarea que declare un test viejo (0 de 6).
+2. **T07a: se cumple.** Ningún rojo de contrato sobre claves heredadas.
+3. **Alcance: no se cumple.** UU integró T06a en 1 de 3 y su mediana sigue en 2/16. El máximo
+   sube a 5/16, el mejor puntaje medido.
+4. **Vuelta por mutantes: se cumple.** T06a de UU, ola 3, llegó a punto muerto por mutantes y
+   la vuelta la rescató. Ninguna tarea se detuvo con la firma cambiando.
+5. **US:** (c) en T06a en 3 de 3, así que se dispara la regla. **Super queda descartado como
+   arquitecto para tareas que corrigen tests viejos.**
+
+**Regla:** ningún brazo califica. Detenciones: (c) 5 y (a) 1, esta ya arreglada. El próximo
+paso va a la (c), y las (c) que quedan una vez descartado Super son de los modelos:
+
+- Lightning de ejecutor (ola 1): archivo fuera del alcance y firma incompleta.
+- Ultra de arquitecto (ola 3): no usó ninguno de los dos caminos de la vuelta por mutantes.
+
+Lo que el método todavía puede hacer, además de cambiar modelos: que el objetor reintente
+ante un 503 o un 404 de NVIDIA. Quedó ⊘ en 3 de 6 olas de UU entre las tandas 10 y 11.

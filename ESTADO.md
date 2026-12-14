@@ -140,19 +140,35 @@ uno tiene su test.
 4. **Tanda 9, cerrada (2026-12-13):** 2/16 en las 6 olas, y ningún brazo califica. T06a no se
    integra en ninguna ola. [Veredicto](experimentos/preregistro-tanda9.md).
 5. **Banco de arquitectos de NVIDIA, cerrado (2026-12-13):** 10 modelos, k = 2. T06a se integró
-   en 0 de 18 corridas, así que no hay ganador y Ultra sigue por omisión. MiniMax, Mistral y Step
+   en 0 de 20 corridas, así que no hay ganador y Ultra sigue por omisión. MiniMax, Mistral y Step
    quedaron sin medir porque la plataforma los da por DEGRADED. Al mirar el contrato de T06a
    apareció la causa de fondo: el G0 delegaba en «la persona mantenedora» corregir tests viejos.
    Ahora `validar-plan.py` lo rechaza.
    [Resultado](experimentos/preregistro-banco-arquitectos-nvidia.md).
-6. **Genericidad** (CLI de gastos, juez ciego de 21 chequeos). Medición 1 anulada, por defectos
-   del método que destapó el dominio. Medición 2: 0/21 en las 3 olas, con el plan sin converger
-   (2 (c), 1 (a)). Destapó un verde falso: el juez miraba el directorio, y el planificador había
-   escrito código ahí, así que dio 21/21 con el plan en rojo. Ahora `planificar.sh` aparta lo
-   que el arquitecto escribe fuera del plan, y el juez corre sobre HEAD.
+6. **Genericidad** (CLI de gastos, juez ciego de 21 chequeos). La medición 1 se anuló por
+   defectos del método que destapó el dominio. Las mediciones 2 y 3 dieron 0/21 en las 3 olas.
+   - **Medición 2:** destapó un verde falso. El juez miraba el directorio, donde el planificador
+     había dejado código, y dio 21/21 con el plan en rojo. Ahora el juez corre sobre HEAD.
+   - **Medición 3:** dos (a), arregladas: el rojo de test compartido no decía el camino, y un
+     enunciado repetido no tenía salida para el arquitecto.
+   - **Medición 4:** pre-registrada y corriendo, sobre `bfa455c`.
    [Mediciones](experimentos/preregistro-genericidad.md).
-7. **Tanda 10**, pre-registrada (`experimentos/preregistro-tanda10.md`): todos los arreglos,
-   todo NVIDIA (Kimi de objetor). Después sigue la medición 3 de genericidad.
+7. **Tandas 10 y 11, cerradas (2026-12-13), todo NVIDIA, con Kimi de objetor.**
+   - **Resultados:** T06a se integró por primera vez, en 1 de 6 olas en cada tanda. El máximo
+     es 5/16 (tanda 11, ola 3, UU) y las medianas siguen en 2/16.
+   - **Arreglos (a) que salieron de ahí, con par, brazo nulo y G2 de Ultra:**
+     - el contrato heredado;
+     - el pedido al objetor y el rojo de «intocable» sobre un test;
+     - la vuelta por mutantes mientras haya progreso;
+     - todos los tests sin anotar en un solo rechazo.
+   - **Lo que queda es (c):**
+     - Super queda descartado como arquitecto de tareas que corrigen tests viejos (3 de 3).
+     - Ultra no usa la salida «Sobra:» de la vuelta por mutantes.
+     - Lightning deja archivos fuera del alcance.
+   - **Próximo:** una tanda con el objetor que reintenta (`objetor-kimi-reintento.sh`: quedó ⊘
+     en 3 de 6 olas de UU) y el método en `4679538` o posterior. Hay que buscarle reemplazo a
+     Super o dejar sólo UU.
+   [Tanda 10](experimentos/preregistro-tanda10.md), [tanda 11](experimentos/preregistro-tanda11.md).
 8. ~~Rutas con espacios en `mutar.py`~~ resuelto el 2026-12-12 (`git diff -z` y `ARCHIVOS`, una
    ruta por línea).
 9. ~~El desborde en el teléfono~~ resuelto el 2026-12-12: `capturar.sh` lo mide con un `iframe`
