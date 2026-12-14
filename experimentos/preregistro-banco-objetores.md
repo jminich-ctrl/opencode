@@ -32,3 +32,12 @@ Nemotron).
   si empatan, el más rápido. Pasa a ser el objetor por omisión, y Kimi queda de respaldo.
 - **Si ninguno cumple:** Kimi sigue, y el ⊘ del objetor queda como límite de la plataforma
   gratuita.
+
+## Enmienda antes de medir (2026-12-14)
+
+La primera pasada anuló sus 4 corridas: `objetar-plan.sh` corre el objetor con `env -i` y una
+lista blanca de variables, así que `MODELO_OBJ` no llegaba y `nvs.py` recibió un modelo vacío.
+Las cuatro dieron 400 en 62 s. Fue un error del banco, no de los modelos; quedaron apartadas
+en `anuladas/` con su motivo. El modelo ahora va dentro del comando
+(`OBJETOR_CMD="MODELO_OBJ=… bash …"`), y el banco se relanzó igual, sin otros cambios. Corre a
+la vez que el banco de la vuelta por mutantes, porque la tanda 13 ya terminó.
