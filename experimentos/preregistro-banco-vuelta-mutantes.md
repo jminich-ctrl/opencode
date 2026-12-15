@@ -65,3 +65,41 @@ Test nuevo `test_la_vuelta_que_solo_anota_una_nota_en_las_decisiones_se_rechaza`
 el arreglo, pasa con él); su par, `test_la_vuelta_que_anota_sobra_no_da_ese_rojo`, sigue
 verde. G2 de Ultra: aceptados el mensaje (decía «no cambiaste las decisiones» cuando sí las
 cambió) y `[+]` en lugar de `\+` en la ERE; descartado pedir el par, que ya existía.
+
+## Resultado del banco (cerrado 2026-12-15)
+
+Éxito = commit más al menos una aserción nueva o un «- Sobra:» nuevo. Entre paréntesis, los
+cortes de plataforma.
+
+| arquitecto | A (T06a) | B (T05) | C (T07a) | éxitos |
+|---|---|---|---|---|
+| Ultra (control) | ✗ [C5v] ×5 (3) | ✗ [C5v] ×4 (4) | ✗ [C5v] ×5 (1) | 0 de 3 |
+| MiniMax M3.1 flash | ✓ +3, 2 Sobra | ✓ +9 | ✓ +16 | **3 de 3** |
+| Super VL | ✓ +7 | ✗ [C5v] ×4 | ✓ +16 | **2 de 3** |
+| Kimi K3.1 Pro | ✓ +1 (5) | ⊘ 12 cortes | ⊘ 12 cortes | 1 de 1 válido |
+| Step 5 preview | ✗ [C5v] ×5 | ✗ [C5v] ×2 (3), 7 h | ✓ +28 | 1 de 3 |
+| Inkling 2 small | ✓ +1 | ✗ 13 cuelgues | ✗ 13 cuelgues | 1 de 3 |
+| Laguna XS 2.1 | ✓ +3 | ✗ [C5v] ×4 | ✗ [C5v] ×4 | 1 de 3 |
+| Lightning (enmienda) | ✓ +1 (3) | ✗ [C5v] ×5 (7) | ✗ sin oráculo | 1 de 3 |
+
+**Califican MiniMax (3 de 3, 28 aserciones y 2 «Sobra:») y Super VL (2 de 3, 23 aserciones).
+Por la regla gana el que agrega más aserciones: MiniMax pasa a ser `MODELO_ARQ_VUELTA`.** Ultra
+sigue con el resto del papel de arquitecto.
+
+Cómo se contaron los casos dudosos:
+
+- **Inkling B y C** cerraron con «13 cortes por cuelgue seguidos, con la plataforma
+  respondiendo»: el modelo no terminó la sesión en el tiempo dado, no se cayó el servicio.
+  Se cuentan como fracaso del modelo. Aunque se anularan, Inkling quedaría con 1 de 1 válido
+  y no llegaría al 2 de 3 de la regla.
+- **Kimi B y C** son ⊘ de plataforma (12 cortes cada uno) y no cuentan. Con 1 de 1 válido
+  tampoco llega a 2 éxitos.
+
+Lectura:
+
+- Ultra 0 de 3 dentro del banco descarta que su falla en la tanda 13 fuera de contexto: la
+  diferencia es del modelo.
+- El caso B (T05, migración de la base) es el más difícil. Sólo MiniMax lo resolvió; de los demás,
+  seis no cambiaron el oráculo o se colgaron, y Kimi no tuvo plataforma.
+- [C5v] disparó 42 veces en el banco. No revisé una por una que cada rechazo fuera justo; su
+  verde falso (una nota que no es «Sobra:») apareció una vez y ya está cerrado.
