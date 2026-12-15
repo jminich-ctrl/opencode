@@ -36,3 +36,32 @@ Un ⊘ de plataforma (el modelo no responde) se cuenta aparte, no como fracaso.
 - **Si ninguno tiene éxito:** la vuelta por mutantes no la resuelve ningún modelo gratuito de
   NVIDIA. Se evalúa sacarla: los mutantes vivos pasan a ser un aviso, no un rojo, para tareas
   con oráculo del arquitecto. Decidirlo requiere su propio pre-registro.
+
+## Enmienda (2026-12-14, antes de medir): brazo Lightning
+
+Misma pregunta que la enmienda 2 del banco de objetores: si Lightning sirve como arquitecto
+en la vuelta por mutantes. Mismos tres casos, misma regla (commit más aserciones o «Sobra:»
+en ≥ 2 de 3). Lanzador: `banco-vuelta-20261214/lanzar-lightning.sh`. Antecedente: en el banco
+de arquitectos del 2026-12-13, Lightning en T06a dio (c) y (b), sin oráculo válido.
+
+Predicción: ≤ 1 de 3 (70 %).
+
+### Resultado del brazo Lightning
+
+| caso | resultado |
+|---|---|
+| A (T06a) | ✓ commit, +1 aserción (3 cortes de plataforma) |
+| B (T05) | ✗ [C5v] ×5: no cambió ni el test ni las decisiones (7 cortes de plataforma) |
+| C (T07a) | ✗ commit **sin** aserciones ni «Sobra:»: ver abajo |
+
+**1 de 3: no califica.** Se cumplió la predicción (≤ 1 de 3, 70 %).
+
+**(a) Un verde falso de [C5v], encontrado por el caso C.** Lightning agregó a las decisiones
+«- Mutantes del gate resueltas: las líneas src/vistas.py:113-114 … ahora forman parte del
+for», sin tocar el test. [C5v] la dejó pasar porque miraba si el enunciado había cambiado, no
+si se había agregado una línea «- Sobra:». El oráculo quedó idéntico y se commiteó. Arreglado
+en el commit que trae este resultado: del lado del enunciado sólo cuenta un «- Sobra:» nuevo.
+Test nuevo `test_la_vuelta_que_solo_anota_una_nota_en_las_decisiones_se_rechaza` (falla sin
+el arreglo, pasa con él); su par, `test_la_vuelta_que_anota_sobra_no_da_ese_rojo`, sigue
+verde. G2 de Ultra: aceptados el mensaje (decía «no cambiaste las decisiones» cuando sí las
+cambió) y `[+]` en lugar de `\+` en la ERE; descartado pedir el par, que ya existía.

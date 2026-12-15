@@ -41,3 +41,47 @@ Las cuatro dieron 400 en 62 s. Fue un error del banco, no de los modelos; quedar
 en `anuladas/` con su motivo. El modelo ahora va dentro del comando
 (`OBJETOR_CMD="MODELO_OBJ=… bash …"`), y el banco se relanzó igual, sin otros cambios. Corre a
 la vez que el banco de la vuelta por mutantes, porque la tanda 13 ya terminó.
+
+## Resultado (2026-12-14)
+
+| modelo | k1 | k2 | objeciones verificables |
+|---|---|---|---|
+| **MiniMax M3.1 flash** | ✓ 574 s | ✓ 702 s | 5/5 y 5/5 |
+| Step 5 preview | ✗ 819 s | ✓ 710 s | 5/5 (sólo k2) |
+| Laguna XS 2.1 | ✗ 247 s | ✓ 32 s | 5/5 (sólo k2) |
+| Inkling 2 small | ✗ tope | ✗ tope | — |
+| Mistral Large 4 | ✗ tope | ✗ tope | — |
+| Kimi K3.1 Pro (control) | ✗ tope | ✗ 63 s | — |
+
+**Regla: hay reemplazo.** MiniMax es el único que responde 2 de 2, por debajo de 900 s y con 5
+objeciones verificables por corrida. Pasa a ser el objetor por omisión
+(`objetor-minimax.sh`), y Kimi queda de respaldo, con una llamada si MiniMax no responde.
+
+Sus objeciones de la k1 incluyen la causa que viene trabando T06a desde hace tandas: los tests
+viejos (`test_vistas.py`, `test_web_avisos.py`) contradicen el contrato nuevo, y el plan no
+dice quién los corrige.
+
+## Enmienda 2 (2026-12-14, antes de medir): brazo Lightning
+
+Pregunta de Jose: ¿el modelo que entra en 2×3090 (Nemotron 3.5 Lightning 30B-A3B, open weight)
+puede tomar otro papel además de ejecutor? Se agrega como brazo, por la API de NVIDIA. Si por
+la API no sirve, cuantizado a 8 bits tampoco, y medirlo local sobra. Mismo plan, mismo
+`objetor-nvs.sh`, k = 2, misma regla (2 de 2 respuestas, < 900 s, ≥ 3 objeciones
+verificables). Lanzador: `banco-objetores-20261214/lanzar-lightning.sh`.
+
+Predicción: responde 2 de 2 (80 %, es rápido); llega a ≥ 3 verificables en las dos (40 %).
+
+### Resultado de la enmienda 2 (brazo Lightning)
+
+| corrida | tiempo | objeciones | válidas (leídas) |
+|---|---|---|---|
+| k1 | 95 s | 2 | 2: aserciones de `tests/test_vistas.py` que T06a contradice (`<li>`, `<h2>`) |
+| k2 | 153 s | 5 | 2: las mismas; las otras 3 acusan a `src/web.py` de no hacer todavía lo que T06b y T07b van a implementar |
+
+**Regla: no califica.** k1 no llega a ≥ 3 verificables. Las predicciones: respondió 2 de 2 (se
+cumplió el 80 %), y ≥ 3 verificables en las dos (le daba 40 %) no se cumplió.
+
+**Límite de la regla, que este brazo deja a la vista:** «verificable» cuenta citas a archivos y
+tareas que existen, no que la objeción sea correcta. Contó 5 de 5 en k2, con 3 falsas. Para
+MiniMax no cambia la decisión: sus 5 de k1 están leídas una por una y son defectos reales. En
+el próximo banco de objetores la validez se juzga leyendo, o con defectos plantados.

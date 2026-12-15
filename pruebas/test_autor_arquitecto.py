@@ -76,6 +76,7 @@ case "$CASO" in
          printf '\n- calcular1 es pura.\n' >> "$enun" ;;
   en_la_raiz) mv tests/test_s1.py test_s1.py ;;
   sobra) printf -- '- Sobra: src/servicios/s1.py:5 — el contrato no pide dividir.\n' >> "$enun" ;;
+  nota) printf -- '- Mutantes resueltos: src/servicios/s1.py:5 ya queda cubierta.\n' >> "$enun" ;;
   cuelga) printf 'import time, unittest\ntry:\n    from src.servicios.s1 import calcular1\nexcept ImportError:\n    time.sleep(600)\n\n\nclass TestS1(unittest.TestCase):\n    def test_calcular1(self):\n        self.assertEqual(calcular1(), 10)\n' > tests/test_s1.py ;;
   rompe_y_base) sed -i.bak 's/assertEqual(leer1(), 1)/assertEqual(leer1(), 2)/' tests/test_viejo.py; rm -f tests/test_viejo.py.bak
          bash scripts/correr-suite.sh --fallas >> .tests-base 2>/dev/null
@@ -410,6 +411,21 @@ class TestAutorArquitecto(unittest.TestCase):
                                 MOTIVO_EXTERNO_TESTS="✗ sobreviven mutantes: src/servicios/s1.py:5 * por /")
         self.assertNotIn("en esta vuelta no cambiaste", salida, salida[-2500:])
         self.assertIn("aceptado y copiado", salida, salida[-2500:])
+
+    def test_la_vuelta_que_solo_anota_una_nota_en_las_decisiones_se_rechaza(self):
+        """Escribir en las decisiones que los mutantes están resueltos no cambia el oráculo.
+
+        Medido el 2026-12-14 (banco de la vuelta, caso C, Lightning): la vuelta agregó
+        «- Mutantes del gate resueltas: …» a las decisiones, sin tocar el test ni anotar
+        «- Sobra:», y [C5v] la dejó pasar porque el enunciado había cambiado. Sólo una línea
+        «- Sobra:» es salida válida del lado del enunciado.
+        """
+        r, salida = self.correr(CASO="valido")
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        r, salida = self.correr(CASO="nota", REESCRIBIR_TESTS="1",
+                                MOTIVO_EXTERNO_TESTS="✗ sobreviven mutantes: src/servicios/s1.py:5 * por /")
+        self.assertIn("en esta vuelta no cambiaste", salida, salida[-2500:])
+        self.assertNotIn("aceptado y copiado", salida, salida[-2500:])
 
     def test_autor_desconocido_es_error(self):
         """[C1] Otro valor de AUTOR_TESTS: error y salida 1, sin lanzar a nadie."""

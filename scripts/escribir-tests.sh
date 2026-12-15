@@ -775,9 +775,15 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
   # ola 3, T07a, y tanda 12, ola 1, U2, T06a, donde el único archivo del parche fue
   # `src/vistas.py`. Como rojo del intento, el arquitecto recibe por qué y vuelve a probar.
   # Sólo si el test ya está en el tronco: uno nuevo no tiene contra qué ser idéntico.
+  #
+  # Del lado del enunciado, lo único que cuenta es una línea «- Sobra:» agregada. Cualquier
+  # otro cambio no toca el oráculo: medido el 2026-12-14 (banco de la vuelta, caso C,
+  # Lightning), una vuelta agregó «- Mutantes del gate resueltas: …» a las decisiones, sin
+  # tocar el test, y pasaba porque el enunciado había cambiado.
   if [ "$VUELTA" = 1 ] && [ "$fallos" -eq 0 ] && git cat-file -e "HEAD:./$ruta" 2>/dev/null \
-     && git diff --quiet HEAD -- "$ruta" "$ENUNCIADO_REL" 2>/dev/null; then
-    malo "en esta vuelta no cambiaste ni $ruta ni «## Decisiones del arquitecto» de $ENUNCIADO_REL, así que los mutantes siguen vivos: por cada línea viva, agregá en $ruta la aserción que la verifica, o anotá «- Sobra: <archivo>:<línea> — <por qué>» en esa sección. Cambiar la implementación de referencia no cuenta"
+     && git diff --quiet HEAD -- "$ruta" 2>/dev/null \
+     && ! git diff HEAD -- "$ENUNCIADO_REL" 2>/dev/null | grep -qE '^[+]- Sobra:'; then
+    malo "en esta vuelta no cambiaste ni $ruta ni agregaste ninguna línea «- Sobra:» en «## Decisiones del arquitecto» de $ENUNCIADO_REL (otra nota ahí no cambia el oráculo), así que los mutantes siguen vivos: por cada línea viva, agregá en $ruta la aserción que la verifica, o anotá «- Sobra: <archivo>:<línea> — <por qué>» en esa sección. Cambiar la implementación de referencia no cuenta"
   fi
 
   # ── [C4b–d,g] Las reglas del oráculo del arquitecto, las de `validar_oraculo` en
