@@ -210,7 +210,7 @@ a mano.
 
 | Rol | Quién | Qué hace |
 |---|---|---|
-| **Arquitecto** | Un modelo grande (por omisión Nemotron 3 Ultra por NVIDIA, por configuración), o vos con uno | Encargo → `PLAN.md` + tareas, y **el arquitecto escribe los tests de aceptación** de cada tarea |
+| **Arquitecto** | Un modelo grande (por omisión Nemotron 3 Ultra por NVIDIA, por configuración), o vos con uno. La vuelta por mutantes vivos la hace MiniMax M3.1 flash (`MODELO_ARQ_VUELTA`): 3 de 3 contra 0 de 3 de Ultra en `experimentos/preregistro-banco-vuelta-mutantes.md` | Encargo → `PLAN.md` + tareas, y **el arquitecto escribe los tests de aceptación** de cada tarea |
 | **Ejecutor** | Agente `ejecutor`, modelo **no pensante** (por omisión Nemotron 3.5 Lightning, por configuración) | Implementa **una** tarea contra los tests del arquitecto |
 | **Explorador** | Subagente `explore` | Busca en el código |
 | **Revisor** | Subagente `reviewer` | Busca bugs en el diff. Solo lectura |
@@ -257,14 +257,18 @@ falle dos veces por lo mismo. Los arreglos mecánicos se aplican antes de la vue
 gastan una llamada al modelo.
 
 **El plan lo ataca otra familia.** Cuando el plan ya valida, `planificar.sh` corre
-`objetar-plan.sh`: un revisor de otra familia (Codex por omisión) lee el proyecto antes de
+`objetar-plan.sh`: un revisor de otra familia (por omisión MiniMax M3.1 flash por NVIDIA, con
+Kimi K3.1 Pro de respaldo; `OBJETOR_MOTOR=codex` vuelve a Codex) lee el proyecto antes de
 producir y deja hasta cinco objeciones en `OBJECIONES-G0.md` (Problema · Por qué importa ·
 Cambio). El arquitecto vuelve una vez a responderlas: cada una se **acepta** y se aplica al plan,
 o se **descarta** con motivo. Son insumo, no un filtro —un revisor LLM como filtro está medido en
 contra—, así que lo único que se exige (`objeciones.py respuestas`, en `planificar.sh` y en
 `correr-todo.sh`) es que ninguna quede sin respuesta. Si el objetor no corre se dice con ⊘;
 `OBJECIONES_G0=0` lo apaga y también lo dice. Medido sobre el plan de la tanda 5: encontró el
-defecto de T08b (3/3, 0/3 en el control) y otros tres que este G0 automático había dejado pasar.
+defecto de T08b (3/3, 0/3 en el control) y otros tres que este G0 automático había dejado pasar. El
+cambio de Codex a MiniMax salió del banco de objetores del 2026-12-14
+(`experimentos/preregistro-banco-objetores.md`): MiniMax respondió 2 de 2 con 5 y 5 objeciones
+verificables, y fue el único de los modelos gratuitos de NVIDIA que respondió siempre.
 
 Lo que queda para la persona son tres preguntas y una firma:
 

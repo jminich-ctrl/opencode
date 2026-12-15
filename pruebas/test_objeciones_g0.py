@@ -296,6 +296,119 @@ class TestObjetarPlan(unittest.TestCase):
         self.assertEqual((self.d / "OBJECIONES-G0.md").read_text(), "respondidas a mano\n")
 
 
+class TestObjetorNvidia(unittest.TestCase):
+    """El objetor por omisión: MiniMax por NVIDIA, Kimi de respaldo (banco del 2026-12-14).
+
+    La llamada a la API la reemplaza un chat falso (OBJETOR_NVIDIA_CHAT) que anota el modelo y
+    el pedido, y responde según el modelo: así se ve el orden y el respaldo sin red."""
+
+    CHAT = r'''#!/usr/bin/env bash
+modelo="$1"; pedido="$2"; salida="$3"
+echo "$modelo" >> "$DIR/modelos"
+cp "$pedido" "$DIR/pedido-$(echo "$modelo" | tr / _)"
+case " $RESPONDEN " in *" $modelo "*) cat "$DIR/salida.txt" > "$salida" ;; esac
+exit 0
+'''
+
+    def setUp(self):
+        self.d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.p = self.d / "proyecto"
+        (self.p / "tareas").mkdir(parents=True)
+        (self.p / "scripts").mkdir()
+        (self.p / "PLAN.md").write_text("# Plan\nT01 hace la cosa\n")
+        (self.p / "tareas" / "T01-cosa.md").write_text("# T01 — cosa\ncontrato del enunciado\n")
+        (self.p / "scripts" / "gate.sh").write_text("echo gate del método\n")
+        (self.p / ".gitignore").write_text("ignorado.txt\n")
+        (self.p / "ignorado.txt").write_text("esto no va\n")
+        (self.p / ".cobertura.json").write_text('{"generado": "cobertura oculta"}\n')
+        tm.correr("git init -q && git add -A && git commit -qm base", self.p)
+        (self.d / "salida.txt").write_text(OBJECIONES)
+        self.chat = self.d / "chat"
+        self.chat.write_text(self.CHAT)
+        self.home = self.d / "home"
+        (self.home / ".config" / "nvidia").mkdir(parents=True)
+        (self.home / ".config" / "nvidia" / "api_key").write_text("clave-falsa\n")
+
+    def objetar(self, responden, **env):
+        # DIR y RESPONDEN no pasan el entorno mínimo del objetor: van escritos en el comando.
+        chat = f'env DIR="{self.d}" RESPONDEN="{responden}" bash "{self.chat}"'
+        base = dict(PROYECTO=".", HOME=str(self.home), OBJETOR_NVIDIA_CHAT=chat)
+        base.update(env)
+        r = tm.correr(f'bash "{SCRIPTS}/objetar-plan.sh"', self.p, **base)
+        modelos = (self.d / "modelos").read_text().split() if (self.d / "modelos").exists() else []
+        return r, modelos
+
+    def test_por_omision_objeta_minimax(self):
+        r, modelos = self.objetar("minimaxai/minimax-m3.1-flash")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(["minimaxai/minimax-m3.1-flash"], modelos)
+        texto = (self.p / "OBJECIONES-G0.md").read_text()
+        self.assertIn("1. Problema: T02 no puede tocar", texto)
+        self.assertIn("minimax-m3.1-flash", texto)
+
+    def test_si_minimax_no_responde_objeta_kimi(self):
+        """El par del anterior: MiniMax sin respuesta, Kimi la da y su nombre queda en el archivo."""
+        r, modelos = self.objetar("moonshotai/kimi-k3.1-pro")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(["minimaxai/minimax-m3.1-flash", "moonshotai/kimi-k3.1-pro"], modelos)
+        texto = (self.p / "OBJECIONES-G0.md").read_text()
+        self.assertIn("kimi-k3.1-pro", texto)
+        self.assertNotIn("minimax", texto)
+
+    def test_si_ninguno_responde_no_hay_objeciones(self):
+        r, modelos = self.objetar("")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual(2, len(modelos))
+        self.assertIn("⊘ el objetor no corrió", r.stdout)
+        self.assertFalse((self.p / "OBJECIONES-G0.md").exists())
+
+    def test_el_pedido_lleva_el_proyecto_sin_scripts_ni_lo_ignorado(self):
+        """El modelo no ve el disco: el plan y los enunciados van en el pedido; el método no."""
+        self.objetar("minimaxai/minimax-m3.1-flash")
+        pedido = (self.d / "pedido-minimaxai_minimax-m3.1-flash").read_text()
+        self.assertIn("atacar el plan", pedido)
+        self.assertIn("===== PLAN.md =====\n# Plan\nT01 hace la cosa", pedido)
+        self.assertIn("contrato del enunciado", pedido)
+        self.assertNotIn("gate del método", pedido)
+        self.assertNotIn("esto no va", pedido)
+        self.assertNotIn("cobertura oculta", pedido)
+
+    def test_sin_clave_no_llama_a_nadie(self):
+        (self.home / ".config" / "nvidia" / "api_key").unlink()
+        r = tm.correr(f'bash "{SCRIPTS}/objetar-plan.sh"', self.p, PROYECTO=".",
+                      HOME=str(self.home))
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("no hay clave de NVIDIA", r.stdout)
+        self.assertFalse((self.p / "OBJECIONES-G0.md").exists())
+
+    def test_el_comando_propio_gana_sobre_nvidia(self):
+        r, modelos = self.objetar("minimaxai/minimax-m3.1-flash",
+                                  OBJETOR_CMD=f'cat > /dev/null; cat "{self.d}/salida.txt"')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual([], modelos)
+
+    def test_un_limite_que_no_es_numero_no_llama_sin_plazo(self):
+        """[G2 de Ultra] `alarm` de perl lee «abc» como 0: la llamada quedaría sin plazo."""
+        (self.d / "pedido.txt").write_text("atacá el plan\n")
+        chat = f'env DIR="{self.d}" RESPONDEN="minimaxai/minimax-m3.1-flash" bash "{self.chat}"'
+        for limite, codigo in (("abc", 2), ("1100", 0)):
+            r = tm.correr(f'bash "{SCRIPTS}/objetor-nvidia.sh" "{self.d}/pedido.txt"', self.p,
+                          OBJETOR_NVIDIA_CHAT=chat, LIMITE_LLAMADA_OBJETOR=limite)
+            self.assertEqual(codigo, r.returncode, limite + ": " + r.stdout + r.stderr)
+        self.assertIn("límite inválido «abc»", tm.correr(
+            f'bash "{SCRIPTS}/objetor-nvidia.sh" "{self.d}/pedido.txt"', self.p,
+            OBJETOR_NVIDIA_CHAT=chat, LIMITE_LLAMADA_OBJETOR="abc").stderr)
+        self.assertEqual(["minimaxai/minimax-m3.1-flash"],
+                         (self.d / "modelos").read_text().split())
+
+    def test_un_motor_desconocido_es_error(self):
+        r, modelos = self.objetar("minimaxai/minimax-m3.1-flash", OBJETOR_MOTOR="raro")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("OBJETOR_MOTOR=raro", r.stderr)
+        self.assertEqual([], modelos)
+
+
 class TestPlanificarRespondeLasObjeciones(unittest.TestCase):
     """De punta a punta: un plan que ya valida pasa por el objetor, el arquitecto (falso) vuelve
     una vez a responder, y G0 da verde sólo si respondió todas."""

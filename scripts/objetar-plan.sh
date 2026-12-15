@@ -14,8 +14,11 @@
 # defectos reales más que el G0 automático dejó pasar.
 #
 # OBJETOR_CMD: el comando, que recibe el pedido por stdin (y su ruta en OBJETOR_PEDIDO) y deja las
-#   objeciones en stdout. Por omisión, Codex (GPT) de sólo lectura sobre el proyecto. Los tests lo
-#   reemplazan. Los dos tienen el mismo plazo (LIMITE_OBJETOR, 1200 s).
+#   objeciones en stdout. Los tests lo reemplazan.
+# OBJETOR_MOTOR, sin OBJETOR_CMD: `nvidia` (por omisión) es `objetor-nvidia.sh`, MiniMax M3.1
+#   flash con Kimi de respaldo, ganador del banco de objetores del 2026-12-14; `codex` es Codex
+#   (GPT) de sólo lectura, el objetor anterior. Plazo: LIMITE_OBJETOR, 3700 s con `nvidia` (dos
+#   llamadas de hasta 1800 s) y 1200 s con los otros.
 # Códigos: 0 quedó el archivo con objeciones · 2 el objetor no corrió o no devolvió ninguna
 #   (se dice con ⊘; el plan sigue sin objeciones, y G0 lo informa) · 1 falló el método (no
 #   pudo dejar la marca): planificar.sh da rojo.
@@ -53,7 +56,13 @@ printf '%s' "$PEDIDO" > "$PEDIDO_TXT"
 # Entorno mínimo, por lista blanca: el objetor no hereda ninguna clave (las de la plataforma,
 # ANTHROPIC_API_KEY, las que sean). Codex se autentica con su propio ~/.codex.
 SIN_CLAVES=(env -i HOME="$HOME" PATH="$PATH" USER="${USER:-}" LANG="${LANG:-es_AR.UTF-8}"
-            TMPDIR="${TMPDIR:-/tmp}" TERM="${TERM:-dumb}" ${CODEX_HOME:+CODEX_HOME="$CODEX_HOME"})
+            TMPDIR="${TMPDIR:-/tmp}" TERM="${TERM:-dumb}" ${CODEX_HOME:+CODEX_HOME="$CODEX_HOME"}
+            ${OBJETOR_NVIDIA_CHAT:+OBJETOR_NVIDIA_CHAT="$OBJETOR_NVIDIA_CHAT"})
+OBJETOR_MOTOR="${OBJETOR_MOTOR:-nvidia}"
+case "$OBJETOR_MOTOR" in
+  nvidia|codex) ;;
+  *) echo "✗ OBJETOR_MOTOR=$OBJETOR_MOTOR: vale «nvidia» o «codex»" >&2; exit 1 ;;
+esac
 
 if [ -f "$DESTINO" ]; then
   echo "· $DESTINO ya existe: no se vuelve a objetar (borralo para pedir objeciones nuevas)"
@@ -66,6 +75,16 @@ if [ -n "${OBJETOR_CMD:-}" ]; then
       "${SIN_CLAVES[@]}" OBJETOR_PEDIDO="$PEDIDO_TXT" bash -c "{ $OBJETOR_CMD
 } < \"\$OBJETOR_PEDIDO\"" ) > "$SALIDA" 2>"$LOG_OBJ"
   RC=$?
+elif [ "$OBJETOR_MOTOR" = nvidia ]; then
+  # La clave la lee nvidia_chat.py de ~/.config/nvidia/api_key: el entorno sigue sin claves.
+  if [ -z "${OBJETOR_NVIDIA_CHAT:-}" ] && [ ! -s "$HOME/.config/nvidia/api_key" ]; then
+    echo "⊘ el objetor no corrió: no hay clave de NVIDIA en ~/.config/nvidia/api_key. El plan sigue sin objeciones de otra familia"
+    exit 2
+  fi
+  ( cd "$BASE" && con_limite "${LIMITE_OBJETOR:-3700}" \
+      "${SIN_CLAVES[@]}" bash "$AQUI/objetor-nvidia.sh" "$PEDIDO_TXT" ) > "$SALIDA" 2>"$LOG_OBJ"
+  RC=$?
+  MOTOR="NVIDIA, $(sed -n 's/^  · objetor: //p' "$LOG_OBJ" | tail -1)"
 elif command -v codex >/dev/null 2>&1; then
   MOTOR="codex (GPT), sólo lectura"
   # `--output-last-message` y no el marcador «tokens used» de la consola, que es frágil.

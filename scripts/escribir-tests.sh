@@ -56,6 +56,12 @@ esac
 ARQ_MOTOR="${ARQ_MOTOR:-opencode}"
 if [ "$ARQ_MOTOR" = claude ]; then MODELO_ARQ="${MODELO_ARQ:-claude-opus-5-5}"
 else MODELO_ARQ="${MODELO_ARQ:-nvidia/nvidia/nemotron-3-ultra-550b-a55b}"; fi
+# La vuelta por mutantes (REESCRIBIR_TESTS=1) la hace otro modelo: en el banco del 2026-12-15
+# (experimentos/preregistro-banco-vuelta-mutantes.md) MiniMax M3.1 flash resolvió 3 de 3 casos
+# y Ultra 0 de 3. MiniMax corre por NVIDIA, así que con ARQ_MOTOR=claude la vuelta no cambia.
+MODELO_ARQ_PASADA="$MODELO_ARQ"
+if [ "$ARQ_MOTOR" = claude ]; then MODELO_ARQ_VUELTA="$MODELO_ARQ"
+else MODELO_ARQ_VUELTA="${MODELO_ARQ_VUELTA:-nvidia/minimaxai/minimax-m3.1-flash}"; fi
 # Sólo importa con el arquitecto: con `chico`, un ARQ_MOTOR heredado no cambia nada y no aborta.
 if [ "$AUTOR_TESTS" = "arquitecto" ]; then
   case "$ARQ_MOTOR" in
@@ -320,6 +326,8 @@ for id in "$@"; do
   # Ahí el test existe a propósito, y se reescribe con el motivo.
   VUELTA=0
   [ "${REESCRIBIR_TESTS:-0}" = "1" ] && [ "$AUTOR_TESTS" = "arquitecto" ] && VUELTA=1
+  # El modelo es por tarea: el registro (`modelo_del_tester`) y el log nombran al que corrió.
+  MODELO_ARQ="$MODELO_ARQ_PASADA"; [ "$VUELTA" = 1 ] && MODELO_ARQ="$MODELO_ARQ_VUELTA"
   if [ "$VUELTA" = 0 ] && [ -f "$BASE/$ruta" ] && grep -q "$YA" "$BASE/$ruta" 2>/dev/null \
      && grep -q "$clase" "$BASE/$ruta" 2>/dev/null; then
     echo "· $id: $ruta ya declara $clase — no se toca (reescribir lo que pasa lo empeora)"

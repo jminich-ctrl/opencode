@@ -427,6 +427,40 @@ class TestAutorArquitecto(unittest.TestCase):
         self.assertIn("en esta vuelta no cambiaste", salida, salida[-2500:])
         self.assertNotIn("aceptado y copiado", salida, salida[-2500:])
 
+    def _modelos_de_la_vuelta(self, **env):
+        """Corre una pasada y su vuelta por mutantes; devuelve los modelos de cada una."""
+        r, salida = self.correr(CASO="valido", **env)
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        primera = self.opencode.read_text() if self.opencode.exists() else ""
+        r, salida = self.correr(CASO="sobra", REESCRIBIR_TESTS="1",
+                                MOTIVO_EXTERNO_TESTS="✗ sobreviven mutantes: src/servicios/s1.py:5 * por /",
+                                **env)
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        todo = self.opencode.read_text() if self.opencode.exists() else ""
+        return primera, todo[len(primera):], salida
+
+    def test_la_vuelta_por_mutantes_la_hace_minimax_por_omision(self):
+        """Banco de la vuelta por mutantes (2026-12-15): MiniMax resolvió 3 de 3 y Ultra 0 de 3.
+        La vuelta usa `MODELO_ARQ_VUELTA`, MiniMax por omisión; la primera pasada sigue con Ultra."""
+        primera, vuelta, salida = self._modelos_de_la_vuelta()
+        self.assertIn("--model nvidia/nvidia/nemotron-3-ultra-550b-a55b", primera)
+        self.assertNotIn("minimax", primera)
+        self.assertIn("--model nvidia/minimaxai/minimax-m3.1-flash", vuelta)
+        self.assertNotIn("nemotron-3-ultra", vuelta)
+        self.assertIn("minimax-m3.1-flash", salida)
+
+    def test_modelo_arq_vuelta_se_puede_cambiar(self):
+        """El par: con MODELO_ARQ_VUELTA dado, la vuelta usa ése y la primera pasada no cambia."""
+        primera, vuelta, _ = self._modelos_de_la_vuelta(MODELO_ARQ_VUELTA="prov/vuelta-x")
+        self.assertIn("--model prov/vuelta-x", vuelta)
+        self.assertNotIn("vuelta-x", primera)
+
+    def test_con_motor_claude_la_vuelta_no_cambia_de_modelo(self):
+        """MiniMax corre por NVIDIA: con ARQ_MOTOR=claude la vuelta sigue con MODELO_ARQ."""
+        self._modelos_de_la_vuelta(ARQ_MOTOR="claude")
+        self.assertIn("\n--model\nclaude-opus-5-5\n", self.args.read_text())
+        self.assertNotIn("minimax", self.args.read_text())
+
     def test_autor_desconocido_es_error(self):
         """[C1] Otro valor de AUTOR_TESTS: error y salida 1, sin lanzar a nadie."""
         r, salida = self.correr(CASO="valido", AUTOR_TESTS="raro")
