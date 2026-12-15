@@ -249,6 +249,14 @@ class TestObjetarPlan(unittest.TestCase):
         self.assertIn("no propongas una tarea o una etapa aparte", pedido)
         self.assertIn("## Decisiones del arquitecto", pedido)
 
+    def test_el_pedido_dice_que_la_aceptacion_es_de_la_persona(self):
+        """Tanda 14, ola 1: el objetor propuso arreglar `pruebas-de-uso/catalogo.py` en una
+        tarea, el arquitecto lo aceptó y el plan quedó en punto muerto."""
+        self.objetar(f'cat > "{self.d}/pedido-recibido"; cat "{self.d}/salida.txt"')
+        pedido = (self.d / "pedido-recibido").read_text()
+        self.assertIn("`pruebas-de-uso/` es la aceptación de la persona", pedido)
+        self.assertIn("checklist de G3", pedido)
+
     def test_si_el_objetor_falla_lo_dice_y_no_inventa_archivo(self):
         r = self.objetar("exit 7")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
@@ -556,3 +564,37 @@ class TestPlanificarRespondeLasObjeciones(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestUnaTareaNoArreglaLaAceptacion(unittest.TestCase):
+    """Tanda 14, ola 1: el objetor encontró que `pruebas-de-uso/catalogo.py` contradecía el
+    encargo, el arquitecto lo declaró en una tarea y el validador lo rechazó con «está pendiente
+    pero su código ya está commiteado… tests-first», que no le dice por qué. Tres vueltas y
+    punto muerto. `pruebas-de-uso/` es la aceptación de la persona (EMPEZAR.md §3c): el rojo
+    sigue, y dice eso."""
+
+    def setUp(self):
+        self.p = tm.Proyecto()
+        self.addCleanup(self.p.tirar)
+
+    def validar(self, archivo):
+        destino = self.p.dir / archivo
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text("exit 0\n")
+        plan = self.p.dir / "PLAN.md"
+        plan.write_text(plan.read_text().replace("| src/cosa.py |", f"| src/cosa.py, {archivo} |"))
+        self.p.escribir_tarea("T01", f"src/cosa.py, {archivo}")
+        self.p.git("add -A"); self.p.git('commit -qm "la tarea declara un archivo que ya está"')
+        return tm.correr(f"python3 {SCRIPTS}/validar-plan.py", self.p.dir, PLAN="PLAN.md",
+                         PYTHONDONTWRITEBYTECODE=1).stdout
+
+    def test_la_aceptacion_de_la_persona_no_la_toca_una_tarea(self):
+        salida = self.validar("pruebas-de-uso/uso.sh")
+        self.assertIn("pruebas-de-uso/uso.sh es la aceptación de la persona", salida, salida)
+        self.assertNotIn("Tests-first", salida, salida)
+
+    def test_el_codigo_ya_commiteado_sigue_con_su_mensaje(self):
+        """El par: un archivo de código ya commiteado sigue siendo el caso de siempre."""
+        salida = self.validar("src/otra.py")
+        self.assertIn("T01 está pendiente pero su código ya está commiteado: src/otra.py", salida, salida)
+        self.assertNotIn("aceptación de la persona", salida, salida)

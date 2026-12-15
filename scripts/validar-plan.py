@@ -908,6 +908,17 @@ else:
         ya = [a.strip() for a in str(datos.get("archivos", "")).split(",")
               if a.strip() and a.strip() in _trackeados
               and a.strip() not in _de_tareas_hechas]
+        # `pruebas-de-uso/` es la aceptación de la persona (EMPEZAR.md §3c): ninguna tarea la
+        # escribe ni la arregla. Tanda 14, ola 1: el arquitecto declaró una que contradecía el
+        # encargo para corregirla, y el rojo de abajo le hablaba de tests-first; tres vueltas.
+        ya = list(dict.fromkeys(ya))
+        for a in [a for a in ya if a.startswith("pruebas-de-uso/")]:
+            ya.remove(a)
+            errores.append(
+                f"{tid} declara {a}, y {a} es la aceptación de la persona: no la cambia una "
+                f"tarea. Si contradice el encargo, sacalo de «Archivos que podés tocar» de la "
+                f"tarea y de la tabla del plan, y anotalo para la persona en el checklist de G3 "
+                f"(lo corrige ella)")
         if ya:
             errores.append(
                 f"{tid} está pendiente pero su código ya está commiteado: "

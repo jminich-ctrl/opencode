@@ -42,14 +42,42 @@ def nombra(texto, nombre):
 CABECERA_DECISIONES = "## Decisiones del arquitecto"
 
 
+def _sumado_a_la_seccion(orig, nuevo):
+    """Si `nuevo` es `orig` con líneas sumadas en un solo lugar, dentro de una sección «##
+    Decisiones del arquitecto» que `orig` ya tenía en el medio, devuelve esas líneas; si no,
+    None. Es la sección que deja el plan al responder una objeción del G0 (tanda 14, ola 2)."""
+    if len(nuevo) <= len(orig):
+        return None
+    for i in range(len(orig) + 1):
+        sumadas = len(nuevo) - len(orig)
+        if nuevo[:i] == orig[:i] and nuevo[i + sumadas:] == orig[i:]:
+            break
+    else:
+        return None
+    # La última cabecera «## » antes del punto de inserción tiene que ser la de las decisiones.
+    cabeceras = [l for l in orig[:i] if l.startswith("## ")]
+    if not cabeceras or not cabeceras[-1].startswith(CABECERA_DECISIONES):
+        return None
+    bloque = "".join(nuevo[i:i + sumadas]).strip("\n")
+    if not bloque or any(l.startswith("#") for l in bloque.splitlines()):
+        return None
+    return bloque
+
+
 def decisiones_al_final(original, enunciado):
     """Si `enunciado` es `original` con un bloque contiguo que empieza en «## Decisiones del
     arquitecto» insertado entre dos de sus líneas —y, quizás, algo más agregado al final—,
     devuelve el texto con el original intacto, el bloque después y lo agregado al final al
     último. Si el original ya tenía la sección, el bloque se suma sin repetir la cabecera.
-    Si no tiene esa forma, None: cualquier otra diferencia es un cambio del texto del plan."""
+    Lo mismo si las líneas se sumaron adentro de la sección que el original ya tenía en el
+    medio. Si no tiene ninguna de esas formas, None: cualquier otra diferencia es un cambio del
+    texto del plan."""
     orig = original.splitlines(keepends=True)
     nuevo = enunciado.splitlines(keepends=True)
+    sumado = _sumado_a_la_seccion(orig, nuevo)
+    if sumado is not None:
+        base = original if original.endswith("\n") else original + "\n"
+        return base + "\n" + sumado + "\n"
     for k, linea in enumerate(nuevo):
         if not linea.startswith(CABECERA_DECISIONES):
             continue

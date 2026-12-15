@@ -74,6 +74,9 @@ case "$CASO" in
          awk -v d="$dec" 'NR == 2 { print "## Decisiones del arquitecto"; print ""; print d; print "" } { print }' "$enun" > "$enun.n" && mv "$enun.n" "$enun" ;;
   en_el_medio_y_al_final) awk -v d="$dec" 'NR == 2 { print "## Decisiones del arquitecto"; print ""; print d; print "" } { print }' "$enun" > "$enun.n" && mv "$enun.n" "$enun"
          printf '\n- calcular1 es pura.\n' >> "$enun" ;;
+  en_la_seccion_del_plan) awk -v d="$dec" '{ print } /^- Del plan:/ { print d }' "$enun" > "$enun.n" && mv "$enun.n" "$enun" ;;
+  en_la_seccion_del_plan_reescrita) sed -i.bak 's/^- Del plan: .*/- Del plan: s1 lee lo que quiera./' "$enun"; rm -f "$enun.bak"
+         awk -v d="$dec" '{ print } /^- Del plan:/ { print d }' "$enun" > "$enun.n" && mv "$enun.n" "$enun" ;;
   en_la_raiz) mv tests/test_s1.py test_s1.py ;;
   sobra) printf -- '- Sobra: src/servicios/s1.py:5 — el contrato no pide dividir.\n' >> "$enun" ;;
   nota) printf -- '- Mutantes resueltos: src/servicios/s1.py:5 ya queda cubierta.\n' >> "$enun" ;;
@@ -224,6 +227,34 @@ class TestAutorArquitecto(unittest.TestCase):
     def test_decisiones_en_el_medio_con_el_texto_cambiado_siguen_rechazadas(self):
         """[C4b] El par: si además cambió una línea del plan, mover la sección no lo absuelve."""
         r, salida = self.correr(CASO="reescrito_en_el_medio")
+        self.assertRechazado(salida, "cambiaste el texto de tareas/T01b-cosa.md")
+
+    def _seccion_del_plan_en_el_medio(self):
+        """El enunciado como lo deja el plan al responder una objeción del G0: la sección
+        «## Decisiones del arquitecto» en el medio, antes de lo que sigue del enunciado."""
+        enun = self.d / "tareas" / "T01b-cosa.md"
+        lineas = enun.read_text().splitlines(keepends=True)
+        lineas[2:2] = ["## Decisiones del arquitecto\n", "\n", "- Del plan: s1 no lee archivos.\n", "\n"]
+        enun.write_text("".join(lineas))
+        tm.correr("git add -A && git commit -qm 'G0: decisión del plan en el medio'", self.d)
+        return enun.read_text()
+
+    def test_decisiones_sumadas_a_la_seccion_que_dejo_el_plan_en_el_medio(self):
+        """Tanda 14, ola 2, U2: el plan dejó la sección en el medio al responder una objeción, el
+        arquitecto sumó sus decisiones ahí, y [C4b] lo rechazó como texto cambiado dos veces:
+        punto muerto en T05 sin que nadie cambiara una línea del plan. Las líneas sumadas van al
+        final y el texto del plan queda intacto."""
+        original = self._seccion_del_plan_en_el_medio()
+        r, salida = self.correr(CASO="en_la_seccion_del_plan")
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        enun = self.tronco("tareas/T01b-cosa.md").stdout
+        self.assertTrue(enun.startswith(original), enun)
+        self.assertIn("- calcular1 no recibe argumentos.", enun[len(original):])
+
+    def test_decisiones_en_la_seccion_del_plan_con_su_linea_cambiada_siguen_rechazadas(self):
+        """El par: si además cambió la decisión que escribió el plan, es texto del plan cambiado."""
+        self._seccion_del_plan_en_el_medio()
+        r, salida = self.correr(CASO="en_la_seccion_del_plan_reescrita")
         self.assertRechazado(salida, "cambiaste el texto de tareas/T01b-cosa.md")
 
     def test_el_test_en_otra_carpeta_dice_donde_va(self):
