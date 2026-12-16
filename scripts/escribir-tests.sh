@@ -62,6 +62,19 @@ else MODELO_ARQ="${MODELO_ARQ:-nvidia/nvidia/nemotron-3-ultra-550b-a55b}"; fi
 MODELO_ARQ_PASADA="$MODELO_ARQ"
 if [ "$ARQ_MOTOR" = claude ]; then MODELO_ARQ_VUELTA="$MODELO_ARQ"
 else MODELO_ARQ_VUELTA="${MODELO_ARQ_VUELTA:-nvidia/minimaxai/minimax-m3.1-flash}"; fi
+# Y un respaldo para cuando la vuelta no llega al modelo. Tanda 15, ola 1: MiniMax no respondió
+# en las dos vueltas de U1 (`Too Many Requests` en el log de opencode, nada escrito) y U2 gastó
+# cinco horas entre cortes por tiempo y 504 sobre el mismo modelo. Super VL es el segundo del
+# banco (2 de 3). Un intento que la plataforma cortó o que no respondió pasa al otro modelo; una
+# falla del modelo, no.
+if [ "$ARQ_MOTOR" = claude ]; then MODELO_ARQ_VUELTA_RESPALDO="$MODELO_ARQ_VUELTA"
+else MODELO_ARQ_VUELTA_RESPALDO="${MODELO_ARQ_VUELTA_RESPALDO:-nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b}"; fi
+turnar_modelo_de_la_vuelta() {
+  [ "$VUELTA" = 1 ] && [ "$MODELO_ARQ_VUELTA_RESPALDO" != "$MODELO_ARQ_VUELTA" ] || return 0
+  if [ "$MODELO_ARQ" = "$MODELO_ARQ_VUELTA" ]; then MODELO_ARQ="$MODELO_ARQ_VUELTA_RESPALDO"
+  else MODELO_ARQ="$MODELO_ARQ_VUELTA"; fi
+  echo "     ↻ el intento no llegó al modelo: la vuelta sigue con ${MODELO_ARQ}"
+}
 # Sólo importa con el arquitecto: con `chico`, un ARQ_MOTOR heredado no cambia nada y no aborta.
 if [ "$AUTOR_TESTS" = "arquitecto" ]; then
   case "$ARQ_MOTOR" in
@@ -659,6 +672,16 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
   # a escribir el test y el log trae una caída de la API, se repite sin contarlo—.
   if [ "$AUTOR_TESTS" = "arquitecto" ] && [ -z "$ERROR_PLAT" ] && [ ! -f "$wt/$PROYECTO/$ruta" ]; then
     ERROR_PLAT="$(grep -oE "$PATRON_CORTE_PLATAFORMA" "$log" 2>/dev/null | head -1)"
+  fi
+  # Y el log PROPIO de opencode, que no sale por la consola. Tanda 15, ola 1, U1, T05: la API
+  # devolvió `Too Many Requests`, opencode lo anotó en `$XDG_DATA_HOME/opencode/log/` y salió
+  # sin escribir nada y sin decir nada; el gate lo informó como [C5v] «no cambiaste el test»
+  # dos veces, hasta el punto muerto. Sólo cuenta si el intento no cambió NADA: un agente que
+  # trabajó y además se cruzó con un error no se vuelve plataforma por eso.
+  if [ "$AUTOR_TESTS" = "arquitecto" ] && [ "$ARQ_MOTOR" = "opencode" ] && [ -z "$ERROR_PLAT" ] \
+     && [ "${RC_AGENTE:-0}" != "142" ] && git diff --quiet HEAD 2>/dev/null \
+     && [ -z "$(git ls-files --others --exclude-standard 2>/dev/null | grep -vE '(^|/)\.')" ]; then
+    ERROR_PLAT="$(grep -aoE 'AI_APICallError: [^"]*' "$wt/.opencode-data/opencode/log/opencode.log" 2>/dev/null | tail -1)"
   fi
   paso plataforma
   if [ -n "$ERROR_PLAT" ] && [ "$fallos" = "0" ]; then
@@ -1712,6 +1735,7 @@ $MOTIVO_TESTS"
       break
     fi
     echo "     (corte de plataforma $cortes de $CORTES_MAX; no cuenta contra la tarea)"
+    turnar_modelo_de_la_vuelta
     # La API del arquitecto sobrecargada no se va al instante: la espera de `ta-tarea.sh`.
     [ "$AUTOR_TESTS" = "arquitecto" ] && sleep "${ARQ_PLATAFORMA_ESPERA:-60}"
     continue
@@ -1731,6 +1755,7 @@ $MOTIVO_TESTS"
           break
         fi
         echo "     (corte por límite total $cortes_total de $CORTES_TOTAL_MAX; el agente trabajó y no terminó)"
+        turnar_modelo_de_la_vuelta
         continue ;;
     esac
     cortes=$((cortes+1))
@@ -1751,6 +1776,7 @@ $MOTIVO_TESTS"
       break
     fi
     echo "     (corte por inactividad $cortes de $CORTES_MAX; la herramienta no llegó a pedir nada)"
+    turnar_modelo_de_la_vuelta
     continue
   elif [ "$MOTIVO_TESTS" = "$HUELLA_ANTERIOR" ]; then
     echo "  ✗ $id: punto muerto — falló dos veces por lo mismo: $MOTIVO_TESTS"

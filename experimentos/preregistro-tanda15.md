@@ -41,3 +41,43 @@ Y una nueva:
 - **Si es de Lightning:** el experimento de pass@k del ejecutor (1, 2 y 4 en paralelo).
 
 ## Durante la corrida
+
+### Ola 1, U1: 0/16, se frenó en T05 durante la vuelta por mutantes (58 min)
+
+- G0: MiniMax dejó 5 objeciones y Ultra aceptó las 5. El plan validó en una vuelta (396 s).
+- T05: Ultra escribió los tests en la primera pasada. Lightning implementó dos veces y el gate
+  dio rojo las dos por lo mismo: sobreviven mutantes en `src/datos.py`, en el `UPDATE avisos
+  SET categoria = 'otros'` de la migración. Es la primera vuelta por mutantes que corre con
+  MiniMax como arquitecto.
+- La vuelta falló dos veces con [C5v]: MiniMax no tocó el test ni agregó «Sobra:». Sus dos
+  transcripts muestran sólo lecturas (AGENTS.md, la tarea, el test, `scripts/gate.sh`) y
+  ninguna edición ni respuesta final. El log de opencode del segundo intento tiene un
+  `AI_APICallError: Too Many Requests` a los 58 s, y su último stream empieza a las 18:18:43
+  y no devuelve nada antes del fin del intento (18:23:55). U2 corría en paralelo con la misma
+  clave.
+- Clase: (c) del arquitecto de la vuelta, con la plataforma como causa probable, sin poder
+  separarlas con estos logs. Cuenta contra la predicción 3 tal como está escrita.
+- Lo que muestra del método: el mensaje de [C5v] («no cambiaste…») acusa al modelo de no
+  hacer el trabajo, cuando el agente no llegó a responder. Es un rojo que acusa al sujeto
+  equivocado. Candidato para después de la tanda, no ahora (el método está congelado): que
+  un intento sin respuesta final o con error de la API se informe como «no respondió» y pase
+  al modelo siguiente, en vez de contar para el punto muerto.
+
+### Ola 1, U2: 2/16 en el juez, T05 integrada; se frenó en T06a durante la vuelta (5,5 h)
+
+- G0: MiniMax dejó 5 objeciones y Ultra aceptó las 5.
+- T05: los tests de Ultra pasaron, el gate de Lightning dio verde y T05 se integró sin vuelta.
+  El juez da 2/16 porque T05 es la capa de datos, sin ningún requisito visible.
+- T06a: Ultra escribió los tests y Lightning implementó dos veces. El gate dio rojo las dos
+  por mutantes vivos y la tarea pasó a la vuelta con MiniMax. Hubo 11 intentos:
+  - cortes por tiempo y tres 504 de la plataforma, que el método ya clasifica como cortes y
+    que no cuentan contra la tarea;
+  - en el log de opencode, `Too Many Requests` y `content safety screening is temporarily
+    unavailable`;
+  - de los intentos que llegaron a correr, uno no escribió la referencia y dos dieron [C5v]
+    sin cambios. El segundo [C5v] cortó la tarea como ciclo.
+- Clase: (c) de la vuelta con la plataforma degradada. Todas las vueltas de la ola se
+  hicieron con un solo modelo, y la mayoría de sus intentos no llegaron a una respuesta.
+- La ola 2 sigue corriendo con el método congelado. El arreglo (detectar el error de la API
+  en el log propio de opencode y pasar al modelo de respaldo) se hace aparte, en `main`, y
+  no entra en esta tanda.

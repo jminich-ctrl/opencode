@@ -37,6 +37,18 @@ printf '%s\n' "$PWD" "$@" > "$ARGS"
 pedido="$2"
 id="$(printf '%s' "$pedido" | grep -o 'tarea T0[0-9]b' | head -1 | cut -d' ' -f2)"
 [ -f tests/test_s1.py ] && echo "$id con-test-s1" >> "$INICIAL" || echo "$id sin-test-s1" >> "$INICIAL"
+# La vuelta con la API caída (tanda 15): MiniMax no llega a responder, opencode anota el error
+# en SU log y sale sin tocar nada. Con otro modelo, el arquitecto anota la línea que sobra.
+case "$CASO" in
+  cae_la_api|nada) if printf '%s' "${MODELO_FALSO:-}" | grep -q minimax; then
+      if [ "$CASO" = cae_la_api ]; then
+        mkdir -p "$XDG_DATA_HOME/opencode/log"
+        echo 'timestamp=x level=ERROR message="stream error" error.error="AI_APICallError: Too Many Requests"' >> "$XDG_DATA_HOME/opencode/log/opencode.log"
+      fi
+      exit 0
+    fi
+    CASO=sobra ;;
+esac
 mkdir -p src/servicios tests
 enun="$(ls tareas/${id}-*.md)"
 if [ "$id" = "T02b" ]; then
@@ -98,7 +110,7 @@ echo "$*" >> "$OPENCODE_LLAMADO"
 [ "$1" = agent ] && exit 0
 # Con ARQ_MOTOR=opencode el arquitecto es `opencode run --agent build --model M "<pedido>"`.
 if [ "$1" = run ] && [ "$2" = "--agent" ] && [ "$3" = build ] && [ "$4" = "--model" ]; then
-  exec bash "$CLAUDE_FALSO" -p "${@: -1}"
+  MODELO_FALSO="$5" exec bash "$CLAUDE_FALSO" -p "${@: -1}"
 fi
 exit 0
 '''
@@ -463,10 +475,13 @@ class TestAutorArquitecto(unittest.TestCase):
         r, salida = self.correr(CASO="valido", **env)
         self.assertIn("aceptado y copiado", salida, salida[-2500:])
         primera = self.opencode.read_text() if self.opencode.exists() else ""
-        r, salida = self.correr(CASO="sobra", REESCRIBIR_TESTS="1",
+        caso = env.pop("CASO_VUELTA", "sobra")
+        aceptado = env.pop("ESPERA_ACEPTADO", "1") == "1"
+        r, salida = self.correr(CASO=caso, REESCRIBIR_TESTS="1",
                                 MOTIVO_EXTERNO_TESTS="✗ sobreviven mutantes: src/servicios/s1.py:5 * por /",
                                 **env)
-        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        if aceptado:
+            self.assertIn("aceptado y copiado", salida, salida[-2500:])
         todo = self.opencode.read_text() if self.opencode.exists() else ""
         return primera, todo[len(primera):], salida
 
@@ -479,6 +494,28 @@ class TestAutorArquitecto(unittest.TestCase):
         self.assertIn("--model nvidia/minimaxai/minimax-m3.1-flash", vuelta)
         self.assertNotIn("nemotron-3-ultra", vuelta)
         self.assertIn("minimax-m3.1-flash", salida)
+
+    def test_la_vuelta_que_no_llego_al_modelo_pasa_al_respaldo(self):
+        """Tanda 15, ola 1: en las dos vueltas MiniMax no respondió —`Too Many Requests` en el log
+        de opencode, nada escrito— y el gate lo informaba como «no cambiaste el test» hasta el
+        punto muerto. Un intento sin ningún cambio y con un error de la API en ese log es de la
+        plataforma: no cuenta contra la tarea y el siguiente lo hace el modelo de respaldo."""
+        _, vuelta, salida = self._modelos_de_la_vuelta(CASO_VUELTA="cae_la_api",
+                                                       ARQ_PLATAFORMA_ESPERA=0)
+        self.assertIn("la plataforma cortó el intento: AI_APICallError: Too Many Requests", salida)
+        self.assertNotIn("en esta vuelta no cambiaste", salida)
+        self.assertIn("--model nvidia/minimaxai/minimax-m3.1-flash", vuelta)
+        self.assertIn("--model nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b", vuelta)
+        self.assertLess(vuelta.index("minimax"), vuelta.index("super-vl"), vuelta)
+
+    def test_la_vuelta_que_no_hizo_nada_sin_error_de_la_api_sigue_siendo_del_modelo(self):
+        """El par: el mismo intento vacío, sin error de la API en el log, es el modelo que no hizo
+        la vuelta. Sigue el rojo [C5v] y no se cambia de modelo."""
+        _, vuelta, salida = self._modelos_de_la_vuelta(CASO_VUELTA="nada", ARQ_PLATAFORMA_ESPERA=0,
+                                                       ESPERA_ACEPTADO="0")
+        self.assertIn("en esta vuelta no cambiaste", salida)
+        self.assertNotIn("la plataforma cortó", salida)
+        self.assertNotIn("super-vl", vuelta)
 
     def test_modelo_arq_vuelta_se_puede_cambiar(self):
         """El par: con MODELO_ARQ_VUELTA dado, la vuelta usa ése y la primera pasada no cambia."""

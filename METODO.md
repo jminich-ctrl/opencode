@@ -210,7 +210,7 @@ a mano.
 
 | Rol | Quién | Qué hace |
 |---|---|---|
-| **Arquitecto** | Un modelo grande (por omisión Nemotron 3 Ultra por NVIDIA, por configuración), o vos con uno. La vuelta por mutantes vivos la hace MiniMax M3.1 flash (`MODELO_ARQ_VUELTA`): 3 de 3 contra 0 de 3 de Ultra en `experimentos/preregistro-banco-vuelta-mutantes.md` | Encargo → `PLAN.md` + tareas, y **el arquitecto escribe los tests de aceptación** de cada tarea |
+| **Arquitecto** | Un modelo grande (por omisión Nemotron 3 Ultra por NVIDIA, por configuración), o vos con uno. La vuelta por mutantes vivos la hace MiniMax M3.1 flash (`MODELO_ARQ_VUELTA`): 3 de 3 contra 0 de 3 de Ultra en `experimentos/preregistro-banco-vuelta-mutantes.md`. Si un intento no llega al modelo (corte de la plataforma, error de la API en el log de opencode sin ningún cambio, o corte por tiempo), el siguiente lo hace Super VL (`MODELO_ARQ_VUELTA_RESPALDO`, 2 de 3 en el banco), y viceversa | Encargo → `PLAN.md` + tareas, y **el arquitecto escribe los tests de aceptación** de cada tarea |
 | **Ejecutor** | Agente `ejecutor`, modelo **no pensante** (por omisión Nemotron 3.5 Lightning, por configuración) | Implementa **una** tarea contra los tests del arquitecto |
 | **Explorador** | Subagente `explore` | Busca en el código |
 | **Revisor** | Subagente `reviewer` | Busca bugs en el diff. Solo lectura |
