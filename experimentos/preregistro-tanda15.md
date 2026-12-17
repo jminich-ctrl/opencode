@@ -81,3 +81,58 @@ Y una nueva:
 - La ola 2 sigue corriendo con el método congelado. El arreglo (detectar el error de la API
   en el log propio de opencode y pasar al modelo de respaldo) se hace aparte, en `main`, y
   no entra en esta tanda.
+
+### Ola 2: la Mac se durmió con la tapa cerrada (dato de entorno, no de los modelos)
+
+`pmset -g log` registra «Clamshell Sleep» del 15/12 21:19 al 16/12 07:24 y del 16/12 13:42 al
+21:53. `caffeinate -i` no impide ese sueño. La ola 1 (15/12, 14:24–20:15) no tuvo ninguno,
+así que sus 429 y 504 son de la plataforma.
+
+- Ola 2, U1: G0 rojo a las 20:42, antes de dormir, así que es válido. En las dos vueltas
+  Ultra escribió T05, T06a, T06b, T07a, T07b y otras sin las líneas **Estado:**,
+  **Depende de:** ni **Archivos que podés tocar:**. Clase (c) del planificador. El objetor
+  dejó 5 objeciones.
+- Ola 2, U2: integró T05, T06a y T06b sin vuelta, la mejor corrida de las dos tandas hasta
+  acá. Lightning implementó T07a y el gate dio rojo dos veces por mutantes vivos. La vuelta
+  con MiniMax tuvo cortes por tiempo y «Cannot connect to API»: 12 cortes de plataforma de
+  12. Los que caen en las ventanas de sueño no son de la plataforma ni del modelo. Esta
+  vuelta NO cuenta para las predicciones 2 y 3.
+- Para el método, después de la tanda: un corte cuyo intento cruza un sueño de la máquina
+  no debería gastar el presupuesto de cortes. Se puede detectar comparando el reloj de
+  pared con el tiempo de proceso, o leyendo `pmset -g log` en macOS.
+
+## Cierre (2026-12-16)
+
+La tanda se cortó después de la ola 2. La ola 3 había arrancado y se anuló sin que llegara a
+nada (`anuladas/ola3`). Motivos: el método congelado no tiene respaldo para la vuelta, en las
+cuatro corridas no hubo ninguna vuelta en que MiniMax llegara a responder, y el arreglo
+(1c3881e) ya está en `main`. Una ola más con el método viejo sólo repetía el mismo cuello.
+
+| corrida | juez | integradas | se frenó en | clase |
+|---|---|---|---|---|
+| ola 1 U1 | 2/16 | — | T05, vuelta (MiniMax, 429) | (c) vuelta, plataforma |
+| ola 1 U2 | 2/16 | T05 | T06a, vuelta (MiniMax, 11 intentos: tiempo, 504, 429) | (c) vuelta, plataforma |
+| ola 2 U1 | 2/16 | — | G0: tareas sin cabeceras (Ultra) | (c) planificador |
+| ola 2 U2 | 5/16 | T05, T06a, T06b | T07a, vuelta (MiniMax, 13 cortes; dos sueños de la Mac) | (c) vuelta, plataforma y entorno |
+
+Predicciones:
+
+1. Objeciones en ≥ 5 de 6: hubo objeciones en 4 de 4 corridas, 5 en cada una. **Se cumple en
+   lo que corrió**, con 4 corridas y no 6.
+2. MiniMax resuelve ≥ 2/3 de las vueltas: **no evaluable.** En ninguna de las 3 vueltas
+   llegó a responder. Como papel dentro del pipeline, MiniMax por NVIDIA no anduvo.
+3. Ninguna (c) del arquitecto en la vuelta: **refutada**, 3 de 3 vueltas, por la plataforma
+   (y en una, también por el entorno).
+4. Mediana ≥ 3/16 y T06b en ≥ 2: **refutada.** Mediana 2/16 y T06b integrada en 1 de 4.
+5. Ningún frenazo por [C4b] en la sección del plan ni por `pruebas-de-uso/`: **se cumple**
+   (0 de 4).
+
+Regla: como 1 y 4 no se cumplen juntas, no se sube el alcance. La detención más frecuente no
+fue Ultra en la primera pasada ni Lightning: fue la vuelta que no llega al modelo, 3 de 4.
+Ninguna de las dos ramas de la regla dispara. Lo que corresponde es medir el respaldo
+(1c3881e): tanda 16, `experimentos/preregistro-tanda16.md`.
+
+Datos sueltos para después: ola 2 U2 integró T06a y T06b sin vuelta, y es la primera corrida
+con «enlace Publicar», CSS y precio formateado en el juez. El G0 rojo de ola 2 U1 (tareas sin
+cabeceras después de dos vueltas) es un modo de falla de Ultra planificador que no había
+aparecido desde la tanda 11.
