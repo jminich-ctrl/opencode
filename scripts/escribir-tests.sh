@@ -1727,6 +1727,11 @@ $MOTIVO_TESTS"
   if [ "${PLATAFORMA_CORTO:-0}" = "1" ]; then
     PLATAFORMA_CORTO=0
     HUELLA_ANTERIOR=""; MOTIVO_TESTS=""; DETALLE_TESTS=""
+    if durmio_desde "$_t0"; then
+      echo "     (la máquina se durmió durante el intento: no gasta cortes, se repite)"
+      turnar_modelo_de_la_vuelta
+      continue
+    fi
     cortes=$((cortes+1))
     if [ "$cortes" -gt "$CORTES_MAX" ]; then
       echo "  ✗ $id: $cortes cortes seguidos y el último fue de plataforma."
@@ -1742,6 +1747,11 @@ $MOTIVO_TESTS"
   fi
   if [ "${RC_AGENTE:-0}" = "142" ]; then
     HUELLA_ANTERIOR=""
+    if durmio_desde "$_t0"; then
+      echo "     (la máquina se durmió durante el intento: el corte por tiempo no gasta cortes, se repite)"
+      turnar_modelo_de_la_vuelta
+      continue
+    fi
     # ¿Trabajó y no terminó, o nunca arrancó? Son dos fallas distintas con dos presupuestos.
     case "$MOTIVO_TESTS" in
       *"límite total"*)

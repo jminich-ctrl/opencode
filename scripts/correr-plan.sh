@@ -239,6 +239,10 @@ for etapa in "${ETAPAS[@]}"; do
     # repetirla de 0,06 a 0,54, y el 83% de ese daño es la forma; una descripción quita el
     # 76%. Y el 79% de las fallas tras refinar eran por falta de información, no por el
     # modelo. Se pasa de a una tarea para que cada una reciba su propio motivo.
+    # Por ronda y no por tarea: las tareas de la ronda corren juntas. Límite declarado (G2): si
+    # la máquina durmió en la ronda, el corte de plataforma de cualquiera de ellas se repite
+    # sin contar, aunque ése en particular haya pasado despierto. Cuesta a lo sumo un reintento.
+    _t_ronda="$(date +%s)"
     if [ "$intento" -gt 1 ]; then
       for t in "${pendientes[@]}"; do
         MOTIVO="$(cat "$HUELLAS/$t" 2>/dev/null || true)" \
@@ -307,6 +311,13 @@ for etapa in "${ETAPAS[@]}"; do
       # corte de red, el gate dijo «no hay ningún cambio: la tarea no se hizo» y la etapa se
       # detuvo con «T05: falló por otra cosa».
       err="$(corte_de_plataforma "$log" 2>/dev/null || true)"
+      if [ -n "$err" ] && durmio_desde "$_t_ronda"; then
+        echo "  ⊘ $t: la plataforma cortó el intento ($err) con la máquina dormida en el medio"
+        echo "     (no gasta cortes; se repite)"
+        CORTADA=1
+        nuevas+=("$t")
+        continue
+      fi
       if [ -n "$err" ]; then
         cortes=$((cortes+1))
         if [ "$cortes" -le "${CORTES_MAX:-12}" ]; then

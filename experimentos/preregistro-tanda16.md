@@ -43,3 +43,47 @@ no para las predicciones de la vuelta si la vuelta cayó adentro.
 - **Si 4 se cumple:** se sube el alcance a T07b.
 
 ## Durante la corrida
+
+### Ola 1: la Mac durmió la mayor parte de la corrida
+
+`pmset -g log`: dormida el 17/12 de 00:02 a 11:00 (con un despertar breve a las 07:05) y del
+17/12 16:26 al 18/12 09:10. Las dos corridas arrancaron el 17/12 a la mañana, así que las dos
+quedan contaminadas por el entorno según la regla.
+
+**U2: se frenó en T05 durante la vuelta (78 639 s, casi todos dormida).**
+- 12 intentos en la vuelta. El respaldo funcionó como está escrito: después de cada corte
+  alternó MiniMax ↔ Super VL (↻ en el log).
+- El único intento con la máquina despierta y la API respondiendo fue el de Super VL a las
+  16:16. **Llegó al modelo:** leyó el enunciado, el código, el test y el gate, y cerró con
+  «Mi trabajo es escribir la implementación en `src/datos.py`». Entendió la vuelta como
+  implementación, no tocó el test y dio [C5v]: es un rojo correcto del modelo.
+- El último intento (09:23) también llegó al modelo después del despertar y dio [C5v] otra
+  vez. Eso cortó la tarea como ciclo.
+- Para la predicción 1 cuenta 1 vuelta, que llegó al modelo; para la 3, el oráculo no se
+  aceptó. La predicción 2 se cumple (ningún [C5v] con error de la API sin cambios).
+
+**U1: sigue corriendo.** Integró T05, T06a y T06b. T05 necesitó la primera pasada de tests
+con 5 rojos antes del verde; T06a y T06b salieron al primer intento. Está en la primera
+pasada de T07a con Ultra; los cortes por «Cannot connect» caen en la ventana de sueño.
+
+**U1 terminó: 5/16, frenada en T07a durante la vuelta (83 421 s, con los mismos sueños).**
+Integró T05, T06a y T06b, y la primera pasada de T07a (búsqueda) se aceptó. En la vuelta,
+MiniMax se cortó por tiempo y el respaldo pasó a Super VL. **Super VL llegó a responder las
+dos veces** con la máquina despierta, no cambió el test ni agregó «Sobra:», y [C5v] cortó la
+tarea como punto muerto. Van 2 de 2 vueltas que llegaron al modelo (predicción 1 por ahora
+se cumple) y 0 de 2 que dejaron un oráculo nuevo (la predicción 3 va 0/2).
+
+**U1: 5/16 en el juez; se frenó en T07a durante la vuelta (83 421 s; la Mac despertó a las 09:10).**
+- Integró T05, T06a y T06b. En T07a, Ultra pasó la primera pasada de tests (corrigió
+  `tests/test_web_catalogo.py` y lo anotó en sus decisiones), y es la primera vez que pasa en
+  T07a. Lightning implementó, el gate dio rojo por mutantes vivos en `src/vistas.py` (las
+  `<option>` del filtro) y vino la vuelta.
+- Vuelta con la máquina despierta: MiniMax de 09:20 a 10:19, cortado por tiempo. Después dos
+  intentos de Super VL (10:26 y 10:43): leyeron el enunciado, los tests, el código y el gate,
+  corrieron `git status` y la suite, y terminaron sin editar nada y sin respuesta final. El
+  log de opencode no tiene ningún ERROR: el último stream empieza 9 s antes del fin. Es
+  el modelo que corta su turno, no la plataforma: [C5v] dos veces, punto muerto.
+- Comparación con el banco: es el mismo `escribir-tests.sh` con `REESCRIBIR_TESTS=1`. Ahí
+  MiniMax también se cortó por tiempo dos veces en A y resolvió en el tercer intento. Dentro
+  de la tanda nunca tuvo un intento limpio. Super VL en el pipeline: 4 intentos que llegaron
+  al modelo (U2 16:16, U2 09:23, U1 10:26 y 10:43); ninguno tocó el test.

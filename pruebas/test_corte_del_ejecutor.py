@@ -112,6 +112,27 @@ class TestElCorteDelEjecutorNoEsDeLaTarea(unittest.TestCase):
         self.assertEqual(n, 4)
         self.assertIn("Cortadas por la plataforma", salida)
 
+    def test_con_la_maquina_dormida_el_corte_no_gasta_el_tope(self):
+        """Tandas 15 y 16: la laptop viajó cerrada y los cortes de la noche agotaron el tope sin
+        que nada fallara despierto. Si la máquina se durmió durante la ronda, el corte se repite
+        sin contar."""
+        r, n = self.correr(*["corte"] * 5, "verde", REINTENTOS="2", CORTES_MAX="3",
+                           METODO_SLEEPTIME_CMD="echo '{ sec = 9999999999, usec = 0 }'")
+        salida = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, salida[-2500:])
+        self.assertEqual(n, 6)
+        self.assertIn("con la máquina dormida en el medio", salida)
+        self.assertNotIn("Cortadas por la plataforma", salida)
+
+    def test_un_sueno_anterior_a_la_ronda_no_cuenta(self):
+        """El par: el último sueño es de antes de la ronda, así que el tope corta como siempre."""
+        r, n = self.correr(*["corte"] * 5, REINTENTOS="2", CORTES_MAX="3",
+                           METODO_SLEEPTIME_CMD="echo '{ sec = 1, usec = 0 }'")
+        salida = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0, salida[-2500:])
+        self.assertEqual(n, 4)
+        self.assertNotIn("dormida", salida)
+
     def test_un_permiso_denegado_no_es_un_corte(self):
         """El permiso no cambia solo: cuenta como intento, no como corte de un tercero."""
         r, n = self.correr("permiso", "permiso", "verde", REINTENTOS="2")

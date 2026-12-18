@@ -147,6 +147,7 @@ class TestAutorArquitecto(unittest.TestCase):
                     CLAUDE_FALSO=self.bin / "claude", REFERENCIA=REFERENCIA,
                     TEST_BUENO=TEST_BUENO, TEST_VACUO=TEST_VACUO, REFERENCIA_2=REFERENCIA_2,
                     TEST_2=TEST_2, REINTENTOS_TESTS=1, LIMITE_ARQ=120, LIMITE_AGENTE=60,
+                    METODO_SLEEPTIME_CMD="true",
                     PYTHONDONTWRITEBYTECODE=1)
         base.update(env)
         r = tm.correr(f'bash "{tm.SCRIPTS}/escribir-tests.sh" {" ".join(tareas or ("T01b",))}',
@@ -516,6 +517,25 @@ class TestAutorArquitecto(unittest.TestCase):
         self.assertIn("en esta vuelta no cambiaste", salida)
         self.assertNotIn("la plataforma cortó", salida)
         self.assertNotIn("super-vl", vuelta)
+
+    def test_con_la_maquina_dormida_el_corte_de_la_vuelta_no_gasta_cortes(self):
+        """Tanda 16, ola 1, U2: con la laptop cerrada, la vuelta gastó sus cortes en «Cannot
+        connect». Si la máquina se durmió durante el intento, se repite sin contar: con
+        CORTES_MAX=0 el primer corte ya cortaría la tarea."""
+        _, vuelta, salida = self._modelos_de_la_vuelta(
+            CASO_VUELTA="cae_la_api", ARQ_PLATAFORMA_ESPERA=0, CORTES_MAX=0,
+            METODO_SLEEPTIME_CMD="echo '{ sec = 9999999999, usec = 0 }'")
+        self.assertIn("la máquina se durmió durante el intento", salida)
+        self.assertIn("super-vl", vuelta)
+
+    def test_un_sueno_anterior_al_intento_no_salva_el_corte(self):
+        """El par: con el último sueño antes del intento, CORTES_MAX=0 corta en el primero."""
+        _, _, salida = self._modelos_de_la_vuelta(
+            CASO_VUELTA="cae_la_api", ARQ_PLATAFORMA_ESPERA=0, CORTES_MAX=0,
+            METODO_SLEEPTIME_CMD="echo '{ sec = 1, usec = 0 }'", ESPERA_ACEPTADO="0")
+        self.assertNotIn("se durmió", salida)
+        self.assertIn("cortes seguidos y el último fue de plataforma", salida)
+        self.assertNotIn("aceptado y copiado", salida)
 
     def test_modelo_arq_vuelta_se_puede_cambiar(self):
         """El par: con MODELO_ARQ_VUELTA dado, la vuelta usa ése y la primera pasada no cambia."""

@@ -923,6 +923,19 @@ cuerpo_solo_keepalive() {
   ' "$1"
 }
 
+# ¿La máquina se durmió desde el instante <epoch>? En macOS, `kern.sleeptime` guarda el último
+# sueño, también los de tapa cerrada. Sin el dato (otro sistema) contesta que no. Tandas 15 y
+# 16: la laptop viajó cerrada, cada intento murió en «Cannot connect to API» o por tiempo, y
+# los cortes se gastaron de noche hasta dejar la tarea roja sin que nada fallara despierto.
+# `METODO_SLEEPTIME_CMD` es para los tests.
+durmio_desde() {
+  local s
+  s="$(bash -c "${METODO_SLEEPTIME_CMD:-sysctl -n kern.sleeptime}" 2>/dev/null \
+       | sed -n 's/^{ *sec = \([0-9][0-9]*\),.*/\1/p' | head -1)"
+  # +1: `sec` trunca los microsegundos; un sueño en el mismo segundo del arranque también cuenta.
+  [ -n "$s" ] && [ "$((s + 1))" -ge "$1" ]
+}
+
 plataforma_responde() {
   # Con agentes que no son de la plataforma —el ensayo, con su agente falso— sondearla no mide
   # nada y la hace decidir la corrida: el 2026-12-11 el ensayo «cumple» dio rojo y «miente» dio
