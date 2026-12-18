@@ -87,3 +87,16 @@ se cumple) y 0 de 2 que dejaron un oráculo nuevo (la predicción 3 va 0/2).
   MiniMax también se cortó por tiempo dos veces en A y resolvió en el tercer intento. Dentro
   de la tanda nunca tuvo un intento limpio. Super VL en el pipeline: 4 intentos que llegaron
   al modelo (U2 16:16, U2 09:23, U1 10:26 y 10:43); ninguno tocó el test.
+
+### Ola 2
+
+**U2: se frenó en T05, en la etapa del ejecutor (18 500 s, de 11:00 a 15:53; sin sueño: el último fue de 08:54 a 09:10).**
+- El arquitecto (Ultra) se cortó por tiempo cinco veces seguidas antes de pasar la primera pasada
+  de tests de T05. Esa tarde Ultra también se cortó dos veces en la G2 del plan de
+  reconsideración (~960 s de lectura): lentitud de NVIDIA con Ultra, no del método.
+- Lightning implementó; el primer gate dio rojo, y en el último reintento Lightning no respondió
+  en el límite total de 1200 s: `⊘ la herramienta falló y el gate no pudo juzgar`. Se acabaron
+  los reintentos y la etapa se detuvo. No hubo vuelta al arquitecto: la predicción 1 no suma ni
+  resta en esta corrida.
+- Freno de plataforma con la máquina despierta: la corrida es válida para la regla de entorno y
+  cuenta como freno (c) de modelo/plataforma, no del método.
