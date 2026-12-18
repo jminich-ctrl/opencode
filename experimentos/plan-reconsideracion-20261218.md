@@ -272,3 +272,114 @@ MiniMax M3.1 Flash (612 s, 12 hallazgos). Respuestas guardadas en la carpeta de 
 - *Doble anotación con adjudicador humano* (los dos, en parte): no hay un tercero humano; el
   desempate por la tabla de `NOTAS.md`, que escribió el juez antes de estas corridas, cumple esa
   función sin agregar a nadie que haya visto resultados.
+
+## Resultados de la fase 0 (2026-12-18, después del commit c7e7f15)
+
+Corrida con `rejuzgar_frenados.py` y `sensibilidad_juez.py`, sin llamar a ningún modelo. Salidas
+en `~/prueba-clasificados-metodo/fase0-rejuzgar-20261218/` (`unidades.jsonl`,
+`reproduccion.jsonl`, `sensibilidad.json`, `resumen.md`).
+
+**Instrumento.**
+- Reproducción: **18 de 19** integrados dan el mismo conjunto de ✓ que su `juez.txt`. El que no
+  reproduce, tanda 9 ola 3 US, da 0/16 donde tenía 2/16. En las tandas 8 y 9 el juez corría
+  sobre el checkout vivo `proyecto/`, que pudo cambiar después: se excluye, como dice la regla.
+- Brazo nulo: **0 de 18** fallan. Con `src/` devuelto a HEAD, cada copia da exactamente el
+  integrado: lo que cambia viene del código del ejecutor.
+- Sensibilidad, en tres corridas con T05, T06a y T06b integradas. Sacar T05 hace caer
+  `catalogo`, `contrato_post_avisos_303` y `listar` (más `acceso_a_publicar` en dos); sacar T06a,
+  `acceso_a_publicar`, `catalogo`, `formulario_conserva_lo_escrito` y `listar`; sacar T06b,
+  `catalogo` y `formulario_conserva_lo_escrito`. **Todo lo que las unidades E1 ganaron cae dentro
+  de lo que se pierde al sacar su tarea**: el juez premia la tarea, no otra cosa.
+- **Límite que la sensibilidad deja a la vista:** T05 se ve sólo cuando ya hay vistas encima. En
+  una corrida frenada **en** T05 todavía no hay vista que muestre la categoría, así que las 4
+  unidades de T05 dan «sin cambio» por construcción. Lo mismo vale para las 5 de T07a, cuyo
+  efecto necesita la ruta de T07b. M3 sólo se puede leer en T06a y T06b.
+- Falta del instrumento: la clasificación del cierre en `corrida.log` con `_atribucion.py` dio
+  `sin_clasificar` en las 19. La regla no reconoce el texto «punto muerto — …» ni el de «queda
+  roja». M2 se tomó del gate, que era la medida principal, y esto queda como pendiente.
+
+**Predicciones, sobre las 18 unidades E1 válidas.**
+
+| | Resultado | IC 95 % (Wilson) | ¿Se cumple? |
+|---|---|---|---|
+| 1. M1 verde ≥ 1/3 | 14/18 = 78 % | 55–91 % | sí |
+| 2. «solo gana» ≥ 1/4 | 8/18 = 44 % | 25–66 % | sí |
+| 3. regresiones < «solo gana» | 0 contra 8 | — | sí |
+
+Es la fila **sí/sí/sí**: el gate frena código que el juez premia y, en estas 18 unidades, ninguna
+regresión. Es apoyo **exploratorio** a H1, no confirmación.
+
+**Lo que dice cada sección del gate.** En 16 de las 18 el único ✗ fue `4b. ¿Los tests distinguen
+ESTA implementación?` (mutantes vivos). En 1 fue el alcance y en 1 la suite (`1. Tests`).
+
+**Lectura en las tareas que el juez puede ver (T06a y T06b, 9 unidades).**
+- 8 de 9 ganan 1 o 2 requisitos sin perder ninguno.
+- 7 de esas 8 frenaron sólo por mutantes vivos; la otra (tanda 8 ola 2 UU, T06b), por alcance.
+- La que no gana (tanda 13 ola 1 U2, T06a) es la única con la suite roja (`1. Tests`): el gate la
+  frenó con razón, y el juez coincide.
+- El otro M1 rojo (tanda 9 ola 1 UU, T06a) igual gana `acceso_a_publicar` y `listar`, y su gate
+  pasó la sección de tests. M1 corrió también `tests/test_vistas.py` y `tests/test_web_avisos.py`,
+  que el commit del arquitecto tocó, y M1 no descuenta la línea base de fallas previas; el gate sí.
+  Puede ser ruido de M1: queda anotado, sin corregir la cuenta.
+
+**Lo que esto no dice.** No mide qué habría pasado después: la corrida frenada nunca corrió las
+tareas siguientes, y código con ramas que ningún test distingue puede romper una tarea posterior.
+Eso lo mide la fase 2, que integra y sigue. Tampoco dice nada de T05 ni de T07a.
+
+## Fase 1 — hecha el 2026-12-18 (desvíos incluidos)
+
+Todo vive en `~/prueba-clasificados-metodo/fase1-plan-20261218/`.
+
+**1. T06a corregido.**
+- **Desvío de fecha:** el plan que usaron las tandas es `fase3` en **019ba7c**, el hijo de
+  c264414. La corrección parte de ahí, en un clon (`plan/`, rama `fase3-r1`, commit **7e2a3b6**);
+  la rama `fase3` del repo base no se tocó, porque la tanda 16 la sigue clonando.
+- **Diff exacto:** un renglón agregado al final de `## Contrato` de `tareas/T06a-vistas-catalogo.md`
+  (sha del archivo `76bc37f1a0d0b6b7`):
+  > - Esta tarea reemplaza el HTML que fijan `tests/test_vistas.py` (T03) y
+  > `tests/test_web_avisos.py` (T04): sus asserts de `<h2>`, `<li>`, el `<form>` sin `id`, la
+  > posición del error y el precio `123.45` quedan obsoletos. El arquitecto los actualiza a este
+  > contrato sin borrar métodos y lo anota en sus decisiones; el ejecutor no toca `tests/`.
+- **Contra la regla de la tanda 9** («el plan no se arregla a mano: la tanda mediría a Claude»):
+  esa regla protege una medición del método entero contra el encargo. La fase 2 mide la
+  **diferencia** entre dos brazos que reciben el mismo plan, así que el arreglo entra en los dos y
+  no favorece a ninguno. Lo que sí se pierde es la comparación directa con las tandas 8–16, y se
+  dice así.
+- **Prueba (`experimentos/compat_heredados.py`).** Las sondas son las tres `src/` de T06a que el
+  juez premió en la fase 0 (tanda 12 ola 1 U2, tanda 13 ola 2 U1, tanda 15 ola 1 U2), puestas
+  sobre el plan. En las tres fallan `tests/test_vistas.py` y `tests/test_web_avisos.py`, y los
+  asserts que fallan son justo los de la contradicción: `<h2>`, `<form method="post"
+  action="/avisos">`, la posición del error y `123.45`.
+  - **Plan sin corregir:** rc 1, «fallan y el plan no los declara».
+  - **Plan corregido:** rc 0. El par discrimina.
+  - **Brazo nulo** (la `src/` original del plan): no falla ningún archivo, rc 0.
+  - `validar-plan.py` y `coherencia.py` dan lo mismo que con el plan sin corregir: verde, con el
+    mismo aviso de «borrador» y el mismo de cobertura en T05.
+
+**2. Mapa requisito → tarea.** Es la tarea del plan cuya integración es la primera después de la
+cual el requisito puede pasar.
+- **El acuerdo fue bajo:** Claude y Super VL (82 s, sin ver el mapa de Claude) coinciden en
+  **7 de 16**.
+- **Desvío:** la tabla de `NOTAS.md` no alcanza para resolver los desacuerdos, porque no son sobre
+  qué mide cada prueba sino sobre qué tarea lo habilita. Se agregaron dos criterios, en este orden:
+  - **Empírico:** la tarea más temprana en la que el requisito se vio pasar en algún `juez.txt` de
+    las tandas 8–16. Corrige a los dos anotadores: `contrato_post_avisos_303` ya pasa con T04 (los
+    dos dijeron T06b); `listar` pasa con T06a (Super VL dijo T04); `catalogo` nunca pasa con T06a
+    sola en 4 corridas (Super VL dijo T06a).
+  - **«El juez es HTTP»** (`NOTAS.md`, primer renglón): una vista sin ruta no se ve. Por eso
+    `precio_en_pesos`, `diseno_coherente_y_minimo` y `enlace_a_la_ficha` van a T08b, no a T08a, y
+    `estado_vacio` («o sin resultados para los filtros») va a T07b, no a T07a.
+  - **Sin tarea:** `publicar` y `persistencia`. Un anotador dice T04 y el otro T06b, y ninguna
+    corrida los pasó nunca, ni con T06b integrada (7 corridas). No entran en la tasa de falsos
+    verdes.
+- **Mapa final** (`mapa-final.json`, sha `aa8eff145dd27f29`): T04 `campos_del_formulario`,
+  `contrato_post_avisos_303`; T06a `acceso_a_publicar`, `listar`; T06b `catalogo`,
+  `formulario_conserva_lo_escrito`; T07b `buscar`, `contrato_inicio_get`, `estado_vacio`; T08b
+  `ficha`, `contrato_ficha_get_404`, `precio_en_pesos`, `diseno_coherente_y_minimo`,
+  `enlace_a_la_ficha`.
+- **Contaminación declarada:** Claude anotó después de ver la sensibilidad de la fase 0. Super VL
+  no la vio. El criterio empírico usa resultados previos a esta fase, no de la fase 2.
+
+**3. Falta para congelar:** el interruptor `MUTACION=senal` con su par de tests, el commit del
+método que lo incluya (`metodo-<commit>`), el `lanzar.sh` de la fase 2 y los sha de todo en su
+pre-registro. Eso cambia código del método, así que va con su suite completa y su G2.
