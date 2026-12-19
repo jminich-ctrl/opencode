@@ -11,7 +11,15 @@ PLAN=/Users/jose/prueba-clasificados-metodo/fase1-plan-20261218/plan
 MAPA=/Users/jose/prueba-clasificados-metodo/fase1-plan-20261218/mapa-final.json
 J=/Users/jose/prueba-clasificados-metodo/juez-reservado-v2-20261210/juez.py
 AG="${AG:?falta AG, el worktree congelado del método}"
-M=nvidia/nvidia/nemotron-3-ultra-550b-a55b
+# Tercera enmienda del pre-registro: el estrato fija los modelos, no el entorno suelto.
+# ESTRATO=1 es el diseño; ESTRATO=2 son los reemplazos. Otro valor, o ninguno, no corre.
+case "${ESTRATO:-}" in
+  1) M=nvidia/nvidia/nemotron-3-ultra-550b-a55b; unset MODELO_ARQ_VUELTA OBJETOR_MODELOS ;;
+  2) M=nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b
+     export MODELO_ARQ_VUELTA=nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b
+     export OBJETOR_MODELOS="z-ai/glm-5.3-flash qwen/qwen4-35b-a3b" ;;
+  *) echo "falta ESTRATO (1 = diseño, 2 = reemplazos de la tercera enmienda)"; exit 1 ;;
+esac
 export PYTHONDONTWRITEBYTECODE=1
 if [ -n "${ESPERAR_PID:-}" ]; then while kill -0 "$ESPERAR_PID" 2>/dev/null; do sleep 60; done; fi
 # Los shas que fija el pre-registro. Uno distinto aborta: no se corre una ola contra otra cosa.
@@ -34,7 +42,8 @@ for n in ${OLAS:-1 2 3 4 5 6}; do
   # Intento: una ola anulada se repite completa en ola$n-r1, ola$n-r2 (pre-registro, anulación).
   D="$T/ola$n${REINTENTO:+-r$REINTENTO}"; [ -e "$D" ] && { echo "$D ya existe"; exit 1; }
   if [ $((n % 2)) = 1 ]; then ASIG="U1:A U2:B"; else ASIG="U1:B U2:A"; fi
-  mkdir -p "$D"; { echo "ola $n: $ASIG"; date; git -C "$AG" rev-parse HEAD; } > "$D/asignacion.txt"
+  mkdir -p "$D"; { echo "ola $n: $ASIG"; date; git -C "$AG" rev-parse HEAD
+    echo "estrato $ESTRATO; modelos: arq y respuesta G0=$M vuelta=${MODELO_ARQ_VUELTA:-minimax, respaldo super-vl} objetor=${OBJETOR_MODELOS:-minimax kimi}"; } > "$D/asignacion.txt"
   for ub in $ASIG; do
     u="${ub%%:*}"; O="$D/$u"; mkdir -p "$O"
     git clone -q "$PLAN" "$O/proyecto"; git -C "$O/proyecto" checkout -q -B main origin/fase3-r1
@@ -78,7 +87,7 @@ for n in ${OLAS:-1 2 3 4 5 6}; do
     perl -e 'alarm 600; exec @ARGV' python3 -B "$J" "$O/integrado" > "$O/juez.txt" 2>&1
     # Testigo del interruptor: B tiene que mostrar el modo en algún gate de tarea; A, nunca.
     n_modo=$(cat "$O"/trabajo-T*/.tarea.log "$O"/corrida.log 2>/dev/null | grep -c "modo: MUTACION=senal")
-    echo "ola $n $u=$b: $(tail -1 "$O/juez.txt") | testigos senal: $n_modo"
+    echo "ola $n $u=$b: $(tail -1 "$O/juez.txt") | líneas modo (no es el testigo, ver analizar_fase2.py): $n_modo"
   done
 done
 echo "fase 2 terminada"

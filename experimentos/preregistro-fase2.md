@@ -124,3 +124,52 @@ Dato para leerlo, no para decidir: el único mutante vivo que B dejó pasar en e
 `</select>` de `src/vistas.py`, que no toca el enlace a «Publicar». El defecto del falso verde no
 lo habría atrapado la mutación. En la tanda 16 (sin interruptor), ola 1 U1 integró T06a con el
 mismo requisito en rojo.
+
+## Tercera enmienda: modelos de reemplazo, 2026-12-19 20:00, con 3 olas juzgadas y la 4 anulada
+
+Desde las 14:20 NVIDIA no sirve los modelos grandes del diseño. Ultra da `HTTP 400` («DEGRADED
+function») en 22 sondas seguidas cada 15 minutos. MiniMax M3.1 flash y Kimi K3.1 pro no contestan
+en 400 s. Step-5 no contesta en 180 s. Mistral Large 4 da `410 Gone`, o sea que el catálogo lo
+retiró. Sí responden (sonda de 19:55): Super VL (1 s), Lightning (2 s), Inkling-2-small (9 s),
+Qwen4-35B (40 s) y GLM-5.3-flash (85 s). Con el catálogo cambiando, esperar puede no terminar
+nunca. Las olas 4 en adelante corren con reemplazos fijados ahora, antes de correr ninguna:
+
+| papel | diseño | reemplazo | por qué ése |
+|---|---|---|---|
+| arquitecto de tests y respuesta al G0 (`MODELO_ARQ`, `MODELO`) | Ultra | Super VL | es el respaldo que `escribir-tests.sh` ya declara para el arquitecto (`MODELO_ARQ_VUELTA_RESPALDO`) |
+| vuelta al arquitecto (`MODELO_ARQ_VUELTA`) | MiniMax, respaldo Super VL | Super VL | se pasa directo al respaldo declarado, en vez de esperar el corte de MiniMax en cada vuelta |
+| objetor G0 (`OBJETOR_MODELOS`) | MiniMax, respaldo Kimi | GLM-5.3-flash, respaldo Qwen4-35B | los dos declarados están caídos. El objetor tiene que ser de otra familia que el arquitecto (Nemotron): GLM es el más grande que responde y Qwen4 el siguiente. Ninguno pasó por el banco de objetores |
+
+Lo demás no cambia: ejecutor Lightning, plan, mapa, juez, configs, interruptor, asignación de
+brazos y reglas de anulación. Los reemplazos son los mismos en A y B dentro de cada ola, así que la
+diferencia pareada d de cada ola sigue midiendo sólo el interruptor. Lo que cambia es el nivel: con
+otro arquitecto, A y B pueden integrar más o menos que en las olas 1-3.
+
+- **Estratos.** El estrato lo fija el lanzador con `ESTRATO=1|2`: el valor elige los tres modelos
+  y sin él no corre. `asignacion.txt` anota el estrato y los modelos. Un intento pertenece al
+  estrato que dice su `asignacion.txt`, no al que diga su número. Las olas 1-3 son del estrato 1.
+  La 4 original está anulada y no cuenta. De la 4-r1 en adelante es estrato 2. No se repite
+  ninguna ola del estrato 1.
+- **Sin volver atrás.** Si Ultra vuelve a mitad del estrato 2, el estrato 2 termina con los
+  reemplazos. No se mezclan modelos dentro de un estrato.
+- **Decisión.** La tabla de decisión se aplica a las 6 olas juntas, como estaba. Además se informa
+  cada estrato por separado. Hay **contradicción entre estratos** cuando el signo de d mayoritario
+  en las olas válidas de un estrato es el opuesto del otro (d=0 no suma a ningún lado). Si la hay,
+  la lectura conjunta queda «inconclusa por cambio de modelo», diga lo que diga la tabla, y eso
+  vale para «confirmada» y para «refutada». La fila 1 (seguridad) no se toca: se informa igual,
+  con las dos lecturas que dice la sección del hueco.
+- **Anulación.** Sigue igual. Una ola que se corta por plataforma con un reemplazo se repite con
+  el mismo reemplazo. Si un reemplazo desaparece del catálogo (410) o no responde en dos sondas
+  seguidas, la fase se pausa y se informa. No se elige un tercer modelo sin otra enmienda.
+- **Respaldo del objetor.** El objetor puede contestar con GLM o, si GLM se cae, con Qwen4, y no
+  necesariamente igual en A y en B. Al cerrar se informa qué modelo contestó en cada brazo de cada
+  ola (sale del log del G0). Si en una misma ola los dos brazos tuvieron objetores distintos, se
+  marca y se informa el resultado con esa ola y sin ella.
+- **Límites conocidos.** Los topes de tiempo (`CORTES_MAX`, `LIMITE_AGENTE`) no cambian, pero con
+  modelos más lentos o más rápidos pueden pesar distinto. Lo mide d entre estratos y no se corrige.
+  La vuelta deja de ser una segunda opinión de otro modelo: la hace el mismo Super VL.
+
+Escrito con los puntajes de las olas 1-3 a la vista (d = +14, +13, +3). Los reemplazos salen de los
+respaldos declarados y de qué responde, no de esos puntajes. La predicción de esta enmienda: con Super
+VL de arquitecto, A sigue frenado en una etapa temprana y d queda positivo, aunque más chico que en
+las olas 1-2.
