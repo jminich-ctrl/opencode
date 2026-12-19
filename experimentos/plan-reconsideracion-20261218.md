@@ -201,6 +201,9 @@ búsqueda con estado hasta que ése gane. Pre-registro aparte.
 
 ## Fase 4 — local (H3), con hardware confirmado
 
+**Fuera del trabajo de Claude** (Jose, 2026-12-18): el hardware local no lo gestiona Claude. La
+premisa local queda sin probar y se dice así; lo que sigue de esta fase queda como referencia.
+
 El ejecutor y el planificador locales en las 2×3090 necesitan saber dónde están y cómo se accede.
 Hasta entonces las fases 0–2 corren con el ejecutor por API. Eso no invalida H1 ni H2, porque los
 dos brazos usan el mismo ejecutor, pero la premisa local queda **sin probar** y se dice así en todo

@@ -114,3 +114,42 @@ se cumple) y 0 de 2 que dejaron un oráculo nuevo (la predicción 3 va 0/2).
   la que la fase 2 pone a prueba. El freno mezcla dos cosas: plataforma (los 7 intentos que no
   llegaron) y el arquitecto que llegó sin cambiar nada. Cuenta como freno del método en la vuelta,
   con la plataforma anotada.
+
+### Ola 3 (sin sueño: el último fue el 18/12 de 08:54 a 09:10)
+
+**G0:** en las dos corridas el objetor no devolvió nada (MiniMax y su respaldo Kimi, «no devolvió
+nada»), `objetar rc=2`: ⊘ y el plan siguió sin objeciones. Plataforma.
+
+**U1: 9/16, se frenó en T08b, la última tarea, durante la vuelta (20 348 s).** Integró T05, T06a,
+T06b, T07a, T07b y T08a, todas con gate VERDE sin vuelta: la primera corrida de la serie que llega
+a T08b. En T08b, mutantes vivos → vuelta: varios intentos no llegaron al modelo (cortes por
+inactividad, ↻ MiniMax / Super VL) y los que llegaron no cambiaron `tests/test_web_ficha.py` ni
+anotaron «Sobra:» → punto muerto.
+
+**U2: 3/16, se frenó en T06b durante la vuelta (18 421 s).** Integró T05 y T06a; en T06b, el mismo
+cierre: la vuelta llegó al modelo y no cambió el test.
+
+## Cierre de la tanda 16 (2026-12-19)
+
+Juez sobre lo integrado: 5, 2 · 2, 2 · 9, 3 (ola · U1, U2). La ola 1 está contaminada por el sueño
+(regla de entorno); sin ella las conclusiones no cambian y se dan las dos cuentas donde difieren.
+
+| # | predicción | resultado | |
+|---|---|---|---|
+| 1 | ≥ 2/3 de las vueltas llegan a una respuesta del modelo | 6 de 6 vueltas (4 de 4 sin la ola 1); el último intento de cada una llegó | ✓ |
+| 2 | ninguna vuelta cierra en [C5v] con `AI_APICallError` | 0 en los logs de las vueltas | ✓ |
+| 3 | de las que llegan, ≥ 1/2 dejan un oráculo nuevo aceptado | 1 de 6 (T05 de ola 2 U1); 1 de 4 sin la ola 1 | ✗ |
+| 4 | mediana ≥ 3/16 y T07a integrada en ≥ 1 de 6 | mediana 2,5 (2,5 sin la ola 1); T07a en 1 (ola 3 U1) | ✗ |
+| 5 | objeciones en ≥ 5 de 6 | 4 de 6 (la ola 3, ⊘ de plataforma en las dos) | ✗ |
+
+**Regla:** se cumple 1 y no 3, así que ninguna fila escrita dispara: no es «el cuello deja de ser
+la vuelta» ni «NVIDIA no sirve para la vuelta». La lectura que queda es la tercera, que la regla no
+había previsto: **la vuelta llega al modelo y el modelo no cambia el test.** En 5 de las 6 vueltas el
+arquitecto respondió sin tocar el oráculo, y cada una terminó en punto muerto con la tarea afuera.
+Todas las detenciones de la serie con la máquina despierta, menos una de plataforma (ola 2 U2), son
+la vuelta por mutantes.
+
+Eso no se arregla con otro modelo en la vuelta dentro de esta tanda: es la pregunta de la fase 2
+del plan de reconsideración (`preregistro-fase2.md`), que pone a prueba exactamente quitarle a la
+mutación el poder de frenar. La fase 2 arrancó al cerrar esta tanda (ola 1, A en U1, método
+`ccb07ff`).
