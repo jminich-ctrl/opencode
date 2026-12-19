@@ -1053,6 +1053,13 @@ fi
 # el test no lo nota. Ese verde no se ganó, y sin este paso se integraba.
 if [ -n "${TAREA:-}" ] && [ "${FALLOS:-0}" = "0" ]; then
   echo "── 4b. ¿Los tests distinguen ESTA implementación?"
+  # El interruptor se valida antes de mutar y en todas las ramas del paso: una errata no
+  # puede cambiar de brazo sin avisar, tampoco cuando no hay nada que mutar.
+  case "${MUTACION:-}" in
+    "") ;;
+    senal) echo "     modo: MUTACION=senal (un mutante vivo se informa y no frena)" ;;
+    *) rojo "MUTACION=«${MUTACION}» no es un valor conocido (vacío o senal)" ;;
+  esac
   MUT="$(aux_del_metodo mutar.py || true)"
   ESPERADO_M="$(test_de_la_tarea)"
   PY_MUT="$(printf '%s\n' "${IMPL:-}" | grep -E '\.py$' || true)"
@@ -1078,6 +1085,28 @@ if [ -n "${TAREA:-}" ] && [ "${FALLOS:-0}" = "0" ]; then
              SUITE="bash scripts/correr-suite.sh \"$RUTA_M::$CLASE_M\"" \
              SUITE_REGRESION="bash scripts/correr-suite.sh --fallas-estricto" \
              "${PY_PROYECTO:-python3}" "$MUT" 2>&1)"; RC_M=$?
+    # MUTACION=senal (plan-reconsideracion-20261218, fase 2, brazo B): la mutación corre
+    # igual y su salida queda en disco, pero un mutante vivo NO pone el gate en rojo. Sin el
+    # interruptor es la barrera de siempre. El informe va al git-dir y no al árbol, para que
+    # ni el alcance ni la integración lo levanten; MUTACION_DIR lo saca de ahí cuando el
+    # worktree de la tarea se va a borrar al integrar. Se AGREGA, porque el gate de una tarea
+    # corre varias veces. No poder guardarlo es rojo: un verde de B sin rastro no se puede
+    # analizar, que es lo único para lo que existe B.
+    vivos() {
+      if [ "${MUTACION:-}" = "senal" ]; then
+        local dir_m inf_m
+        dir_m="${MUTACION_DIR:-$(git rev-parse --absolute-git-dir 2>/dev/null)}"
+        inf_m="${dir_m:-/dev/null/sin-git-dir}/mutacion-senal-${TAREA}.txt"
+        if { echo "── $(date '+%Y-%m-%d %H:%M:%S') rc=$RC_M"; printf '%s\n' "$SAL_M"; } >> "$inf_m" 2>/dev/null; then
+          echo "  ⚑ señal, no frena (MUTACION=senal): $1"
+          echo "     informe: $inf_m"
+        else
+          rojo "MUTACION=senal y no pude guardar el informe en $inf_m: $1"
+        fi
+      else
+        rojo "$1"
+      fi
+    }
     case "$RC_M" in
       0) if printf '%s\n' "$SAL_M" | grep -q 'lo mata '; then
            # Testigo: cuáles murieron por un test que YA pasaba y no por la clase de la tarea.
@@ -1103,10 +1132,10 @@ if [ -n "${TAREA:-}" ] && [ "${FALLOS:-0}" = "0" ]; then
       #
       # Lo que NO puede decir es «cubre esas líneas»: eso sería afirmar lo contrario de lo
       # que acabó de medir, y hay un test que lo prohíbe.
-      3) rojo "sobreviven mutantes, y hay líneas que $CLASE_M NO EJECUTA"
+      3) vivos "sobreviven mutantes, y hay líneas que $CLASE_M NO EJECUTA"
          printf '%s\n' "$SAL_M" | grep -E '→|lo mata ' | sed 's/^/     /'
          echo "     Si mockeás lo que esta tarea define, estás reemplazando lo que vino a probar." ;;
-      1) rojo "sobreviven mutantes: $CLASE_M cubre esas líneas y no verifica su comportamiento"
+      1) vivos "sobreviven mutantes: $CLASE_M cubre esas líneas y no verifica su comportamiento"
          printf '%s\n' "$SAL_M" | grep -E '→|lo mata ' | sed 's/^/     /' ;;
       *) vacuo "mutar.py no pudo correr (código $RC_M)"
          printf '%s\n' "$SAL_M" | sed 's/^/     /' ;;

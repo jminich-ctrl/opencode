@@ -100,3 +100,17 @@ se cumple) y 0 de 2 que dejaron un oráculo nuevo (la predicción 3 va 0/2).
   resta en esta corrida.
 - Freno de plataforma con la máquina despierta: la corrida es válida para la regla de entorno y
   cuenta como freno (c) de modelo/plataforma, no del método.
+
+**U1: se frenó en T06a, en la vuelta al arquitecto por mutantes (31 725 s, de 10:45 a 19:33; sin sueño).**
+- T05 pasó primero por cinco cortes de Ultra y después por la vuelta 1 (MiniMax): quedó integrada,
+  la primera vez en esta tanda que la vuelta por mutantes deja pasar una tarea.
+- T06a: Lightning implementó, el gate la frenó dos veces por lo mismo (sólo mutantes vivos) →
+  punto muerto → vuelta al arquitecto. En esa vuelta, 7 intentos no llegaron al modelo (↻ alterna
+  MiniMax / Super VL) y los que sí llegaron —Super VL— no cambiaron el test ni anotaron «Sobra:»
+  (5 rojos «no cambiaste»). Se detuvo con «decide una persona».
+- Juez sobre lo integrado: 2/16, el mismo de U2 y el piso del plan. T05 no tiene requisitos
+  propios en el mapa (`mapa-final.json`), así que integrarla no mueve el juez.
+- Lectura: es exactamente la unidad que la fase 0 encontró (T06a frenada sólo por la mutación) y
+  la que la fase 2 pone a prueba. El freno mezcla dos cosas: plataforma (los 7 intentos que no
+  llegaron) y el arquitecto que llegó sin cambiar nada. Cuenta como freno del método en la vuelta,
+  con la plataforma anotada.

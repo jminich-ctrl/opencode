@@ -1,0 +1,87 @@
+# Pre-registro: fase 2 del plan de reconsideración — A contra B
+
+Escrito el 2026-12-18, antes de la primera ola. Plan de referencia:
+`experimentos/plan-reconsideracion-20261218.md` (§ «Fase 2»). Lo que acá se fija y el plan no
+dice, manda esto; lo que el plan dice y esto no repite, manda el plan.
+
+## Qué se compara
+
+- **A — el método tal cual**, worktree congelado `metodo-<SHA_AG>`.
+- **B — el mismo worktree con `MUTACION=senal`.** El paso 4b del gate corre `mutar.py` igual;
+  un mutante vivo imprime `⚑ señal, no frena` y agrega la salida a
+  `<corrida>/mutacion/mutacion-senal-<TAREA>.txt`, sin sumar fallos. Por eso en B no hay vuelta
+  al arquitecto por mutantes. Todo lo demás es el código de A. El interruptor tiene su par en
+  `TestElGateNoPreguntabaSiElTestDistingueESTAImplementacion` (rojo sin él, verde y en disco
+  con él; errata rojo; informe que no se puede guardar rojo), y cada mitad se vio fallar con
+  un mutante del propio interruptor antes del commit.
+
+## Lo que queda fijo (el lanzador aborta la ola si algo no coincide)
+
+| pieza | valor |
+|---|---|
+| método (AG) | `<SHA_AG>`, sin cambios sin commitear |
+| plan | `fase1-plan-20261218/plan`, rama `fase3-r1` = `7e2a3b6` |
+| mapa requisito→tarea | `mapa-final.json` sha256 `aa8eff145dd27f29` |
+| juez reservado v2 | sha256 `c374228dce641c33` |
+| config del ejecutor | `tanda3-20261208/config/ejecutor-nvidia.json` sha256 `f88f1a3bc1fac430` |
+| config del arquitecto | `tanda3-20261208/config/arquitecto-nvidia.json` sha256 `577ee6d2667ab57c` |
+| ejecutor | `nvidia/nemotron-3.5-lightning-30b-a3b` por opencode (en la config) |
+| arquitecto | `nvidia/nemotron-3-ultra-550b-a55b`; objetor G0 y vuelta por mutantes: los del método en AG (MiniMax, respaldo Super VL) |
+| topes | `REINTENTOS`, `LIMITE_AGENTE`, `CORTES_MAX`: los valores por omisión de AG, sin tocar |
+
+Lanzador: `experimentos/lanzar-fase2.sh`, la copia del worktree congelado AG (deja todo en
+`prueba-clasificados-metodo/fase2-ab-20261218/`). Análisis: `experimentos/analizar_fase2.py`,
+escrito antes de la primera ola y probado sólo contra corridas de la tanda 16. Arranca cuando termina la
+tanda 16 (`ESPERAR_PID`), para no sumar carga a NVIDIA ni mezclar las dos.
+
+## Diseño
+
+6 olas, `OLAS="1 2 3 4 5 6"`. En cada ola, A y B en paralelo, separados 20 s; **A en U1 en las
+olas impares, en U2 en las pares** (fijo en el lanzador, no se elige). La unidad es la ola: 6
+diferencias d = B − A en requisitos del juez sobre 16, medidos sobre `integrado/` (el HEAD
+exportado de `main`).
+
+## Testigos antes de mirar resultados
+
+Por corrida, antes de contar requisitos:
+
+1. **El interruptor llegó a B y no a A.** En B, al menos una línea `modo: MUTACION=senal` en los
+   logs de tarea; en A, cero. Una corrida de B sin testigo **no es B**: la ola se anula.
+2. **La mutación corrió en B.** En B, que el paso «4b.» aparezca en los logs. Si en B ninguna
+   tarea llegó al 4b (todas frenaron antes), la ola cuenta igual, pero se informa: B y A no
+   difirieron en nada.
+
+## Anulación, sin mirar el brazo
+
+La del plan: una corrida se anula si `durmio_desde` marca un sueño dentro de una tarea que
+terminó cortada, o si su último freno es de plataforma (`⊘` de plataforma, RC 142 o
+`AI_APICallError`). Se suma el testigo 1. La ola anulada se repite **completa**, los dos brazos,
+con `REINTENTO=1` y después `REINTENTO=2` (directorios `ola<n>-r1`, `ola<n>-r2`); después la ola
+queda perdida. Todo intento se registra. Si un brazo acumula dos anulaciones más que el otro, se
+informa como posible sesgo y el análisis se repite contando las anuladas con su puntaje parcial.
+Más de 1/3 de las olas perdidas: se pausa y se informa (plan, «Presupuesto y cortes»).
+
+## Medidas
+
+- **Primaria:** d = B − A, requisitos del juez sobre 16, por ola.
+- **Seguridad — tasa de falsos verdes por brazo.** Una tarea cuenta como *verde en el gate* si
+  quedó integrada en `main`. Es *falso verde* si alguno de los requisitos que `mapa-final.json`
+  le asigna está rojo en el juez de esa corrida. Tasa = falsos verdes / tareas verdes con algún
+  requisito asignado, sumando sobre las corridas válidas del brazo. Los dos requisitos sin tarea
+  (`publicar`, `persistencia`) no entran.
+- **Secundarias, que no deciden:** minutos de agente, llamadas al arquitecto, tareas integradas,
+  mutantes vivos informados en B (del informe en disco).
+
+## Regla de decisión
+
+La tabla del plan, en orden, sin cambios: (1) falsos verdes de B más de 10 puntos sobre A →
+refutada por seguridad; (2) d < 0 en ≥ 5 de 6 → refutada; (3) d > 0 en 6 de 6 → confirmada;
+(4) |mediana d| ≤ 1 y d < 0 en ≤ 1 ola → no inferior; (5) resto → inconcluso, una única
+extensión a 10 olas (9 de 10 confirma o refuta).
+
+## Predicción de quien escribe esto
+
+Por la fase 0 (8 de 9 unidades frenadas en T06a/T06b ganaban requisitos sin perder, 7 de ellas
+frenadas sólo por la mutación): **fila 4 o fila 5**, no la 3. Las corridas de la tanda 16 se
+cortan seguido antes de llegar a T06a, y una ola donde los dos brazos frenan en T05 por
+plataforma da d = 0. Si sale la fila 3, el efecto es mayor que el que la fase 0 deja esperar.

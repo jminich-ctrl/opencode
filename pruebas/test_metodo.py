@@ -8892,6 +8892,9 @@ class TestElGateNoCastigaNadaQueElAgenteNoHayaLeido(unittest.TestCase):
         "falta scripts/_imports.py",
         "falta scripts/_suprimidas.py",
         "falta scripts/mutar.py",
+        # El interruptor del brazo B (fase 2): una errata en MUTACION o un informe que no se
+        # pudo guardar son configuración del experimento; el agente no los puede evitar.
+        "MUTACION=",
         "la suite da rojo y el extractor",
         "la suite no corrió ningún test",
         "no existe scripts/correr-suite.sh",
@@ -20844,6 +20847,68 @@ class TestElGateNoPreguntabaSiElTestDistingueESTAImplementacion(CasoBase):
             "    def test_f(self):\n        self.assertEqual(src.cosa.f(), 42)\n")
         self.assertIn("4b.", r.stdout, f"el paso no corrió:\n{r.stdout}")
         self.assertIn("NO EJECUTA", r.stdout, f"\n{r.stdout}")
+        self.assertNotEqual(r.returncode, 0)
+
+    # ── MUTACION=senal: el brazo B de la fase 2 (plan-reconsideracion-20261218) ──────────
+    # El par discriminante es el MISMO escenario —el mutante vivo de T20— con y sin el
+    # interruptor: sin él, rojo; con él, verde y el informe en disco. Un tercer test cierra
+    # la errata, que no puede caer en ninguno de los dos brazos sin avisar.
+
+    TEST_DEBIL = ("import unittest\nfrom src.cosa import f, tope\n\n"
+                  "class TestCosa(unittest.TestCase):\n"
+                  "    def test_f(self):\n        self.assertEqual(f(), 42)\n"
+                  "    def test_tope(self):\n        tope(5)\n")
+
+    def preparar_con(self, **env):
+        (self.p.dir / "tests" / "test_cosa.py").write_text(self.TEST_DEBIL)
+        self.p.git("add -A"); self.p.git('commit -qm "tests de la etapa anterior"')
+        self.p.implementar(self.IMPL_CON_TOPE)
+        return correr("bash scripts/gate.sh", self.p.dir, TAREA="T01", **env)
+
+    def test_sin_el_interruptor_el_mutante_vivo_frena(self):
+        """La mitad A del par: el entorno vacío es la barrera de siempre."""
+        r = self.preparar_con(MUTACION="")
+        self.assertIn("✗ sobreviven mutantes", r.stdout, f"\n{r.stdout}")
+        self.assertNotIn("⚑", r.stdout)
+        self.assertNotEqual(r.returncode, 0, f"\n{r.stdout}")
+
+    def test_con_senal_el_mutante_vivo_no_frena_y_queda_en_disco(self):
+        """La mitad B: el mismo mutante, informado y guardado, y el gate verde."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="informes-senal-"))
+        try:
+            r = self.preparar_con(MUTACION="senal", MUTACION_DIR=str(d))
+            self.assertIn("modo: MUTACION=senal", r.stdout, "el testigo del interruptor")
+            self.assertIn("⚑ señal, no frena (MUTACION=senal): sobreviven mutantes", r.stdout,
+                          f"\n{r.stdout}")
+            self.assertNotIn("✗ sobreviven mutantes", r.stdout)
+            self.assertEqual(r.returncode, 0, f"con senal el mutante no frena:\n{r.stdout}")
+            self.assertIn("GATE VERDE", r.stdout)
+            self.assertIn("→", (d / "mutacion-senal-T01.txt").read_text(),
+                          "el informe tiene que nombrar al mutante")
+        finally:
+            tirar_dir(d)
+
+    def test_con_senal_y_sin_directorio_el_informe_va_al_git_dir(self):
+        """Por omisión el informe va donde ni el alcance ni la integración miran, y el gate
+        dice dónde: la ruta que imprime tiene que existir y tener al mutante."""
+        r = self.preparar_con(MUTACION="senal", MUTACION_DIR="")
+        m = re.search(r"informe: (\S+)", r.stdout)
+        self.assertIsNotNone(m, f"\n{r.stdout}")
+        ruta = pathlib.Path(m.group(1))
+        self.assertIn("/.git", str(ruta), "fuera del árbol de trabajo")
+        self.assertIn("→", ruta.read_text())
+        self.assertEqual("", self.p.git("status --porcelain --ignored -- '*mutacion-senal*'").stdout)
+
+    def test_con_senal_no_poder_guardar_el_informe_es_rojo(self):
+        """Un verde de B sin rastro es el falso verde de este brazo (G2 de Ultra)."""
+        r = self.preparar_con(MUTACION="senal", MUTACION_DIR="/dev/null/no-existe")
+        self.assertIn("no pude guardar el informe", r.stdout, f"\n{r.stdout}")
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_un_valor_desconocido_del_interruptor_es_rojo(self):
+        """«senla» no puede ser ni barrera ni señal en silencio: es configuración rota."""
+        r = self.preparar_con(MUTACION="senla")
+        self.assertIn("no es un valor conocido", r.stdout, f"\n{r.stdout}")
         self.assertNotEqual(r.returncode, 0)
 
     def test_las_tres_copias_del_gate_tienen_el_paso(self):
