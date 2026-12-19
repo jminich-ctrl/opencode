@@ -85,3 +85,17 @@ Por la fase 0 (8 de 9 unidades frenadas en T06a/T06b ganaban requisitos sin perd
 frenadas sólo por la mutación): **fila 4 o fila 5**, no la 3. Las corridas de la tanda 16 se
 cortan seguido antes de llegar a T06a, y una ola donde los dos brazos frenan en T05 por
 plataforma da d = 0. Si sale la fila 3, el efecto es mayor que el que la fase 0 deja esperar.
+
+## Enmienda del 2026-12-19, 03:00, antes de cualquier veredicto del juez
+
+Durante la ola 1, antes de que terminara ninguna corrida: el testigo 1 («una línea `modo:
+MUTACION=senal` en los logs de tarea») no se puede medir, porque los `.tarea.log` se van con el
+worktree de la tarea cuando se integra y `corrida.log` no copia la salida del gate. Lo que sí queda
+es el informe de `MUTACION_DIR` (`<corrida>/mutacion/`), que sólo escribe B: en la ola 1, B ya
+tiene los de T05 y T06a.
+
+Nuevo testigo: **A no puede tener ningún informe en `mutacion/`** (si tiene uno, no es A y se
+anula). **B con informes es B.** B sin informe ni línea «modo:» no se anula: quiere decir que
+ningún mutante vivo llegó a informarse, o sea que en esa corrida B no se comportó distinto de A.
+La ola cuenta y se marca «sin diferencia». El conteo `testigos senal` que imprime el lanzador
+congelado mira sólo las líneas «modo:» y va a decir 0: se lee el de `analizar_fase2.py`.

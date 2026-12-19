@@ -44,11 +44,17 @@ def integradas(d):
 
 
 def testigos(d):
+    """Rastros del interruptor: líneas «modo:» que hayan sobrevivido y informes en mutacion/.
+
+    Enmienda del 2026-12-19, antes de cualquier veredicto del juez de la fase 2: los
+    `.tarea.log` se van con el worktree de la tarea al integrar, así que la línea «modo:» casi
+    nunca sobrevive. El rastro que sí queda es el informe de `MUTACION_DIR`, que sólo escribe B.
+    """
     n = 0
     for f in list(d.glob("trabajo-T*/.tarea.log")) + [d / "corrida.log"]:
         if f.exists():
             n += f.read_text(errors="replace").count("modo: MUTACION=senal")
-    return n
+    return n + len(list((d / "mutacion").glob("mutacion-senal-*.txt")))
 
 
 def corrida(d, brazo, mapa):
@@ -58,13 +64,16 @@ def corrida(d, brazo, mapa):
     if j is None:
         return {"valida": False, "motivo": "sin veredicto del juez"}
     t = testigos(d)
-    if (brazo == "B") != (t > 0):
-        return {"valida": False, "motivo": f"testigo del interruptor: {t} en brazo {brazo}"}
+    if brazo == "A" and t > 0:
+        return {"valida": False, "motivo": f"A con {t} rastro/s del interruptor: no es A"}
+    # B sin rastro: ningún mutante vivo llegó a informarse, así que en esta corrida B no difirió
+    # de A. Cuenta, marcado (enmienda del 2026-12-19).
     hechas = integradas(d)
     verdes = [x for x in hechas if any(v == x for v in mapa.values())]
     falsos = [x for x in verdes if any(not j[r] for r, v in mapa.items() if v == x)]
     return {"valida": True, "requisitos": sum(j.values()), "integradas": hechas,
-            "verdes_con_req": verdes, "falsos_verdes": falsos, "testigos": t}
+            "verdes_con_req": verdes, "falsos_verdes": falsos, "testigos": t,
+            "sin_diferencia": brazo == "B" and t == 0}
 
 
 def main():
