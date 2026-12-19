@@ -99,3 +99,28 @@ anula). **B con informes es B.** B sin informe ni línea «modo:» no se anula: 
 ningún mutante vivo llegó a informarse, o sea que en esa corrida B no se comportó distinto de A.
 La ola cuenta y se marca «sin diferencia». El conteo `testigos senal` que imprime el lanzador
 congelado mira sólo las líneas «modo:» y va a decir 0: se lee el de `analizar_fase2.py`.
+
+## Segunda enmienda del testigo, 2026-12-19 11:40, con los puntajes de la ola 2 ya a la vista
+
+El análisis anuló el A de la ola 2 por «1 rastro del interruptor». Era falso: `mutacion/` de esa
+corrida está vacía, y la línea contada es el CÓDIGO de `scripts/gate.sh`, que el ejecutor leyó con
+`cat` y quedó en su `.tarea.log` (`    senal) echo "     modo: MUTACION=senal ..."`). El conteo
+buscaba el texto en cualquier lugar de la línea. Ahora cuenta sólo la salida del gate: líneas que
+empiezan con `     modo: MUTACION=senal (`. El cambio es igual para los dos brazos y no mira
+ningún puntaje, pero se hizo con los de la ola 2 visibles (A 2/16, B 15/16) y así se informa. El
+conteo «testigos senal» que imprime el lanzador congelado tiene el mismo defecto: no se lee.
+
+## Hueco de la regla de seguridad, anotado el 2026-12-19 con 2 olas juzgadas
+
+La fila 1 compara la tasa de falsos verdes de B contra la de A. Con 2 olas, A no integró ninguna
+tarea con requisitos propios (0/0: tasa indefinida) y B tiene 1/8 (T06a de la ola 2, integrada con
+`acceso_a_publicar` rojo). `analizar_fase2.py` toma la indefinida como 0 y daría la fila 1. El
+pre-registro no dice qué hacer con un denominador 0, y decidirlo ahora sería decidirlo mirando.
+**No se cambia la regla.** Al cerrar la fase se informan las dos lecturas: (a) la literal del
+script, y (b) la tasa de B contra la de A sólo si A tiene denominador > 0; con A en 0/0, la fila 1
+queda «no evaluable» y se dice así, junto con el número absoluto de falsos verdes de cada brazo.
+
+Dato para leerlo, no para decidir: el único mutante vivo que B dejó pasar en esa T06a borra el
+`</select>` de `src/vistas.py`, que no toca el enlace a «Publicar». El defecto del falso verde no
+lo habría atrapado la mutación. En la tanda 16 (sin interruptor), ola 1 U1 integró T06a con el
+mismo requisito en rojo.

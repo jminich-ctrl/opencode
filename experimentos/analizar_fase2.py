@@ -53,7 +53,10 @@ def testigos(d):
     n = 0
     for f in list(d.glob("trabajo-T*/.tarea.log")) + [d / "corrida.log"]:
         if f.exists():
-            n += f.read_text(errors="replace").count("modo: MUTACION=senal")
+            # Sólo SALIDA del gate: la línea empieza con la sangría que imprime el paso 4b. Un
+            # agente que hace `cat scripts/gate.sh` deja el CÓDIGO en el log, con
+            # «senal) echo "     modo: ...» en el medio de la línea (ola 2, A, 2026-12-19).
+            n += len(re.findall(r"(?m)^     modo: MUTACION=senal \(", f.read_text(errors="replace")))
     return n + len(list((d / "mutacion").glob("mutacion-senal-*.txt")))
 
 
