@@ -410,6 +410,23 @@ exit 0
         self.assertEqual(["minimaxai/minimax-m3.1-flash"],
                          (self.d / "modelos").read_text().split())
 
+    def test_los_modelos_elegidos_llegan_al_objetor(self):
+        """objetar-plan.sh arma el entorno del objetor con `env -i`: si OBJETOR_MODELOS no pasa,
+        se objeta con los de omisión aunque se pidan otros (fase 2, ola 4-r1, 2026-12-19)."""
+        r, modelos = self.objetar("z-ai/glm-5.3-flash",
+                                  OBJETOR_MODELOS="z-ai/glm-5.3-flash qwen/qwen4-35b-a3b")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(["z-ai/glm-5.3-flash"], modelos)
+        self.assertIn("glm-5.3-flash", (self.p / "OBJECIONES-G0.md").read_text())
+
+    def test_el_limite_de_la_llamada_llega_al_objetor(self):
+        """Mismo hueco con LIMITE_LLAMADA_OBJETOR: un límite inválido no tiene que llamar a nadie,
+        y si no pasara el entorno mínimo se llamaría con el de omisión."""
+        r, modelos = self.objetar("minimaxai/minimax-m3.1-flash", LIMITE_LLAMADA_OBJETOR="abc")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual([], modelos)
+        self.assertFalse((self.p / "OBJECIONES-G0.md").exists())
+
     def test_un_motor_desconocido_es_error(self):
         r, modelos = self.objetar("minimaxai/minimax-m3.1-flash", OBJETOR_MOTOR="raro")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)

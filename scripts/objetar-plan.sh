@@ -57,7 +57,12 @@ printf '%s' "$PEDIDO" > "$PEDIDO_TXT"
 # ANTHROPIC_API_KEY, las que sean). Codex se autentica con su propio ~/.codex.
 SIN_CLAVES=(env -i HOME="$HOME" PATH="$PATH" USER="${USER:-}" LANG="${LANG:-es_AR.UTF-8}"
             TMPDIR="${TMPDIR:-/tmp}" TERM="${TERM:-dumb}" ${CODEX_HOME:+CODEX_HOME="$CODEX_HOME"}
-            ${OBJETOR_NVIDIA_CHAT:+OBJETOR_NVIDIA_CHAT="$OBJETOR_NVIDIA_CHAT"})
+            ${OBJETOR_NVIDIA_CHAT:+OBJETOR_NVIDIA_CHAT="$OBJETOR_NVIDIA_CHAT"}
+            ${OBJETOR_MODELOS:+OBJETOR_MODELOS="$OBJETOR_MODELOS"}
+            ${LIMITE_LLAMADA_OBJETOR:+LIMITE_LLAMADA_OBJETOR="$LIMITE_LLAMADA_OBJETOR"})
+# Las dos últimas no son claves, son la configuración que objetor-nvidia.sh documenta. Sin ellas en
+# la lista blanca, cambiar el objetor no cambiaba nada: fase 2, ola 4-r1 (2026-12-19), con
+# OBJETOR_MODELOS=GLM el objetor llamó igual a MiniMax y Kimi, caídos, y el G0 quedó sin objeciones.
 OBJETOR_MOTOR="${OBJETOR_MOTOR:-nvidia}"
 case "$OBJETOR_MOTOR" in
   nvidia|codex) ;;
