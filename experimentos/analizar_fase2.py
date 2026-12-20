@@ -81,7 +81,7 @@ def corrida(d, brazo, mapa):
 
 def main():
     raiz, mapa = pathlib.Path(sys.argv[1]), json.loads(pathlib.Path(sys.argv[2]).read_text())
-    olas, fv = [], {"A": [0, 0], "B": [0, 0]}
+    olas, fv, por_estrato = [], {"A": [0, 0], "B": [0, 0]}, {}
     for n in range(1, 11):
         elegido = None
         for sufijo in ("", "-r1", "-r2"):
@@ -93,9 +93,11 @@ def main():
             print(f"ola{n}{sufijo}: " + " | ".join(f"{b} {c}" for b, c in sorted(cs.items())))
             if all(c["valida"] for c in cs.values()):
                 elegido = cs
+                # Tercera enmienda: el estrato lo dice asignacion.txt; sin la línea, es el diseño.
+                estrato = 2 if "estrato 2;" in D.joinpath("asignacion.txt").read_text() else 1
         if elegido:
             d = elegido["B"]["requisitos"] - elegido["A"]["requisitos"]
-            olas.append(d)
+            olas.append(d); por_estrato.setdefault(estrato, []).append(d)
             for b in "AB":
                 fv[b][0] += len(elegido[b]["falsos_verdes"]); fv[b][1] += len(elegido[b]["verdes_con_req"])
     print("d por ola:", olas)
@@ -120,6 +122,14 @@ def main():
     else:
         fila = "5 · inconcluso"
     print(f"olas válidas {k}, mediana d {med}, d<0 en {neg}, d>0 en {pos} → fila {fila}")
+    # Tercera enmienda: contradicción entre estratos = signo mayoritario de d opuesto (d=0 no suma).
+    signo = {e: (sum(x > 0 for x in v) > sum(x < 0 for x in v)) - (sum(x < 0 for x in v) > sum(x > 0 for x in v))
+             for e, v in por_estrato.items()}
+    for e, v in sorted(por_estrato.items()):
+        print(f"estrato {e}: d {v}, signo mayoritario {signo[e]:+d}")
+    if len(signo) == 2 and signo[1] * signo[2] < 0:
+        print("  contradicción entre estratos: una lectura «confirmada» o «refutada» de las filas 2-3 queda"
+              " «inconclusa por cambio de modelo»; la fila 1 se informa igual")
     if k != 6:
         print("  (la tabla está escrita para 6 olas: con otra cantidad, leer el plan antes que esta fila)")
 

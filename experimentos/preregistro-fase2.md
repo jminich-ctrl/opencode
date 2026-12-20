@@ -173,3 +173,57 @@ Escrito con los puntajes de las olas 1-3 a la vista (d = +14, +13, +3). Los reem
 respaldos declarados y de qué responde, no de esos puntajes. La predicción de esta enmienda: con Super
 VL de arquitecto, A sigue frenado en una etapa temprana y d queda positivo, aunque más chico que en
 las olas 1-2.
+
+## Cierre de la fase 2, 2026-12-20
+
+Corrieron 6 olas válidas. Ninguna se perdió: la 4 necesitó dos repeticiones, una anulada por
+plataforma (Ultra caído) y otra por configuración (el objetor no recibía `OBJETOR_MODELOS`,
+arreglado en 0ae832a). La Mac no se durmió. Hubo dos cortes de plataforma sueltos (ola 4-r2 U2,
+ola 6 U2) y ninguno fue el último freno. Salida de `analizar_fase2.py`:
+
+| ola | estrato | A | B | d | dónde frenó A / B |
+|---|---|---|---|---|---|
+| 1 | 1 (Ultra) | 2 | 16 | +14 | T06a, tests siguen fallando / pipeline completo |
+| 2 | 1 | 2 | 15 | +13 | T06a, vuelta en punto muerto / 15 de 16 |
+| 3 | 1 | 2 | 5 | +3 | T06a / T07a, tests de Ultra no pasan su validación |
+| 4-r2 | 2 (Super VL) | 6 | 2 | −4 | T07a / T06a, tests siguen fallando, sin mutante vivo («sin diferencia») |
+| 5 | 2 | 2 | 2 | 0 | los dos: T06a, tests de Super VL no pasan su validación |
+| 6 | 2 | 2 | 2 | 0 | los dos: T06a, tests de Super VL no pasan su validación |
+
+Falsos verdes: A 0 de 2 tareas verdes con requisito; B 2 de 10 (20 %). Mediana de d: 1,5. d<0 en
+1 ola y d>0 en 3.
+
+**Veredicto por la regla: fila 1, H1 refutada por seguridad.** Las dos lecturas que pedía la sección
+del hueco coinciden. A ahora tiene denominador 2, así que la tasa es evaluable: 20 % contra 0 % son
+más de 10 puntos. La lectura literal da lo mismo. La fase 3 no corre, porque pedía la fila 3 o la 4.
+
+**Estratos.** El estrato 1 da d = +14, +13, +3 (signo +). El estrato 2 da −4, 0, 0 (signo −).
+Hay contradicción entre estratos. Según la tercera enmienda, eso no toca la fila 1, pero cualquier
+lectura de las filas 2-5 queda «inconclusa por cambio de modelo». Sin la ola 5, donde B no tuvo
+objetor y A tuvo a Qwen4, la regla da lo mismo: d = 14, 13, 3, −4, 0, falsos verdes sin cambio.
+
+**Predicciones.** Fila 4 o 5: ✗, dio la 1. Estrato 2 «A frenado temprano, d positivo y más chico»:
+✗, d fue 0 o negativo.
+
+Lo que sigue no decide nada, pero sirve para la próxima pregunta:
+
+1. **Con Ultra, lo que frenaba a A era la mutación.** En las olas 1-2, B integró 15-16 de 16 con el
+   mismo ejecutor. El cuello no estaba en el ejecutor chico.
+2. **Los dos falsos verdes de B tienen la misma causa, y no es el interruptor.** Los dos son T06a
+   integrada con `acceso_a_publicar` rojo. Los tests de aceptación de T06a sí piden el enlace
+   «Publicar» a `#publicar`, pero sólo con el catálogo vacío: llaman a `pagina_avisos([])`. La
+   implementación de la ola 2 (U1, `src/vistas.py`) pone el enlace sólo en la rama sin avisos,
+   aunque el comentario dice «siempre visible». El juez publica un aviso y busca el enlace en esa
+   página. El requisito tiene test, pero el test lo prueba en un solo estado. Los mutantes que
+   sobrevivieron (`</select>`, `</article>`, un signo) no tocan ese enlace, y ningún mutante de una
+   línea mueve una rama. En la tanda 16, sin interruptor, el método integró T06a una vez con el mismo
+   requisito en rojo. La regla de seguridad hizo lo que tenía que hacer, pero la causa está en el
+   oráculo, aguas arriba de la mutación. (Primero escribí que ningún test pedía el enlace. Lo revisé
+   antes del commit y era falso.)
+3. **Con Super VL, el freno se mueve al arquitecto.** En 4 de 6 brazos del estrato 2, los tests de
+   T06a no pasaron su propia validación: no declaran el archivo o la clase, o tocan tests viejos sin
+   anotarlo. Ahí la mutación no llega a correr, por eso B se comporta como A.
+4. **Pregunta siguiente** (pre-registro aparte): ¿pedirle al arquitecto que pruebe cada requisito
+   de una vista en sus estados (catálogo vacío y con avisos, con filtros y sin filtros) cierra los
+   falsos verdes de B sin volver a frenar a A? Un chequeo de trazabilidad requisito→test no
+   alcanza: acá el requisito tenía test. Lo que faltaba era el segundo estado.
