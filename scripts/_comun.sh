@@ -1777,10 +1777,15 @@ control_se_movio() {
   return 0
 }
 
-# ¿Por qué esta tarea no tiene test en el tronco? Son dos causas y piden cosas opuestas.
+# ¿Por qué esta tarea no tiene test en el tronco? Son tres causas, y sólo la primera es del agente.
 #
 #   clasificar_sin_tests <base> <id>...
-#     imprime dos líneas: "validacion: <ids>" y "entorno: <ids>"
+#     imprime tres líneas: "validacion: <ids>", "entorno: <ids>" y "plataforma: <ids>"
+#
+# La tercera, desde el 2026-12-20: la etapa que agotó sus cortes de plataforma tampoco es del
+# agente. El 429 de NVIDIA con 8 arquitectos en paralelo se informaba como test rechazado.
+# Queda afuera, a propósito, el corte por cuelgue con la plataforma respondiendo: ése apunta a
+# la herramienta, que es otra causa con otro remedio, y no hay medición que la separe todavía.
 #
 # «No hay test» puede ser que el agente escribió uno que no pasó la validación —eso es del
 # agente— o que el método no llegó a lanzarlo. Medido el 2026-10-27: dos corridas en paralelo
@@ -1794,16 +1799,19 @@ control_se_movio() {
 # puertas anteriores, que es medir el andamio.
 clasificar_sin_tests() {
   local base="$1"; shift
-  local val="" ent="" t
+  local val="" ent="" pla="" t
   for t in "$@"; do
     if [ -f "$base/.metricas/entorno-$t" ]; then
       ent="${ent:+$ent }$t"
+    elif [ -f "$base/.metricas/plataforma-$t" ]; then
+      pla="${pla:+$pla }$t"
     else
       val="${val:+$val }$t"
     fi
   done
   echo "validacion: $val"
   echo "entorno: $ent"
+  echo "plataforma: $pla"
 }
 
 # ¿El tope de salida del agente ENTRA en el tiempo que le damos? Devuelve 0 si entra, 1 si

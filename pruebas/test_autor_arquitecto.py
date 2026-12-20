@@ -537,6 +537,33 @@ class TestAutorArquitecto(unittest.TestCase):
         self.assertIn("cortes seguidos y el último fue de plataforma", salida)
         self.assertNotIn("aceptado y copiado", salida)
 
+    def test_la_etapa_que_agoto_los_cortes_de_plataforma_deja_su_marca(self):
+        """Banco de estados, 2026-12-20: 8 de 8 corridas terminaron en «cortes seguidos y el
+        último fue de plataforma» por 429, y `correr-todo.sh` las habría informado como «los
+        tests no pasaron su propia validación. Los escribe una persona». Sin una marca en
+        `.metricas/` el consumidor no tiene cómo distinguirlas."""
+        _, salida = self.correr(CASO="cae_la_api", MODELO_ARQ="nvidia/minimaxai/minimax-m3.1-flash",
+                                ARQ_PLATAFORMA_ESPERA=0, CORTES_MAX=0)
+        self.assertIn("cortes seguidos y el último fue de plataforma", salida, salida[-2500:])
+        self.assertTrue((self.d / ".metricas" / "plataforma-T01b").exists(),
+                        "la etapa cortada por la plataforma no dejó marca para el consumidor")
+
+    def test_un_rechazo_de_verdad_no_deja_marca_de_plataforma(self):
+        """El par: un test vacuo rechazado es del agente, y no puede salir con la marca."""
+        _, salida = self.correr(CASO="vacuo")
+        self.assertRechazado(salida, "")
+        self.assertFalse((self.d / ".metricas" / "plataforma-T01b").exists(),
+                         "un rechazo del agente quedó marcado como corte de plataforma")
+
+    def test_la_marca_de_una_corrida_anterior_no_tapa_el_rechazo_de_hoy(self):
+        """Una marca que quedó de otra corrida haría pasar el rechazo de hoy por plataforma."""
+        (self.d / ".metricas").mkdir(exist_ok=True)
+        (self.d / ".metricas" / "plataforma-T01b").write_text("de ayer\n")
+        _, salida = self.correr(CASO="vacuo")
+        self.assertRechazado(salida, "")
+        self.assertFalse((self.d / ".metricas" / "plataforma-T01b").exists(),
+                         "la marca vieja sobrevivió a la corrida nueva")
+
     def test_modelo_arq_vuelta_se_puede_cambiar(self):
         """El par: con MODELO_ARQ_VUELTA dado, la vuelta usa ése y la primera pasada no cambia."""
         primera, vuelta, _ = self._modelos_de_la_vuelta(MODELO_ARQ_VUELTA="prov/vuelta-x")

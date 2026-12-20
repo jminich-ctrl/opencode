@@ -448,8 +448,11 @@ for etapa in "${ETAPAS[@]}"; do
 
   # 1. Los tests, con su validación mecánica. Lo que no pase no se lanza.
   echo "── 1/3 tests (autor: $AUTOR_TESTS)"
+  # La marca de plataforma es de esta etapa. `escribir-tests.sh` la borra al empezar cada tarea,
+  # pero si aborta antes de llegar a una, la de una corrida anterior taparía su rechazo (G2).
+  for t in "${tareas[@]}"; do rm -f "$BASE/.metricas/plataforma-$t"; done
   AUTOR_TESTS="$AUTOR_TESTS" bash "$AQUI/escribir-tests.sh" "${tareas[@]}" || true
-  sin_tests=(); por_entorno=()
+  sin_tests=(); por_entorno=(); por_plataforma=()
   faltan=()
   for t in "${tareas[@]}"; do
     ruta="$(sed -n "s/^| *$t *| *\`\{0,1\}\([^ |\`]*\)\`\{0,1\} *|.*/\1/p" "$PLAN" | head -1)"
@@ -460,7 +463,9 @@ for etapa in "${ETAPAS[@]}"; do
     CLAS="$(clasificar_sin_tests "$BASE" "${faltan[@]}")"
     read -r -a sin_tests <<< "$(printf '%s' "$CLAS" | sed -n 's/^validacion: //p')"
     read -r -a por_entorno <<< "$(printf '%s' "$CLAS" | sed -n 's/^entorno: //p')"
+    read -r -a por_plataforma <<< "$(printf '%s' "$CLAS" | sed -n 's/^plataforma: //p')"
     for t in ${por_entorno[@]+"${por_entorno[@]}"}; do rm -f "$BASE/.metricas/entorno-$t"; done
+    for t in ${por_plataforma[@]+"${por_plataforma[@]}"}; do rm -f "$BASE/.metricas/plataforma-$t"; done
     if [ "${#por_entorno[@]}" -gt 0 ]; then
       echo "  ⊘ no llegué a lanzar al agente en: ${por_entorno[*]}"
       echo "     No es el test ni la tarea: es el entorno. El motivo está arriba, en la línea"
@@ -468,7 +473,13 @@ for etapa in "${ETAPAS[@]}"; do
     fi
     motivo=""
     [ "${#sin_tests[@]}" -gt 0 ] && motivo="los tests de ${sin_tests[*]} no pasaron su propia validación. Los escribe una persona o se repiensa la tarea."
+    if [ "${#por_plataforma[@]}" -gt 0 ]; then
+      echo "  ⊘ la plataforma cortó la etapa de tests en: ${por_plataforma[*]}"
+      echo "     No es el test ni la tarea. Cuando la plataforma vuelva, relanzá: no hay nada"
+      echo "     que reescribir."
+    fi
     [ "${#por_entorno[@]}" -gt 0 ] && motivo="${motivo:+$motivo Y }en ${por_entorno[*]} no llegué a lanzar al agente: eso es del entorno, no del test."
+    [ "${#por_plataforma[@]}" -gt 0 ] && motivo="${motivo:+$motivo Y }en ${por_plataforma[*]} la plataforma cortó la etapa: eso no es del test, se relanza."
     parar "$n" "$motivo"
   fi
   # Con el arquitecto este commit suele quedar VACÍO: `escribir-tests.sh` ya commiteó cada

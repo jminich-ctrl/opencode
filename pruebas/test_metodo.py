@@ -22848,7 +22848,7 @@ class TestElRojoMandabaAReescribirUnTestQueNuncaSeEscribio(unittest.TestCase):
     `correr-plan.sh` ya separaba su lista ENTORNO con «no es la tarea ni el modelo»; ésta era
     la mitad que faltaba, del lado de los tests."""
 
-    def clasificar(self, marcadas, todas):
+    def clasificar(self, marcadas, todas, plataforma=()):
         """Ejercita `clasificar_sin_tests` sin montar una corrida. Mi primera versión corría
         `correr-todo.sh` entero y no llegaba nunca al bloque: frena antes en la puerta de G3,
         y montar un plan que pase todas las puertas anteriores es medir el andamio. La regla
@@ -22859,10 +22859,14 @@ class TestElRojoMandabaAReescribirUnTestQueNuncaSeEscribio(unittest.TestCase):
         (d / ".metricas").mkdir()
         for t in marcadas:
             (d / ".metricas" / f"entorno-{t}").write_text("no pude crear el worktree\n")
+        for t in plataforma:
+            (d / ".metricas" / f"plataforma-{t}").write_text("13 cortes de plataforma seguidos\n")
+        self.ultima_plataforma = None
         guion = (f'. "{SCRIPTS}/_comun.sh" >/dev/null 2>&1; '
                  f'clasificar_sin_tests "{d}" {" ".join(todas)}')
         salida = correr("bash -c " + shlex.quote(guion), RAIZ).stdout
         leer = lambda k: [x for x in re.search(rf"^{k}: ?(.*)$", salida, re.M).group(1).split() if x]
+        self.ultima_plataforma = leer("plataforma")
         return leer("validacion"), leer("entorno")
 
     def test_la_que_no_llego_al_agente_no_va_en_la_lista_del_test(self):
@@ -22883,6 +22887,30 @@ class TestElRojoMandabaAReescribirUnTestQueNuncaSeEscribio(unittest.TestCase):
         val, ent = self.clasificar(marcadas=["T06a"], todas=["T01a", "T06a", "T07a"])
         self.assertEqual(["T01a", "T07a"], val)
         self.assertEqual(["T06a"], ent)
+
+    def test_la_cortada_por_la_plataforma_no_va_en_la_lista_del_test(self):
+        """Banco de estados, 2026-12-20: la etapa que agotó sus cortes de plataforma (429) se
+        informaba como test rechazado. Tampoco es del agente, y se dice aparte."""
+        val, ent = self.clasificar(marcadas=[], todas=["T01a", "T06a"], plataforma=["T06a"])
+        self.assertEqual(["T01a"], val, "mandó a reescribir un test que cortó la plataforma")
+        self.assertEqual([], ent)
+        self.assertEqual(["T06a"], self.ultima_plataforma, "no la clasificó como de la plataforma")
+
+    def test_sin_marca_de_plataforma_la_lista_de_plataforma_queda_vacia(self):
+        """El par: sin marca, nadie se va a la lista de plataforma."""
+        self.clasificar(marcadas=["T06a"], todas=["T01a", "T06a"])
+        self.assertEqual([], self.ultima_plataforma)
+
+    def test_correr_todo_lee_la_lista_de_plataforma(self):
+        """La costura: la función la emite, y el consumidor tiene que leerla y decir otra cosa."""
+        codigo = (SCRIPTS / "correr-todo.sh").read_text()
+        self.assertIn("s/^plataforma: //p", codigo, "correr-todo.sh no lee la lista de plataforma")
+        self.assertIn("la plataforma cortó la etapa de tests", codigo)
+        # El `motivo` es lo que `parar` le muestra a la persona; el `echo` de arriba no alcanza.
+        self.assertIn("la plataforma cortó la etapa: eso no es del test, se relanza", codigo)
+        i = codigo.index('bash "$AQUI/escribir-tests.sh" "${tareas[@]}"')
+        self.assertIn('rm -f "$BASE/.metricas/plataforma-$t"', codigo[i - 400:i],
+                      "la marca vieja no se borra antes de lanzar la etapa")
 
     def test_escribir_tests_deja_la_marca_cuando_el_worktree_no_se_puede_crear(self):
         """La costura entre los dos scripts, que es donde este repo encuentra la mitad de sus

@@ -118,8 +118,11 @@ Dos defectos del arnés salieron al leerlo, y los dos se arreglan antes de repon
    Ahora la validación se lee del log (`✓ T06a:`), y el corte de plataforma o el tope de 2 h dejan
    la corrida sin medir. Releída con el evaluador corregido, la corrida da 0/4 medidas por brazo.
 2. **`escribir-tests.sh` sale con 0 aunque la tarea termine en ✗.** Todas las corridas dieron
-   `fin rc=0`. Eso es del método, no del banco, y va en un commit propio con su test; el banco no
-   depende de ese rc después del punto 1.
+   `fin rc=0`. Lo miré: su único consumidor, `correr-todo.sh`, lo llama con `|| true` a propósito
+   y decide por lo que llegó al tronco, así que ese rc no es un verde falso del método. El defecto
+   del método estaba una costura más allá: el corte de plataforma no dejaba marca, y
+   `correr-todo.sh` lo habría informado como «los tests no pasaron su propia validación. Los
+   escribe una persona». Arreglado en un commit propio, con su par y su mutante.
 
 **Reposición (enmienda escrita antes de lanzarla).** Se repone una vez cada corrida, como dice el
 diseño, con la misma semilla, el mismo orden y el mismo AG (`f6ea55b`). Lo único que cambia es el

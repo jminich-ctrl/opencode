@@ -320,6 +320,9 @@ if [ "$RECONOCIDO" = "0" ]; then
 fi
 
 for id in "$@"; do
+  # La marca de plataforma es de ESTA corrida: una que quedó de antes haría pasar un rechazo de
+  # verdad por corte de plataforma.
+  rm -f "$BASE/.metricas/plataforma-$id"
   archivo="$(ls "$BASE/tareas/${id}"-*.md 2>/dev/null | head -1)"
   [ -n "$archivo" ] || { echo "✗ $id: no existe tareas/${id}-*.md"; continue; }
 
@@ -417,7 +420,7 @@ for id in "$@"; do
   # la mitad que faltaba del lado de los tests.
   if ! git -C "$RAIZ" worktree add -q -b "tests/$id" "$wt" 2>&1; then
     echo "✗ $id: no pude crear el worktree — es del entorno, no del test"
-    # EN $BASE, NO EN $RAIZ. Su único lector —`clasificar_sin_tests` en `_comun.sh:1326`— y
+    # EN $BASE, NO EN $RAIZ. Su único lector —`clasificar_sin_tests` en `_comun.sh`— y
     # su único limpiador —`correr-todo.sh:358`— lo buscan en `$BASE/.metricas/`, y
     # `BASE="$RAIZ/$PROYECTO"`. Con un proyecto en un subdirectorio, que es el caso de las 156
     # filas reales del registro, el marcador se escribía donde nadie lo lee: la rama «no es el
@@ -1746,6 +1749,11 @@ $MOTIVO_TESTS"
       echo "  ✗ $id: $cortes cortes seguidos y el último fue de plataforma."
       echo "     No es la tarea ni el modelo. Cuando la plataforma se estabilice, retomá:"
       echo "     no hay nada que arreglar en el plan. Log: $log"
+      # Sin esta marca, `correr-todo.sh` informaba «los tests de $id no pasaron su propia
+      # validación. Los escribe una persona»: medido el 2026-12-20, 8 de 8 corridas del banco
+      # de estados terminaron así por 429 y ninguna dejó rastro que el consumidor pudiera leer.
+      mkdir -p "$BASE/.metricas"
+      printf '%s cortes de plataforma seguidos\n' "$cortes" > "$BASE/.metricas/plataforma-$id"
       break
     fi
     echo "     (corte de plataforma $cortes de $CORTES_MAX; no cuenta contra la tarea)"
@@ -1788,6 +1796,8 @@ $MOTIVO_TESTS"
         echo "  ✗ $id: $cortes cortes seguidos Y la plataforma no responde ahora mismo."
         echo "     Esto es conexión o plataforma, no la tarea ni la herramienta. Cuando"
         echo "     vuelva, retomá: no hay nada que arreglar en el plan."
+        mkdir -p "$BASE/.metricas"
+        printf '%s cortes seguidos y la plataforma no responde\n' "$cortes" > "$BASE/.metricas/plataforma-$id"
       else
         echo "  ✗ $id: $cortes cortes por cuelgue seguidos, con la plataforma respondiendo."
         echo "     Eso sí apunta a la herramienta. Log: $log"
