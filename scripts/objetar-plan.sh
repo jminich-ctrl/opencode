@@ -60,7 +60,9 @@ SIN_CLAVES=(env -i HOME="$HOME" PATH="$PATH" USER="${USER:-}" LANG="${LANG:-es_A
             ${OBJETOR_NVIDIA_CHAT:+OBJETOR_NVIDIA_CHAT="$OBJETOR_NVIDIA_CHAT"}
             ${OBJETOR_MODELOS:+OBJETOR_MODELOS="$OBJETOR_MODELOS"}
             ${LIMITE_LLAMADA_OBJETOR:+LIMITE_LLAMADA_OBJETOR="$LIMITE_LLAMADA_OBJETOR"})
-# Las dos últimas no son claves, son la configuración que objetor-nvidia.sh documenta. Sin ellas en
+# Criterio de la lista: entra lo que el objetor necesita para configurarse, no «lo que no es
+# secreto». Un proxy (HTTPS_PROXY, ALL_PROXY) NO entra: urllib le mandaría la clave en el
+# encabezado. Las dos últimas son la configuración que objetor-nvidia.sh documenta; sin ellas en
 # la lista blanca, cambiar el objetor no cambiaba nada: fase 2, ola 4-r1 (2026-12-19), con
 # OBJETOR_MODELOS=GLM el objetor llamó igual a MiniMax y Kimi, caídos, y el G0 quedó sin objeciones.
 OBJETOR_MOTOR="${OBJETOR_MOTOR:-nvidia}"

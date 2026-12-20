@@ -427,6 +427,18 @@ exit 0
         self.assertEqual([], modelos)
         self.assertFalse((self.p / "OBJECIONES-G0.md").exists())
 
+    def test_toda_la_configuracion_del_objetor_pasa_la_lista_blanca(self):
+        """[G2 de Qwen4] El arreglo de la ola 4-r1 cerró dos variables; esto cierra la clase: toda
+        `${VAR:-…}` que objetor-nvidia.sh lee tiene que estar en la lista de objetar-plan.sh."""
+        import re
+        leidas = set(re.findall(r"\$\{([A-Z_]+):-", (SCRIPTS / "objetor-nvidia.sh").read_text()))
+        texto = (SCRIPTS / "objetar-plan.sh").read_text()
+        lista = texto[texto.index("SIN_CLAVES=(env -i"):]
+        lista = lista[:lista.index(")\n")]
+        self.assertTrue(leidas, "no encontré ninguna variable en objetor-nvidia.sh")
+        faltan = {v for v in leidas if f"{v}=" not in lista}
+        self.assertEqual(set(), faltan)
+
     def test_un_motor_desconocido_es_error(self):
         r, modelos = self.objetar("minimaxai/minimax-m3.1-flash", OBJETOR_MOTOR="raro")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
