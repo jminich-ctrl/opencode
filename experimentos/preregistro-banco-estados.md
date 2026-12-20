@@ -103,3 +103,26 @@ Se tomaron los hallazgos 1 a 6, 7 (acotar el texto), 8, 9, 11, 12, 14 y 15, 17 a
 como regla de informe y no de decisión, porque con k = 4 una corrida de diferencia es ruido. El 13 no
 aplica: `pagina_avisos` es una función pura, sin servidor ni puerto. El 16 queda en «Alcance». El 22
 queda en la predicción.
+
+## Primera corrida, 2026-12-20: fila 0, ninguna corrida medida
+
+Las 8 corridas (10:13 a 11:20) terminaron igual: `✗ T06a: 13 cortes seguidos y el último fue de
+plataforma`, con 11 a 13 respuestas `429 Too Many Requests` cada una. Con 8 arquitectos en paralelo
+contra la misma clave, NVIDIA cortó por cuota. Ninguna corrida se mide (§ diseño: «una corrida que
+corta la plataforma no se mide»), así que es la fila 0: no es un resultado sobre P1.
+
+Dos defectos del arnés salieron al leerlo, y los dos se arreglan antes de reponer:
+
+1. **`evaluar.py` contaba como validada una corrida cortada.** La regla era `rc == 0` y archivo de
+   tests presente. P0-4 dejó el archivo de un intento cortado y salió «valida 1/4, discrimina 1/4».
+   Ahora la validación se lee del log (`✓ T06a:`), y el corte de plataforma o el tope de 2 h dejan
+   la corrida sin medir. Releída con el evaluador corregido, la corrida da 0/4 medidas por brazo.
+2. **`escribir-tests.sh` sale con 0 aunque la tarea termine en ✗.** Todas las corridas dieron
+   `fin rc=0`. Eso es del método, no del banco, y va en un commit propio con su test; el banco no
+   depende de ese rc después del punto 1.
+
+**Reposición (enmienda escrita antes de lanzarla).** Se repone una vez cada corrida, como dice el
+diseño, con la misma semilla, el mismo orden y el mismo AG (`f6ea55b`). Lo único que cambia es el
+paralelismo: **de a 2** en lugar de 8, que es lo que la fase 2 sostuvo sin 429. El directorio es
+`banco-estados-20261220-r1`. Si la reposición vuelve a dejar un brazo sin corridas medidas, es fila 0
+otra vez y el banco se cierra sin resultado. La regla de decisión no cambia.

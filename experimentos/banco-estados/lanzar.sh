@@ -3,7 +3,8 @@
 # T06a, 4 con el pedido de siempre (P0) y 4 con ORACULO_ESTADOS=1 (P1), en paralelo y en un orden
 # sacado de una semilla. Uso: AG=<worktree congelado> SHA_AG=<sha> bash lanzar.sh
 set -u
-AG="${AG:?falta AG}"; T=/Users/jose/prueba-clasificados-metodo/banco-estados-20261220
+AG="${AG:?falta AG}"; T="${T:-/Users/jose/prueba-clasificados-metodo/banco-estados-20261220}"
+PARALELO="${PARALELO:-8}"
 PARTIDA=/Users/jose/prueba-clasificados-metodo/fase2-ab-20261218/ola5/U1/proyecto
 T3=/Users/jose/prueba-clasificados-metodo/tanda3-20261208
 M=nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b
@@ -16,7 +17,7 @@ git -C "$PARTIDA" ls-tree -r --name-only 28a1145 | grep -q "test_vistas_catalogo
 [ -e "$T" ] && { echo "$T ya existe"; exit 1; }
 mkdir -p "$T"
 ORDEN=$(python3 -c "import random; r=random.Random($SEMILLA); x=['P0-1','P0-2','P0-3','P0-4','P1-1','P1-2','P1-3','P1-4']; r.shuffle(x); print(' '.join(x))")
-{ echo "semilla $SEMILLA; orden $ORDEN"; echo "arquitecto $M"; echo "AG $(git -C "$AG" rev-parse HEAD)"; date; } > "$T/registro.txt"
+{ echo "semilla $SEMILLA; orden $ORDEN; de a $PARALELO"; echo "arquitecto $M"; echo "AG $(git -C "$AG" rev-parse HEAD)"; date; } > "$T/registro.txt"
 for c in $ORDEN; do
   O="$T/$c"; mkdir -p "$O"
   git clone -q "$PARTIDA" "$O/proyecto"; git -C "$O/proyecto" checkout -q -B main 28a1145
@@ -28,6 +29,7 @@ for c in $ORDEN; do
       perl -e 'alarm 7200; exec @ARGV' bash "$AG/scripts/escribir-tests.sh" T06a > "$O/tests.log" 2>&1; rc=$?
     echo "fin rc=$rc $(( $(date +%s) - t0 ))s ORACULO_ESTADOS=${EST:-}" >> "$O/tests.log" ) &
   sleep 15
+  n=$(( ${n:-0} + 1 )); [ $(( n % PARALELO )) -eq 0 ] && wait
 done
 wait
 echo "banco terminado $(date)" >> "$T/registro.txt"

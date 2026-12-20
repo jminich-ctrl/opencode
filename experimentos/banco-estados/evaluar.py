@@ -24,14 +24,20 @@ def main():
         if not tests.exists():
             alt = list(O.glob("tests-T06a/tests/test_vistas_catalogo.py"))
             tests = alt[0] if alt else None
-        validado = rc == 0 and tests is not None
+        # El rc de `escribir-tests.sh` es 0 aunque la tarea termine en ✗: medido hoy, las 8
+        # corridas cortadas por 429 dieron «fin rc=0». La aceptación se lee del log, y el corte
+        # de plataforma o el tope de 2 h dejan la corrida sin medir (se repone, no cuenta).
+        cortada = (rc is None or rc == 142 or "el último fue de plataforma" in log
+                   or "Y la plataforma no responde" in log)
+        aceptado = re.search(r"^  ✓ T06a: ", log, re.M) is not None
+        validado = not cortada and aceptado and tests is not None
         par = None
         if validado:
             r = subprocess.run([sys.executable, "-I", "-B", str(AQUI / "par.py"), str(partida), str(tests),
                                 str(AQUI / "mala.py"), str(AQUI / "buena.py")], capture_output=True, text=True)
             par = json.loads(r.stdout)
         filas.append(dict(corrida=c, rc=rc, segundos=seg, pedidos=len(pedidos), oracion=con,
-                          validado=validado, discrimina=bool(par and par["discrimina"]), par=par))
+                          medida=not cortada, validado=validado, discrimina=bool(par and par["discrimina"]), par=par))
     # Sin `.pedido.txt` en una corrida no hay verificación: se dice, no se da por buena.
     if not all(f["pedidos"] for f in filas):
         bien = "no verificable: falta .pedido.txt en " + ", ".join(f["corrida"] for f in filas if not f["pedidos"])
@@ -42,8 +48,9 @@ def main():
     print("pedido verificado:", bien)
     for b in ("P0", "P1"):
         fs = [f for f in filas if f["corrida"].startswith(b)]
-        print(f"{b}: validan {sum(f['validado'] for f in fs)}/{len(fs)}, "
-              f"discriminan {sum(f['discrimina'] for f in fs)}/{len(fs)}")
+        m = [f for f in fs if f["medida"]]
+        print(f"{b}: medidas {len(m)}/{len(fs)}, validan {sum(f['validado'] for f in m)}/{len(m)}, "
+              f"discriminan {sum(f['discrimina'] for f in m)}/{len(m)}")
 
 
 if __name__ == "__main__":
