@@ -18,8 +18,11 @@ def main():
         O = T / c; log = (O / "tests.log").read_text(errors="replace")
         fin = re.findall(r"^fin rc=(\d+) (\d+)s", log, re.M)
         rc, seg = (int(fin[-1][0]), int(fin[-1][1])) if fin else (None, None)
-        pedidos = list(O.rglob(".pedido.txt")) + list((O / "proyecto").glob("../tests-T06a/.pedido.txt"))
-        con = any(ORACION in x.read_text(errors="replace") for x in pedidos)
+        # Un test aceptado se lleva su worktree: su pedido queda en `fallidos-T06a/exito-*.pedido.txt`.
+        pedidos = sorted(set(O.rglob("*pedido.txt")))
+        n_con = sum(ORACION in x.read_text(errors="replace") for x in pedidos)
+        # Todos los intentos de P1 llevan la oración y ninguno de P0: uno solo no alcanza.
+        con = n_con == len(pedidos) if c.startswith("P1") else n_con > 0
         tests = O / "proyecto" / "tests" / "test_vistas_catalogo.py"
         if not tests.exists():
             alt = list(O.glob("tests-T06a/tests/test_vistas_catalogo.py"))

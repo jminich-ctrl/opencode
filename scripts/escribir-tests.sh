@@ -1736,6 +1736,9 @@ $MOTIVO_TESTS"
       break
     fi
   fi
+  # Al agotar los cortes se deja `.metricas/plataforma-$id`. Sin esa marca, `correr-todo.sh`
+  # informaba «los tests de $id no pasaron su propia validación. Los escribe una persona»:
+  # medido el 2026-12-20, 8 de 8 corridas del banco de estados terminaron así por 429.
   if [ "${PLATAFORMA_CORTO:-0}" = "1" ]; then
     PLATAFORMA_CORTO=0
     HUELLA_ANTERIOR=""; MOTIVO_TESTS=""; DETALLE_TESTS=""
@@ -1749,9 +1752,6 @@ $MOTIVO_TESTS"
       echo "  ✗ $id: $cortes cortes seguidos y el último fue de plataforma."
       echo "     No es la tarea ni el modelo. Cuando la plataforma se estabilice, retomá:"
       echo "     no hay nada que arreglar en el plan. Log: $log"
-      # Sin esta marca, `correr-todo.sh` informaba «los tests de $id no pasaron su propia
-      # validación. Los escribe una persona»: medido el 2026-12-20, 8 de 8 corridas del banco
-      # de estados terminaron así por 429 y ninguna dejó rastro que el consumidor pudiera leer.
       mkdir -p "$BASE/.metricas"
       printf '%s cortes de plataforma seguidos\n' "$cortes" > "$BASE/.metricas/plataforma-$id"
       break
