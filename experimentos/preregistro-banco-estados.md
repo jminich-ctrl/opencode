@@ -129,3 +129,34 @@ diseño, con la misma semilla, el mismo orden y el mismo AG (`f6ea55b`). Lo úni
 paralelismo: **de a 2** en lugar de 8, que es lo que la fase 2 sostuvo sin 429. El directorio es
 `banco-estados-20261220-r1`. Si la reposición vuelve a dejar un brazo sin corridas medidas, es fila 0
 otra vez y el banco se cierra sin resultado. La regla de decisión no cambia.
+
+## Resultado de la reposición, 2026-12-20 (11:26 a 19:20, de a 2)
+
+Las 8 corridas quedaron medidas: de 0 a 4 respuestas 429 cada una, ninguna agotó los cortes.
+Pedido verificado: los intentos de P1 llevan la oración, los de P0 no.
+
+| brazo | medidas | validan | discriminan | cómo terminaron las que no validan |
+|---|---|---|---|---|
+| P0 | 4/4 | 1/4 (P0-1) | 0/4 | 2 ciclo, 1 tres intentos agotados |
+| P1 | 4/4 | 1/4 (P1-3) | 0/4 | 1 ciclo, 1 tres intentos, 1 punto muerto por [C11] |
+
+**Veredicto: fila 4, inconcluso. P1 no se adopta.** No es la fila 1, porque P1 valida lo mismo que
+P0. Tampoco es la fila 2: P1 discrimina en 0 de 4. **Predicción ✗.**
+
+**Lo que se ve además, y no estaba pre-registrado (exploratorio, se dice como tal).** Miré el
+archivo de tests final de cada una de las 8 corridas. En todas, los métodos que piden el enlace
+«Publicar» llaman a `pagina_avisos([])` y a nada más: ninguno lo pide con avisos en la lista. Eso
+incluye las 4 de P1 y la aceptada P1-3, que testea [C6] con la lista vacía como en la fase 2. La
+oración llegó en el pedido y no cambió el test en el punto que tenía que cambiar. Es más fuerte que
+un «0 de 4 discrimina»: no hay un test que lo haya intentado y fallado.
+
+Lo segundo: con Super VL de arquitecto, la etapa de tests valida 2 de 8 en total. Es la observación
+3 del cierre de la fase 2, con un n más grande. Ahí está el freno, antes que en la oración.
+
+**Qué sigue.** Una oración más en el pedido no alcanza para cerrar el hueco del oráculo. Las dos
+salidas que quedan son de otra clase y cada una pide su propio pre-registro:
+1. **Mecánica, sin depender del modelo.** El juez del contrato marca un ítem que se testea con un
+   solo estado de la entrada, y lo devuelve como rojo con motivo. Sería un chequeo del gate, no un
+   pedido.
+2. **De arquitecto.** Repetir este banco con Ultra cuando vuelva. En la fase 2, Ultra validaba sus
+   tests, y la pregunta del oráculo es suya.
