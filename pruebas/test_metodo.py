@@ -4162,6 +4162,67 @@ class TestCadaItemDelContratoTieneUnTest(unittest.TestCase):
         self.assertIn("aceptado", salida)
 
 
+class TestElInterruptorDeEstadosDelOraculo(unittest.TestCase):
+    """ORACULO_ESTADOS=1 (experimentos/preregistro-banco-estados.md). Fase 2, 2026-12-20: el test
+    de T06a pedía el enlace «Publicar» sólo con el catálogo vacío y dejó pasar una implementación
+    que sólo lo ponía ahí. El interruptor agrega una oración al pedido del arquitecto; sin él el
+    pedido no cambia, y eso es lo que hace comparable el brazo P0 con lo que se midió antes."""
+
+    ORACION = "Un ítem que no dice en qué estado vale, vale en todos"
+
+    def pedido(self, **env):
+        caso = TestCadaItemDelContratoTieneUnTest
+        d = TestElRojoQueElAcusadoNoPodiaLeer.proyecto(self)
+        tarea = d / "tareas" / "T01b-cosa.md"
+        texto = tarea.read_text()
+        tarea.write_text(texto[:texto.index("## Contrato")] + caso.CONTRATO)
+        correr("git commit -qam 'contrato con viñetas'", d)
+        bin_ = d / ".bin"; bin_.mkdir()
+        (bin_ / "opencode").write_text(
+            "#!/usr/bin/env bash\n"
+            'if [ "$1" = "agent" ]; then echo "tester (primary)"; exit 0; fi\n'
+            'printf "%s\\n=====\\n" "${@: -1}" >> "$PROMPTS"\n'
+            "mkdir -p src/servicios tests\n"
+            "printf 'from src.datos.d1 import leer1\\n\\n\\ndef calcular1(x=0) -> int:\\n    if x < 0:\\n        raise ValueError(x)\\n    return leer1() * 10\\n' > src/servicios/s1.py\n"
+            f"cat > tests/test_s1.py <<'EOF'\n{caso.TEST_COMPLETO}EOF\n")
+        (bin_ / "opencode").chmod(0o755)
+        prompts = d.parent / "prompts.txt"
+        extra = " ".join(f"{k}={v}" for k, v in env.items())
+        r = correr(f'PATH="{bin_}:$PATH" PROMPTS="{prompts}" PROYECTO=. LIMITE_AGENTE=60 {extra} '
+                   f'REINTENTOS_TESTS=1 AGENTES="{RAIZ}" AUTOR_TESTS=arquitecto ARQ_MOTOR=opencode '
+                   f'bash "{SCRIPTS}/escribir-tests.sh" T01b', d)
+        pedidos = [x for x in prompts.read_text().split("=====\n") if x.strip()] if prompts.exists() else []
+        # La ruta temporal del proyecto cambia en cada corrida: se normaliza para comparar pedidos.
+        return r, [x.replace(str(d.parent), "<prueba>") for x in pedidos]
+
+    def test_sin_el_interruptor_el_pedido_no_la_trae(self):
+        r, pedidos = self.pedido()
+        self.assertTrue(pedidos, r.stdout + r.stderr)
+        self.assertIn("Tu test tiene que FALLAR con el código de hoy.\n3. Escribí", pedidos[0])
+        self.assertNotIn(self.ORACION, pedidos[0])
+
+    def test_con_el_interruptor_la_oracion_va_en_el_paso_2(self):
+        r, pedidos = self.pedido(ORACULO_ESTADOS=1)
+        self.assertTrue(pedidos, r.stdout + r.stderr)
+        self.assertIn("Tu test tiene que FALLAR con el código de hoy. " + self.ORACION, pedidos[0])
+        self.assertIn("con la lista vacía y con al menos un elemento, no sólo en uno de los dos.\n3. Escribí",
+                      pedidos[0])
+
+    def test_sin_el_interruptor_es_el_mismo_pedido_que_antes(self):
+        """Identidad byte a byte: el pedido sin interruptor es el de con interruptor menos la
+        oración. Si alguien toca el texto alrededor, esto lo nota."""
+        _, sin = self.pedido()
+        _, con = self.pedido(ORACULO_ESTADOS=1)
+        oracion = con[0][con[0].index(" " + self.ORACION):con[0].index("\n3. Escribí")]
+        self.assertEqual(sin[0], con[0].replace(oracion, "", 1))
+
+    def test_un_valor_desconocido_no_lanza_al_arquitecto(self):
+        r, pedidos = self.pedido(ORACULO_ESTADOS="si")
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("ORACULO_ESTADOS=«si» no es un valor conocido", r.stderr)
+        self.assertEqual([], pedidos)
+
+
 class TestElFormularioQueElTestMandaNoEsContrato(unittest.TestCase):
     """T36. En la tanda 6 del banco (2026-12-05) el enunciado v2 de T04 dice que los campos de
     más se ignoran. Luna y super escribieron el test correcto —mandar un campo extra
