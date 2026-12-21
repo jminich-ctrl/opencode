@@ -81,6 +81,12 @@ Hereda las reglas de `../AGENTS.md`. Además:
     Sacalo de la rama. Si lo que está mal es el test (un helper que sólo anda sin elementos),
     decilo en el resumen y no lo toques.
 
+17. **Si lo que te traba es del método y no de tu tarea, decilo con su marca.** Un script, una
+    plantilla o una instrucción que contradice lo que el método verifica (ej.: te pide declarar
+    el grupo de una forma que el corredor no ejecuta) se reporta en una línea propia:
+    `DEFECTO-DEL-METODO: <qué y dónde, en una línea>`. No es `IMPOSIBLE` —tu tarea puede seguir—
+    ni una excusa para no hacerla: queda registrado para quien mantiene el método.
+
 ## Convenciones
 
 - Coordenadas **siempre** `(fila, columna)`, enteras, origen arriba a la izquierda.

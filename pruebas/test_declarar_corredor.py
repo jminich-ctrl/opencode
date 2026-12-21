@@ -216,7 +216,12 @@ class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
         self.assertEqual("", self.git("status", "--porcelain"))
 
     def test_si_no_lo_logra_reintenta_con_el_motivo_y_deja_el_arbol_como_estaba(self):
-        self.opencode_falso('printf "%s" "$*" >> pedidos.txt\n')
+        """El arquitecto deja un corredor roto, muestras y un cargador en cada intento: nada de
+        eso sobrevive. Antes la foto de «lo que ya estaba» se tomaba por intento, y lo del
+        intento 1 quedaba suelto (con el arquitecto real, 2026-12-21)."""
+        self.opencode_falso('printf "%s" "$*" >> pedidos.txt\n'
+                            "echo 'forma() { echo tests=tests/*.x; }' >> scripts/correr-suite.sh\n"
+                            "echo x > scripts/corredor/muestra-pasa.x\necho y > tests/cargador.js\n")
         r = self.declarar()
         self.assertEqual(1, r.returncode)
         self.assertEqual(3, len(self.contador.read_text().splitlines()), "3 intentos")

@@ -318,6 +318,13 @@ for etapa in "${ETAPAS[@]}"; do
         nuevas+=("$t")
         continue
       fi
+      if [ -n "$err" ] && cuota_agotada "$err"; then
+        echo "  ✗ $t: el proveedor dice que la cuota está agotada ($err)."
+        echo "     No es la tarea ni el modelo, y reintentar no lo arregla: cuando se renueve"
+        echo "     el saldo, relanzá. Lo hecho queda; este intento no se cuenta. Log: $log"
+        CAIDAS+=("$t")
+        continue
+      fi
       if [ -n "$err" ]; then
         cortes=$((cortes+1))
         if [ "$cortes" -le "${CORTES_MAX:-12}" ]; then
@@ -340,6 +347,9 @@ for etapa in "${ETAPAS[@]}"; do
         echo "      $h"
         # Y qué significa, cuando se puede decir: ver `explicar_punto_muerto` en _comun.sh.
         explicar_punto_muerto "$h" "$t"
+        # Y un auditor la lee antes de que llegue a la persona: ver auditar-muerta.sh. No cambia
+        # el estado de nada; si no da un veredicto válido, la persona decide como antes.
+        bash "$AQUI/auditar-muerta.sh" "$t" "$h" || true
         MUERTAS+=("$t")
       else
         [ -n "$anterior" ] && echo "  · $t: falló por otra cosa, reintentando"

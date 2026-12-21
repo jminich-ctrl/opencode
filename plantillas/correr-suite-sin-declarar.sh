@@ -47,7 +47,9 @@ fallas() {
 
 # DECLARAR. Cómo se escriben los tests en este proyecto, en dos líneas `clave=valor`:
 #   tests=<patrón glob de los archivos de test, desde la raíz; varios separados por espacio>
-#   agrupador=<regex extendida (grep -E) que encuentra la declaración del grupo; {GRUPO} es su nombre>
+#   agrupador=<regex extendida (grep -E) que encuentra, en el CÓDIGO FUENTE del archivo de test,
+#             la línea donde se declara el grupo; {GRUPO} es su nombre. Se aplica al archivo, NO
+#             a la salida del corredor. Se imprime tal cual, sin comillas alrededor>
 # Por ejemplo, para unittest:  tests=tests/test_*.py  y  agrupador=^class {GRUPO}\b
 # El planificador nombra los tests con el patrón, y el método busca el grupo con el regex.
 forma() {

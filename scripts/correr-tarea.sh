@@ -248,6 +248,7 @@ lanzar() {
     bash "$AQUI/preparar-entorno.sh" "$dir" >> "$log" 2>&1
     local error
     error="$(error_del_agente "$log")"
+    registrar_defectos "$log" ejecutor "$id"
     cerrar_con_gate "$log" "$id"
     # El código del gate se captura ACÁ, pegado a la llamada. Estaba más abajo y en el medio
     # entró el bloque de memoria: `local rc=$?` pasó a leer el estado del `if`, que vale 0

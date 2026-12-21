@@ -87,6 +87,7 @@ scripts/metodo            la puerta conversacional: abre OpenCode y lanza cada p
 scripts/declarar-corredor.sh  el arquitecto declara el corredor del stack; el método lo verifica
 scripts/correr-tarea.sh   lanza tareas, cada una en su worktree y en paralelo
 scripts/correr-plan.sh    lanza una etapa entera; saltea lo que ya está hecho
+scripts/auditar-muerta.sh  un auditor diagnostica la tarea en punto muerto antes de la persona
 scripts/estado.sh         en qué anda cada tarea
 scripts/auditar-cerradas.sh  pasa lo ya cerrado por los instrumentos de hoy
 scripts/ensayo.sh         ensaya el pipeline ENTERO con un agente determinista, sin gastar modelos

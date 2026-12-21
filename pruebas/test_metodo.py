@@ -15964,6 +15964,21 @@ class TestLaTerceraAuditoria(unittest.TestCase):
         self.assertNotIn("huella_scripts() {", (SCRIPTS / "correr-todo.sh").read_text(),
                          "y no duplicada en el runner")
 
+    def test_una_huella_que_no_se_pudo_calcular_no_es_una_huella_quieta(self):
+        """`huella_scripts` devuelve «?» cuando `git hash-object` falla, y «?» = «?» comparaba
+        igual: con la huella rota al arrancar, el guardia pasaba callado toda la corrida. Lo
+        señaló la lectura de trellis (2026-12-21), donde la identidad del juez falla cerrada."""
+        r = correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; '
+                   f'huella_scripts() {{ echo "?"; }}; '
+                   f'instrumento_se_movio 2>/dev/null; echo "primera=$?"; '
+                   f'HUELLA_INSTRUMENTO="?" instrumento_se_movio 2>&1; echo "fijada=$?"; '
+                   f'huella_scripts() {{ echo ""; }}; HUELLA_INSTRUMENTO="" '
+                   f'instrumento_se_movio 2>/dev/null; echo "vacia=$?"', RAIZ)
+        self.assertIn("vacia=0", r.stdout, f"el vacío tampoco es una huella (G2 de Qwen):\n{r.stdout}")
+        self.assertIn("primera=0", r.stdout, f"sin huella no se arranca callado:\n{r.stdout}")
+        self.assertIn("fijada=0", r.stdout, r.stdout)
+        self.assertIn("no pude calcular la huella", r.stdout)
+
     def test_el_corte_por_instrumento_no_sigue_con_la_tarea_siguiente(self):
         """Con un `break` simple, el bucle pasaba a la tarea siguiente: lo contrario de lo que
         dice el mensaje («relanzá la corrida desde cero») y, peor, lo que viniera después se

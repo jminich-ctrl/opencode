@@ -4,8 +4,10 @@
 # difiera entre quien valida y quien juzga produce un test imposible de pasar, y el método
 # lo informa como "el test está mal" — acusa al agente de un defecto nuestro.
 #
-# PLANTILLA. ADAPTAR DOS funciones, y las dos saben del corredor: `correr_suite` (cómo se
-# corre) y `fallas` (cómo se lee lo que falló). Decía «`correr_suite` es el único lugar que
+# PLANTILLA. ADAPTAR TRES funciones, y las tres saben del corredor: `correr_suite` (cómo se
+# corre), `fallas` (cómo se lee lo que falló) y `forma` (cómo se escriben los tests; desde el
+# 2026-12-21). En un stack nuevo no se adaptan a mano: las escribe el arquitecto y el método
+# las verifica (scripts/declarar-corredor.sh). Decía «`correr_suite` es el único lugar que
 # sabe del corredor» y era falso: `fallas` es un EXTRACTOR de la salida. Medido el 2026-10-26
 # en un proyecto JS —`node --test` informa TAP y el patrón pedía el formato de unittest—, así
 # que la línea base de fallas salía vacía con tres tests rojos en el disco. Sale vacía y
@@ -114,7 +116,7 @@ salir() {
 # Cómo se escriben los tests acá, en `clave=valor`: el patrón de los archivos y el regex que
 # encuentra la declaración del grupo ({GRUPO} es su nombre). Lo leen el planificador, la
 # validación del plan y la del test, en vez de suponer el lenguaje por la extensión.
-# ADAPTAR junto con las dos de arriba si cambiás de corredor.
+# ADAPTAR junto con las otras dos si cambiás de corredor.
 forma() {
   echo 'tests=tests/test_*.py'
   echo 'agrupador=^class {GRUPO}\b'

@@ -237,6 +237,8 @@ filtrar_hitos() {  # <paso> <log>
       "══════ ETAPA "*) rojo=0; avisar "$1" "${l#══════ }" ;;
       "✓ etapa "*|"══ Todas"*|"✓ G0"*|"✓ plan"*|"  ✓ corredor verificado"*) avisar "$1" "${l#  }" ;;
       "⏸"*) avisar "$1" "$l" ;;
+      "  ⊘ el "*"defecto del método"*) avisar "$1" "${l#  }" ;;
+      "      · auditoría de "*) avisar "$1" "${l#      }" ;;
       "✗ "*"punto muerto"*|"  ✗ "*"punto muerto"*) avisar "$1" "${l#  }"; rojo=1 ;;
       "✗ "*|"  ✗ "*) [ "$rojo" = 0 ] && avisar "$1" "${l#  }"; rojo=1 ;;
     esac

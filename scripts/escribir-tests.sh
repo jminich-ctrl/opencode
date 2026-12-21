@@ -685,6 +685,7 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
   ) > "$log" 2>&1
   RC_AGENTE=$?
   SEGUNDOS_DEL_INTENTO=$(( $(date +%s) - _t0 ))
+  registrar_defectos "$log" arquitecto "${id:-}"
 
   cd "$wt/$PROYECTO" || break
   fallos=0

@@ -103,7 +103,9 @@ verificar() {
   local reg_p reg_n
   reg_p="${agrupador//\{GRUPO\}/MuestraQuePasa}"; reg_n="${agrupador//\{GRUPO\}/GrupoQueNoExiste}"
   grep -qE -- "$reg_p" "$C/$p_rel" 2>/dev/null \
-    || { echo "  ✗ el agrupador «${agrupador}» no encuentra MuestraQuePasa en su muestra"; fallos=1; }
+    || { echo "  ✗ el agrupador «${agrupador}» no encuentra MuestraQuePasa en el CÓDIGO de su muestra ($muestra_p). Se aplica con grep -E al archivo de test, no a la salida del corredor, y sin comillas alrededor. La muestra declara el grupo así:"
+         grep -n "MuestraQuePasa" "$BASE/$muestra_p" 2>/dev/null | head -2 | sed 's/^/       │ /'
+         fallos=1; }
   ! grep -qE -- "$reg_n" "$C/$p_rel" 2>/dev/null \
     || { echo "  ✗ el agrupador «${agrupador}» encuentra un grupo que no existe"; fallos=1; }
   rm -rf "$C"
@@ -128,10 +130,14 @@ if [ -n "$(git status --porcelain -- scripts tests 2>/dev/null)" ]; then
 fi
 
 previo="$salida"
+# Lo que ya estaba sin seguir ANTES DEL PRIMER intento. Tomado por intento, lo que dejaba el 1 se
+# contaba como «ya estaba» en el 2 y sobrevivía a la limpieza final: medido el 2026-12-21, con
+# el arquitecto real quedaron sueltos scripts/corredor/ y un cargador en tests/.
+antes_sin_seguir="$(git ls-files --others --exclude-standard | sort)"
 for intento in $(seq 1 "$INTENTOS"); do
   echo "  ▶ intento $intento/$INTENTOS · $AGENTE declara el corredor para el stack del encargo"
   pedido="Tu única tarea: declarar el corredor de tests de este proyecto para el stack que fija ${ENCARGO} (leelo: «Decisiones cerradas» dice lenguaje y cómo se usa; si no dice cómo se prueba, elegí el corredor que ya venga con ese lenguaje, sin instalar nada).
-1. En ${CS}, escribí para este stack las TRES funciones correr_suite, fallas y forma (marcadas «DECLARAR» o «ADAPTAR»; si forma no existe, agregala con esa forma: imprime «tests=<patrón glob>» y «agrupador=<regex grep -E con {GRUPO}>»). Lo demás del archivo no se toca. Leé sus comentarios: ahí está el contrato de códigos.
+1. En ${CS}, escribí para este stack las TRES funciones correr_suite, fallas y forma (marcadas «DECLARAR» o «ADAPTAR»; si forma no existe, agregala con esa forma: imprime «tests=<patrón glob>» y «agrupador=<regex grep -E con {GRUPO}>»: el agrupador se aplica al CÓDIGO FUENTE del archivo de test, no a la salida del corredor, y va sin comillas alrededor). Lo demás del archivo no se toca. Leé sus comentarios: ahí está el contrato de códigos.
 2. Escribí dos muestras en scripts/corredor/: muestra-pasa.<ext> con un grupo llamado exactamente MuestraQuePasa que tiene un test que pasa, y muestra-falla.<ext> con un grupo MuestraQueFalla cuyo test falla. Las muestras no usan el código del producto. El método las copia con otros nombres, siguiendo tu patrón «tests=», y te juzga con ellas.
 3. Si los tests de este stack necesitan cómo cargar el código del producto (por ejemplo funciones que viven dentro de un HTML), dejá ese cargador como archivo de soporte dentro de tests/, con un nombre que NO case con tu patrón de tests, y nombralo en una línea «nota=» que imprima forma. Las notas las lee el planificador.
 Sólo podés usar lo que ya está instalado en esta máquina (comprobalo con bash: \`command -v\`). No instales dependencias. No toques ningún otro archivo. Antes de terminar, corré vos mismo: bash ${CS} --forma, y bash ${CS} con una copia de cada muestra en tests/ (y borrala después)."
@@ -140,7 +146,6 @@ Sólo podés usar lo que ya está instalado en esta máquina (comprobalo con bas
 Lo que la verificación encontró la última vez:
 $previo"
   fi
-  antes_sin_seguir="$(git ls-files --others --exclude-standard | sort)"
   log="$BASE/.metodo/corredor.log"; mkdir -p "$BASE/.metodo"
   ( cd "$BASE" && con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} "$pedido" 2>&1 ) >> "$log" 2>&1
   # Lo que tocó fuera de lo permitido se deshace, y se dice.

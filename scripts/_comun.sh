@@ -394,6 +394,21 @@ corte_pasajero() {
   printf '%s\n' "$1" | grep -qE 'Bad Gateway|Service Unavailable|Gateway Timeout|Too Many Requests|overloaded|rate limit|"status": ?(5[0-9][0-9]|429)|ECONNRESET|socket hang up|Cannot connect to API|Unable to connect'
 }
 
+# ¿El corte es una CUOTA AGOTADA —saldo o límite de uso del proveedor— y no un corte pasajero?
+# Entra por `corte_de_plataforma` como cualquier otro (`"type":"api_error"`), y ahí se
+# reintentaba con espera hasta CORTES_MAX: doce vueltas contra un muro que no se mueve hasta
+# que el saldo se renueve. Tomado de trellis (`provider_budget.py`, leído el 2026-12-21): la
+# cuota agotada pausa la corrida sin gastar intentos, y se separa de un 429 suelto, que sí es
+# pasajero. Se mira sólo el error que ya devolvió `corte_de_plataforma`, nunca el texto del agente.
+#
+# Sólo señales de SALDO. «You exceeded your current quota» lo devuelve Gemini también al tocar el
+# límite por minuto, que se renueva solo (revisión G2 de Qwen): esa frase sola no alcanza, y
+# cualquier señal de ventana corta (por minuto, «try again in», Retry-After) lo vuelve pasajero.
+cuota_agotada() {
+  printf '%s\n' "$1" | grep -qiE 'per minute|per second|requests per|tokens per|try again in|retry-after|rate.?limit' && return 1
+  printf '%s\n' "$1" | grep -qiE 'usage_limit_reached|insufficient_quota|credit balance is too low|out of credits|billing_hard_limit|monthly (usage )?limit'
+}
+
 error_del_agente() {
   # Sin los colores, y UNA sola vez para los tres chequeos. El log guarda la salida de
   # opencode con escapes ANSI: la línea real es `\e[91m\e[1mError: \e[0m{"message":…}`, así
@@ -2177,6 +2192,16 @@ PYCTX
 
 instrumento_se_movio() {
   local ahora; ahora="$(huella_scripts)"
+  # «?» es «no pude calcular la huella», y comparar dos «?» daba IGUAL: con la huella rota al
+  # arrancar, el guardia pasaba en silencio el resto de la corrida. No poder medir el
+  # instrumento no es lo mismo que medirlo quieto (revisión de trellis, 2026-12-21: allí la
+  # identidad del juez que no se puede calcular falla cerrada, «unavailable:<error>»).
+  # Y el vacío tampoco es una huella (G2 de Qwen): «» = «» también comparaba igual.
+  if [ -z "$ahora" ] || [ "$ahora" = "?" ] || [ "${HUELLA_INSTRUMENTO:-}" = "?" ]; then
+    echo "  ✗ no pude calcular la huella de los scripts del método (git hash-object falló):" >&2
+    echo "     sin ella no puedo saber si el instrumento cambió con la corrida en curso." >&2
+    return 0
+  fi
   if [ -z "${HUELLA_INSTRUMENTO:-}" ]; then
     HUELLA_INSTRUMENTO="$ahora"; export HUELLA_INSTRUMENTO; return 1
   fi
@@ -2243,6 +2268,61 @@ veredicto_registrado() {
 # El motivo que declaró el agente, para que el humano lo lea sin abrir el log.
 motivo_imposible() {
   parte_del_agente "$1" | grep -m1 -oE 'IMPOSIBLE:.*' | cut -c1-120
+}
+
+# DEFECTO-DEL-METODO: el canal del agente para decir que lo que lo traba es del MÉTODO (un
+# script, una plantilla, una instrucción que contradice lo que el método verifica), no de su
+# tarea. AGENTS.md, regla 17. No es IMPOSIBLE —la tarea puede seguir—: es un aviso al que
+# mantiene el método, que hasta ahora se perdía en la prosa del log.
+#
+# Lo tomé de trellis (`system_feedback`, 2026-12-21): cada reporte va a `.metodo/defectos.jsonl`
+# con una HUELLA normalizada —minúsculas, lo que va entre backticks pasa a <id>, los números a
+# <n>— para que el mismo defecto contado con otro número de línea sea el mismo. Una huella
+# anotada en `.metodo/defectos-ack` ya es conocida: se registra igual y no se avisa.
+#
+#   registrar_defectos <log del agente> <rol> [tarea]
+# Imprime un «⊘» por defecto nuevo. Sale 0 siempre: registrar no es juzgar.
+registrar_defectos() {
+  local log="$1" rol="$2" tarea="${3:-}" dir="${BASE:-.}/.metodo"
+  [ -f "$log" ] || return 0
+  parte_del_agente "$log" \
+    | PYTHONIOENCODING=utf-8 python3 -c '
+import hashlib, json, os, re, sys, time
+rol, tarea, dir_ = sys.argv[1], sys.argv[2], sys.argv[3]
+vistos, nuevos = set(), []
+for linea in sys.stdin:
+    m = re.match(r"^\s*DEFECTO-DEL-METODO:\s*(.+?)\s*$", linea)
+    # La línea de ejemplo de la regla 17, citada tal cual (un `cat AGENTS.md`). Por igualdad y
+    # no por «empieza con <»: un reporte real puede empezar con `<archivo:línea>` (G2 de Qwen).
+    if not m or m.group(1).strip("` ") == "<qué y dónde, en una línea>":
+        continue
+    texto = m.group(1)[:300]
+    norma = re.sub(r"\s+", " ", re.sub(r"\d+", "<n>", re.sub(r"`[^`]*`", "<id>", texto.lower()))).strip()
+    huella = hashlib.sha256(f"v1|{rol}|{norma}".encode()).hexdigest()[:12]
+    if huella in vistos:
+        continue
+    vistos.add(huella)
+    nuevos.append((huella, texto))
+if not nuevos:
+    sys.exit(0)
+os.makedirs(dir_, exist_ok=True)
+try:
+    ack = set(open(os.path.join(dir_, "defectos-ack"), encoding="utf-8").read().split())
+except OSError:
+    ack = set()
+with open(os.path.join(dir_, "defectos.jsonl"), "a", encoding="utf-8") as f:
+    for huella, texto in nuevos:
+        f.write(json.dumps({"fecha": time.strftime("%Y-%m-%dT%H:%M:%S"), "rol": rol,
+                            "tarea": tarea, "huella": huella, "texto": texto},
+                           ensure_ascii=False) + "\n")
+for huella, texto in nuevos:
+    if huella not in ack:
+        en = f" ({tarea})" if tarea else ""
+        print(f"  ⊘ el {rol} reportó un defecto del método{en}: {texto}  [huella {huella}]")
+' "$rol" "$tarea" "$dir" 2>"${TMPDIR:-/tmp}/defectos.$$.err" \
+    || { echo "  ⊘ no pude registrar los defectos del método que reportó el $rol${tarea:+ ($tarea)}: $(tail -1 "${TMPDIR:-/tmp}/defectos.$$.err" 2>/dev/null)"; }
+  rm -f "${TMPDIR:-/tmp}/defectos.$$.err"
+  return 0
 }
 
 pedido_con_enunciado() {
