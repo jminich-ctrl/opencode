@@ -126,7 +126,8 @@ for id in "${CANDIDATAS[@]}"; do
   fi
 
   echo "── integrando $id ($pendientes commit/s)"
-  if ! git -C "$RAIZ" merge --no-edit --no-ff -m "Integrar $id" "$rama" >/dev/null 2>&1; then
+  seg="$(segmento_de "$id")"
+  if ! git -C "$RAIZ" merge --no-edit --no-ff -m "Integrar $id" ${seg:+-m "Segmento: $seg"} "$rama" >/dev/null 2>&1; then
     git -C "$RAIZ" merge --abort 2>/dev/null
     echo "  ✗ conflicto al mergear $rama. Resolvelo a mano:"
     echo "      git merge $rama"

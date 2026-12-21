@@ -2,6 +2,7 @@
 
 **Estado:** pendiente   ← al mergearla: `✅ hecha` (`estado.sh` lee esta línea)
 **Depende de:** <TNN, TNN | ninguna>
+**Segmento:** S-<ÁREA>   ← el código del área (FORMA.md, regla 16): con él se encuentra todo lo de un área
 <!-- El archivo de test NUNCA va en el alcance: los tests llegan escritos y el paso 0 del
      gate verifica que no se toquen. Tampoco `scripts/`, que es el verificador mismo.
      `validar-plan.py` rechaza una tarea que los declare: sería insatisfacible. -->

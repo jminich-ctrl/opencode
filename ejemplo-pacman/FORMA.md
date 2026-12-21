@@ -83,3 +83,13 @@ bien y falló en cuatro de estas reglas, las cuatro por no tenerlas.
 15. **El archivo del enunciado NO se toca y no se borra.** No tenés herramienta para borrar y
     no es tu trabajo: el validador lo informa como huérfano y borrarlo es del humano. Los
     jueces no juzgan un enunciado cuya fila no está, así que dejarlo no bloquea nada.
+
+## El segmento de cada tarea
+
+16. **Cada tarea declara su segmento: `**Segmento:** S-<ÁREA>`**, el código del área del
+    proyecto que toca, en mayúsculas, números y guiones: `S-CATALOGO`, `S-AUTH`, `S-PAGOS`. Las
+    tareas de la misma área comparten código. El código es para ENCONTRAR: con un grep en
+    `tareas/` y con `git log --grep "Segmento: S-CATALOGO"`, porque el método lo copia al cuerpo
+    de los commits de integración y de cierre, aparece todo lo de un área.
+    Pocos segmentos y estables: un código por área, no por tarea. Si una tarea lo declara, lo
+    declaran todas; a medias es rojo en el validador.

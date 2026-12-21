@@ -1,0 +1,90 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "nvidia": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "NVIDIA build",
+      "options": {
+        "baseURL": "https://integrate.api.nvidia.com/v1",
+        "apiKey": "{file:~/.config/nvidia/api_key}",
+        "headerTimeout": 300000,
+        "chunkTimeout": 120000
+      },
+      "models": {
+        "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+          "name": "Nemotron-3.5-Super-120B-A12B · par de Nemotron-3-Super / gpt-oss-120b",
+          "tool_call": true,
+          "reasoning": true,
+          "temperature": true,
+          "limit": {
+            "context": 120000,
+            "output": 16000
+          }
+        },
+        "nvidia/nemotron-3.5-lightning-30b-a3b": {
+          "name": "Nemotron-3.5-Lightning-30B-A3B · par de Qwen3-Coder-30B-A3B",
+          "tool_call": true,
+          "reasoning": false,
+          "temperature": true,
+          "limit": {
+            "context": 120000,
+            "output": 16000
+          }
+        }
+      }
+    }
+  },
+  "model": "__MODELO__",
+  "small_model": "__CHICO__",
+  "permission": {
+    "external_directory": "ask"
+  },
+  "agent": {
+    "metodo": {
+      "mode": "primary",
+      "model": "__MODELO__",
+      "description": "Guía del método: conversa, escribe el encargo y lanza planificador, ejecutor y gate",
+      "prompt": "{file:__PROMPT__}",
+      "permission": {
+        "bash": "allow",
+        "edit": "allow",
+        "external_directory": "allow"
+      }
+    },
+    "build": {
+      "model": "__CHICO__"
+    },
+    "plan": {
+      "model": "__CHICO__"
+    },
+    "explore": {
+      "model": "__CHICO__"
+    },
+    "title": {
+      "model": "__CHICO__"
+    },
+    "summary": {
+      "model": "__CHICO__"
+    },
+    "compaction": {
+      "model": "__CHICO__"
+    }
+  },
+  "command": {
+    "planificar": {
+      "agent": "metodo",
+      "description": "El planificador escribe PLAN.md y tareas/",
+      "template": "Lanzá la planificación con `bash __AGENTES__/scripts/metodo planificar` y contame cuándo mirar cómo va. $ARGUMENTS"
+    },
+    "correr": {
+      "agent": "metodo",
+      "description": "Tests, ejecutor, gate e integración",
+      "template": "Lanzá la ejecución con `bash __AGENTES__/scripts/metodo correr`. $ARGUMENTS"
+    },
+    "estado": {
+      "agent": "metodo",
+      "description": "Cómo va todo",
+      "template": "Corré `bash __AGENTES__/scripts/metodo estado` y resumime en pocas líneas cómo va, sin inventar nada que no esté en la salida."
+    }
+  }
+}

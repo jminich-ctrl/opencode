@@ -1,0 +1,237 @@
+#!/usr/bin/env bash
+# El método en modo conversación: abrís OpenCode y lo pedís hablando.
+#
+#   metodo                 # en la carpeta del proyecto: arma lo que falte y abre OpenCode
+#   metodo planificar      # el planificador escribe PLAN.md y tareas/ (en segundo plano)
+#   metodo correr          # tests, ejecutor, gate e integración (en segundo plano)
+#   metodo estado          # qué está corriendo y cómo va cada tarea
+#
+#   METODO_PROVEEDOR=colabhive metodo …   # ColabHive en vez de NVIDIA (con calentamiento)
+#   METODO_SECO=1 metodo planificar        # muestra qué correría, sin lanzar nada
+#
+# Por qué existe. Hasta el 2026-12-21 usar el método era exportar media docena de variables,
+# elegir dos configs de OpenCode y encadenar `planificar.sh` y `correr-todo.sh` a mano. Jose lo
+# dijo así: «es demasiado complicado, yo necesito abrir opencode y hacer esto en forma
+# conversacional». Este script es la única puerta: las variables viven acá, una vez, y el agente
+# «metodo» de OpenCode llama a estos mismos subcomandos.
+#
+# Los dos pasos largos corren en segundo plano y escriben en `.metodo/`: la herramienta bash de
+# OpenCode corta un comando a los pocos minutos, y una planificación tarda media hora.
+#
+# Las configs de OpenCode se GENERAN en ~/.cache/metodo/, fuera del proyecto y del repo. Nunca
+# se toca ~/.config/opencode/, y ninguna clave queda escrita en lo generado:
+#   · nvidia: de plantillas/opencode-metodo.json, con la clave por `{file:~/.config/nvidia/api_key}`;
+#   · colabhive: una COPIA de la config global de OpenCode (la que usa `oc`), con la clave
+#     reemplazada por `{env:COLABHIVE_API_KEY}`, que se carga de ~/.config/colabhive/env como hace
+#     `oc`. La global trae la clave literal: copiarla tal cual dejaría otra copia en disco.
+#
+# ColabHive tiene un período de calentamiento: un modelo frío tarda de 3 a 7 minutos en cargar y
+# mientras tanto no imprime nada, así que se ve como un cuelgue (OPENCODE.md §6). Por eso en ese
+# proveedor: `metodo` calienta el modelo de la conversación antes de abrir; `planificar` calienta
+# y sincroniza los `limit.context` antes de lanzar al planificador; y `correr` deja la sonda de
+# plataforma prendida, con lo que `correr-todo.sh` calienta antes de cada etapa (`oc --warm`) y
+# sincroniza los límites sobre la copia, no sobre la global.
+set -uo pipefail
+# Resuelto a través de enlaces: el atajo de uso es `~/bin/metodo -> scripts/metodo`, y desde el
+# enlace `dirname` daría `~/bin`.
+AGENTES="$(cd "$(dirname "$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "${BASH_SOURCE[0]}")")/.." && pwd)"
+export AGENTES
+PROVEEDOR="${METODO_PROVEEDOR:-nvidia}"
+CACHE="${METODO_CACHE:-$HOME/.cache/metodo}"
+OC_GLOBAL="${METODO_OC_GLOBAL:-$HOME/.config/opencode/opencode.json}"
+ENV_COLABHIVE="${METODO_ENV_COLABHIVE:-$HOME/.config/colabhive/env}"
+CLAVE_NVIDIA="${METODO_CLAVE:-$HOME/.config/nvidia/api_key}"
+CALENTAR="$AGENTES/colabhive/scripts/warm.sh"
+SYNC="$AGENTES/colabhive/scripts/sync_limits.py"
+
+case "$PROVEEDOR" in
+  nvidia|colabhive) ;;
+  *) echo "✗ METODO_PROVEEDOR=«${PROVEEDOR}» no es un proveedor conocido (nvidia o colabhive)" >&2; exit 2 ;;
+esac
+
+if [ "$PROVEEDOR" = colabhive ]; then
+  # shellcheck disable=SC1090
+  [ -f "$ENV_COLABHIVE" ] && . "$ENV_COLABHIVE"
+  export COLABHIVE_API_KEY="${COLABHIVE_API_KEY:-}"
+fi
+
+credencial_presente() {
+  if [ "$PROVEEDOR" = colabhive ]; then
+    [ -n "$COLABHIVE_API_KEY" ] || { echo "✗ falta COLABHIVE_API_KEY (se carga de $ENV_COLABHIVE)" >&2; return 1; }
+    [ -f "$OC_GLOBAL" ] || { echo "✗ no encuentro la config de OpenCode de ColabHive ($OC_GLOBAL)" >&2; return 1; }
+  else
+    [ -r "$CLAVE_NVIDIA" ] || { echo "✗ no encuentro la clave de NVIDIA en $CLAVE_NVIDIA" >&2; return 1; }
+  fi
+}
+
+# Genera la config y el prompt, y deja en CONFIG, GRANDE y CHICO lo que hay que usar.
+# GRANDE es el modelo del planificador, del arquitecto y de la conversación; CHICO, el ejecutor.
+preparar_config() {
+  mkdir -p "$CACHE"; chmod 700 "$CACHE" 2>/dev/null
+  CONFIG="$CACHE/opencode-$PROVEEDOR.json"
+  local salida
+  salida="$(umask 077; python3 - "$PROVEEDOR" "$AGENTES" "$CACHE" "$CONFIG" "$OC_GLOBAL" \
+    "${METODO_MODELO_GRANDE:-}" "${METODO_MODELO_CHICO:-}" <<'PY'
+import copy, json, sys
+proveedor, agentes, cache, destino, global_oc, grande, chico = sys.argv[1:8]
+plantilla = json.load(open(f"{agentes}/plantillas/opencode-metodo.json", encoding="utf-8"))
+prompt = f"{cache}/agente-metodo.md"
+# El prompt también se genera: OpenCode lo lee con `{file:…}` y no reemplaza nada adentro.
+texto_p = open(f"{agentes}/plantillas/agente-metodo.md", encoding="utf-8").read()
+open(prompt, "w", encoding="utf-8").write(texto_p.replace("__AGENTES__", agentes))
+if proveedor == "nvidia":
+    grande = grande or "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b"
+    chico = chico or "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b"
+    cfg = plantilla
+else:
+    cfg = json.load(open(global_oc, encoding="utf-8"))
+    agentes_g = cfg.get("agent") or {}
+    grande = grande or (agentes_g.get("arquitecto") or {}).get("model") or cfg.get("model")
+    chico = chico or (agentes_g.get("ejecutor") or {}).get("model") or cfg.get("model")
+    if not grande or not chico:
+        sys.exit("la config de ColabHive no declara el modelo del arquitecto ni del ejecutor")
+    opciones = cfg.setdefault("provider", {}).setdefault("colabhive", {}).setdefault("options", {})
+    opciones["apiKey"] = "{env:COLABHIVE_API_KEY}"
+    # Las referencias `{file:./prompts/x.md}` son relativas a la carpeta de la config. La copia
+    # vive en otra, así que se vuelven absolutas contra la carpeta REAL de la global (que suele
+    # ser un enlace a otro repo). Sin esto OpenCode no arranca: «bad file reference».
+    import os, re
+    base_g = os.path.dirname(os.path.realpath(global_oc))
+    def absoluta(m):
+        r = m.group(1)
+        if r.startswith(("/", "~")):
+            return m.group(0)
+        return "{file:" + os.path.normpath(os.path.join(base_g, r)) + "}"
+    cfg = json.loads(re.sub(r"\{file:([^}]+)\}", absoluta, json.dumps(cfg)))
+    cfg.setdefault("agent", {})["metodo"] = copy.deepcopy(plantilla["agent"]["metodo"])
+    cfg["command"] = copy.deepcopy(plantilla["command"])
+    cfg.setdefault("$schema", plantilla["$schema"])
+texto = json.dumps(cfg, indent=2, ensure_ascii=False)
+texto = (texto.replace("__MODELO__", grande).replace("__CHICO__", chico)
+         .replace("__AGENTES__", agentes).replace("__PROMPT__", prompt))
+json.loads(texto)  # si quedó algo que no es JSON, que falle acá y no adentro de OpenCode
+open(destino, "w", encoding="utf-8").write(texto + "\n")
+print(grande); print(chico)
+PY
+)" || { echo "✗ no pude generar la config de OpenCode para $PROVEEDOR" >&2; return 1; }
+  chmod 600 "$CONFIG" 2>/dev/null
+  GRANDE="$(printf '%s\n' "$salida" | sed -n 1p)"; CHICO="$(printf '%s\n' "$salida" | sed -n 2p)"
+}
+
+# ColabHive: calienta el modelo grande. Informa, no frena: si no levanta, el planificador y
+# correr-todo tienen su propia sonda de plataforma y lo dicen con su motivo.
+calentar_grande() {
+  [ "$PROVEEDOR" = colabhive ] || return 0
+  echo "· calentando el modelo de la conversación en ColabHive (un modelo frío tarda 3 a 7 min)…"
+  CONFIG_OC="$CONFIG" TOPE_POR_MODELO="${TOPE_POR_MODELO:-600}" bash "$CALENTAR" "${GRANDE##*/}" \
+    2>&1 | grep -E '^→ .*(listo|caliente|FALLÓ)' | sed 's/^/  /' || true
+}
+
+armar_si_falta() {
+  # Lo mismo que EMPEZAR.md §1, sin tener que leerlo. Sólo crea lo que no existe.
+  [ -d .git ] || git init -q
+  mkdir -p tareas scripts src tests pruebas-de-uso .metodo
+  [ -e src/__init__.py ] || touch src/__init__.py
+  [ -e tests/__init__.py ] || touch tests/__init__.py
+  [ -e tareas/.gitkeep ] || touch tareas/.gitkeep
+  [ -e pruebas-de-uso/.gitkeep ] || touch pruebas-de-uso/.gitkeep
+  if [ ! -f .gitignore ]; then
+    printf '%s\n' __pycache__/ '*.pyc' node_modules/ .venv .entorno .mysql/ .tarea.log \
+      .pedido.txt .plan.log .segundos .opencode-data/ .metricas/ .artefactos/ .base-ref \
+      .tests-base PLAN.md.previo .metodo/ > .gitignore
+  elif ! grep -qx '.metodo/' .gitignore; then
+    echo '.metodo/' >> .gitignore
+  fi
+  local f
+  for f in PLAN.md FORMA.md; do [ -f "$f" ] || cp "$AGENTES/plantillas/$f" .; done
+  for f in gate.sh correr-suite.sh _arquitectura.py pre-deploy.sh; do
+    [ -f "scripts/$f" ] || cp "$AGENTES/plantillas/$f" scripts/
+  done
+  [ -f AGENTS.md ] || cp "$AGENTES/AGENTS.md" .
+  if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+    git add -A && git -c user.name="${GIT_AUTHOR_NAME:-metodo}" \
+      -c user.email="${GIT_AUTHOR_EMAIL:-metodo@local}" commit -qm "Esqueleto del proyecto (metodo)" \
+      && echo "· armé el esqueleto del proyecto y lo commiteé"
+  fi
+}
+
+corriendo() {  # <paso> → 0 si hay uno vivo
+  local pid; pid="$(cat ".metodo/$1.pid" 2>/dev/null)" || return 1
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+}
+
+# El entorno de una corrida, igual para los dos pasos. La sonda de plataforma va prendida sólo
+# en ColabHive: es la que calienta y sincroniza contra esa plataforma.
+entorno_de_corrida() {
+  local sonda=0; [ "$PROVEEDOR" = colabhive ] && sonda=1
+  printf '%s\n' AUTONOMO_LOCAL=1 "SONDA_PLATAFORMA=${SONDA_PLATAFORMA:-$sonda}" "AGENTES=$AGENTES" \
+    "MODELO=$GRANDE" ARQ_MOTOR=opencode "MODELO_ARQ=$GRANDE" "MODELO_ARQ_VUELTA=$GRANDE" \
+    "ARQ_OPENCODE_CONFIG=$CONFIG" "OPENCODE_CONFIG=$CONFIG" "CONFIG_OC=$CONFIG" \
+    PYTHONDONTWRITEBYTECODE=1
+}
+
+en_fondo() {  # <paso> <guion bash>
+  local paso="$1" guion="$2"
+  mkdir -p .metodo
+  if corriendo "$paso"; then
+    echo "· $paso ya está corriendo (pid $(cat ".metodo/$paso.pid")). Mirá: metodo estado"
+    return 0
+  fi
+  local vars=(); while IFS= read -r v; do vars+=("$v"); done < <(entorno_de_corrida)
+  if [ "${METODO_SECO:-0}" = 1 ]; then
+    echo "· en seco, no lanzo nada. Proveedor: $PROVEEDOR"
+    printf '  %s\n' "${vars[@]}"
+    echo "  guion: $guion"
+    return 0
+  fi
+  ( exec env "${vars[@]}" bash -c "$guion" ) > ".metodo/$paso.log" 2>&1 < /dev/null &
+  echo $! > ".metodo/$paso.pid"
+  echo "· $paso lanzado en segundo plano (pid $!). Log: .metodo/$paso.log"
+}
+
+estado() {
+  local paso
+  for paso in planificar correr; do
+    [ -f ".metodo/$paso.log" ] || continue
+    if corriendo "$paso"; then echo "── $paso: corriendo"; else echo "── $paso: terminó"; fi
+    grep -E '^ *(✓|✗|⊘|▶|══|──|·)' ".metodo/$paso.log" | tail -12 | cut -c1-160
+  done
+  if [ -f PLAN.md ] && ls tareas/T*.md >/dev/null 2>&1; then
+    echo "── tareas"; bash "$AGENTES/scripts/estado.sh" 2>/dev/null | head -40
+  fi
+  [ -f .metodo/planificar.log ] || [ -f .metodo/correr.log ] || echo "· todavía no se lanzó nada"
+}
+
+case "${1:-abrir}" in
+  abrir|-*)
+    [ "${1:-}" = abrir ] && shift
+    credencial_presente || exit 1
+    armar_si_falta
+    preparar_config || exit 1
+    if [ "${METODO_SECO:-0}" = 1 ]; then
+      echo "· en seco: abriría OpenCode con el agente metodo ($GRANDE), config $CONFIG"; exit 0
+    fi
+    calentar_grande
+    exec env OPENCODE_CONFIG="$CONFIG" AGENTES="$AGENTES" opencode --agent metodo "$@" ;;
+  planificar)
+    credencial_presente || exit 1
+    armar_si_falta
+    [ -s OBJETIVO.md ] || { echo "✗ falta OBJETIVO.md: el encargo es lo primero" >&2; exit 1; }
+    preparar_config || exit 1
+    guion="bash $(printf '%q' "$AGENTES/scripts/planificar.sh")"
+    if [ "$PROVEEDOR" = colabhive ]; then
+      # Calentar y sincronizar ANTES: planificar.sh sondea la plataforma con un tope corto, y un
+      # modelo frío se come ese tope y la corrida dice «la plataforma no responde» con la
+      # plataforma arriba (colabhive/scripts/warm.sh lo cuenta).
+      guion="echo '· calentando ${GRANDE##*/}'; TOPE_POR_MODELO=\${TOPE_POR_MODELO:-1800} bash $(printf '%q' "$CALENTAR") ${GRANDE##*/} || echo '⊘ no levantó: el planificador lo va a decir'; python3 $(printf '%q' "$SYNC") --activa --write >/dev/null 2>&1 || echo '⊘ no pude sincronizar los limit.context'; $guion"
+    fi
+    en_fondo planificar "$guion" ;;
+  correr)
+    credencial_presente || exit 1
+    ls tareas/T*.md >/dev/null 2>&1 || { echo "✗ no hay tareas: primero metodo planificar" >&2; exit 1; }
+    preparar_config || exit 1
+    en_fondo correr "bash $(printf '%q' "$AGENTES/scripts/correr-todo.sh")" ;;
+  estado) estado ;;
+  config) preparar_config && echo "$CONFIG" ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

@@ -6902,6 +6902,62 @@ class TestLosChequeosDelMetodoVivenEnUnSoloLugar(unittest.TestCase):
                       "tiene que devolver vacío cuando no está, no una ruta inventada")
 
 
+class TestElSegmentoDeCadaTarea(CasoBase):
+    """FORMA.md, regla 16: el código del área que toca cada tarea (`S-CATALOGO`). Tomado de la
+    bitácora de un servidor de producción, donde cada tema tiene su código y con él se
+    encuentra todo lo suyo. Es para buscar: va en el enunciado y en el CUERPO de los commits de
+    cierre, nunca en el asunto, que otros sitios comparan al pie de la letra."""
+
+    def validar(self):
+        return correr(f"PLAN=PLAN.md python3 {SCRIPTS}/validar-plan.py", self.p.dir)
+
+    def segmento(self, tid, valor):
+        f = next((self.p.dir / "tareas").glob(f"{tid}-*.md"))
+        t = f.read_text().replace("**Depende de:**", f"**Segmento:** {valor}\n**Depende de:**", 1)
+        f.write_text(t)
+
+    def dos_tareas(self):
+        self.p.escribir_tarea("T02", "src/otra.py")
+        plan = self.p.dir / "PLAN.md"
+        t = plan.read_text()
+        t = t.replace("| T01 | Una cosa | — | src/cosa.py | pendiente |\n",
+                      "| T01 | Una cosa | — | src/cosa.py | pendiente |\n"
+                      "| T02 | Otra cosa | — | src/otra.py | pendiente |\n")
+        t = t.replace("| T01 | tests/test_cosa.py | TestCosa |\n",
+                      "| T01 | tests/test_cosa.py | TestCosa |\n| T02 | tests/test_t02.py | TestT02 |\n")
+        plan.write_text(t)
+
+    def test_todas_con_segmento_valida_y_lo_resume(self):
+        self.dos_tareas(); self.segmento("T01", "S-CATALOGO"); self.segmento("T02", "`S-AUTH`")
+        r = self.validar()
+        self.assertVerde(r)
+        self.assertIn("segmentos: S-AUTH (1), S-CATALOGO (1)", r.stdout, r.stdout)
+
+    def test_a_medias_es_rojo(self):
+        self.dos_tareas(); self.segmento("T01", "S-CATALOGO")
+        self.assertRojo(self.validar(), "una con segmento y otra sin", motivo="o todas, o ninguna")
+
+    def test_un_codigo_que_no_es_codigo_es_rojo(self):
+        self.segmento("T01", "catálogo")
+        self.assertRojo(self.validar(), "sin S- ni mayúsculas", motivo="el código es «S-»")
+
+    def test_ninguna_con_segmento_es_aviso_y_no_rojo(self):
+        r = self.validar()
+        self.assertVerde(r)
+        self.assertIn("ninguna tarea declara «**Segmento:**»", r.stdout, r.stdout)
+
+    def test_el_cierre_lleva_el_segmento_en_el_cuerpo_y_no_en_el_asunto(self):
+        self.segmento("T01", "S-CATALOGO")
+        self.p.git("add -A"); self.p.git('commit -qm "plan"')
+        guion = (f". {SCRIPTS}/_comun.sh; RAIZ={self.p.repo}; BASE={self.p.dir}; "
+                 "marcar_hecha_y_limpiar T01 tarea/T01")
+        correr("bash -c " + shlex.quote(guion), self.p.dir)
+        asunto = self.p.git("log -1 --format=%s").stdout.strip()
+        self.assertEqual("T01: hecha", asunto, "el asunto se compara al pie de la letra")
+        hallado = self.p.git('log --format=%s --grep "Segmento: S-CATALOGO"').stdout.split("\n")
+        self.assertIn("T01: hecha", hallado, "con el código se tiene que encontrar el cierre")
+
+
 class TestValidarPlan(CasoBase):
     def validar(self, extra=""):
         return correr(f"PLAN=PLAN.md python3 {SCRIPTS}/validar-plan.py {extra}", self.p.dir)

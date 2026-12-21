@@ -2738,6 +2738,15 @@ memoria_para() {
   done
 }
 
+# El segmento que declara la tarea (FORMA.md, regla 16), o vacío. Va al CUERPO de los commits
+# de integración y de cierre como `Segmento: S-…`, nunca al asunto: «TNN: hecha» e «Integrar
+# TNN» se comparan al pie de la letra en varios sitios. Con eso, `git log --grep "Segmento:
+# S-X"` trae todo lo de un área, que es para lo que existe el código.
+segmento_de() {
+  sed -n 's/^\*\*Segmento:\*\* *`\{0,1\}\(S-[A-Z0-9][A-Z0-9-]*\).*/\1/p' \
+    "$BASE/tareas/$1"-*.md 2>/dev/null | head -1
+}
+
 # Cierra una tarea integrada: la marca hecha en su archivo (es lo que lee estado.sh),
 # saca el worktree y borra la rama. Sin esto la tarea figura "verde" para siempre y nadie
 # se entera de que está mergeada — o peor, de que no lo está.
@@ -2784,7 +2793,8 @@ if nuevo != texto:
 PYFIN
     git -C "$RAIZ" add "$BASE/PLAN.md" >/dev/null 2>&1
   fi
-  git -C "$RAIZ" commit -q -m "$id: hecha" >/dev/null 2>&1 || true
+  local seg; seg="$(segmento_de "$id")"
+  git -C "$RAIZ" commit -q -m "$id: hecha" ${seg:+-m "Segmento: $seg"} >/dev/null 2>&1 || true
   # conservar_intento: no-aplica — la tarea cerró verde y su código ya está commiteado.
   # La base se va con el worktree, también por el camino del VERDE. Este sitio es el quinto
   # que destruye un worktree y era el único que no tiraba su base: una tarea que cierra bien y

@@ -960,6 +960,44 @@ if not m_g3 or not re.findall(r"^\s*[-*] \[[ xX]\]", m_g3.group(1), re.M):
 if re.search(r"\*\*Estado del gate G0:\*\*.*borrador", texto):
     avisos.append("el plan sigue marcado como «borrador»: G0 lo firma una persona")
 
+# ── El segmento: el código del área que toca cada tarea (FORMA.md, regla 16)
+# Tomado de la bitácora de un servidor de producción, donde cada tema es un proyecto con su
+# código (`P-NETFLOW`, `P-WAZUH`) y con ese código se encuentra todo lo suyo: la carpeta, los
+# pasos, los commits. Acá el código va en el enunciado y en el cuerpo de los commits de
+# integración y de cierre (`Segmento: S-…`), así que `git log --grep "Segmento: S-X"` y un grep
+# en `tareas/` traen todo lo de un área. El asunto de los commits NO cambia: «TNN: hecha» y
+# «tests de TNN (arquitecto)» se comparan al pie de la letra en varios sitios.
+#
+# Es opcional para el plan entero, pero no a medias: si una tarea lo declara, lo declaran
+# todas. Medido el 2026-11-29 con la tabla de tests: cuando declarar a medias era rojo y no
+# declarar nada pasaba, el camino barato para validar era borrar. Por eso el resumen dice
+# cuántos hay, y la falta de segmentos se informa como aviso.
+SEGMENTO = re.compile(r"^\*\*Segmento:\*\* *(.*)$", re.M)
+CODIGO_SEG = re.compile(r"^S-[A-Z0-9]+(?:-[A-Z0-9]+)*$")
+segmentos, sin_segmento = {}, []
+for tid in sorted(set(tareas) & set(en_disco)):
+    f = en_disco[tid][0]
+    decl = SEGMENTO.findall(f.read_text())
+    if len(decl) > 1:
+        errores.append(f"{f.name} declara «**Segmento:**» {len(decl)} veces: va una sola")
+    if not decl:
+        sin_segmento.append(tid); continue
+    cod = decl[0].strip().strip("`")
+    if not CODIGO_SEG.match(cod):
+        errores.append(f"{f.name} declara el segmento «{cod}»: el código es «S-» y mayúsculas, "
+                       f"números o guiones, como S-CATALOGO (FORMA.md, regla 16)")
+        continue
+    segmentos.setdefault(cod, []).append(tid)
+if segmentos and sin_segmento:
+    errores.append(f"{len(sin_segmento)} tarea(s) sin «**Segmento:**» ({', '.join(sin_segmento[:4])}"
+                   f"{'...' if len(sin_segmento) > 4 else ''}) y otras con él: o todas, o ninguna "
+                   f"(FORMA.md, regla 16)")
+elif not segmentos and tareas:
+    avisos.append("ninguna tarea declara «**Segmento:**»: sin el código del área no se puede "
+                  "buscar lo de un área con un grep (FORMA.md, regla 16)")
+if segmentos:
+    print("  · segmentos: " + ", ".join(f"{c} ({len(t)})" for c, t in sorted(segmentos.items())))
+
 if vacios:
     avisos.append(f"{len(vacios)} tarea(s) con **Prohibido tocar:** en blanco "
                   f"({', '.join(sorted(vacios)[:3])}{'...' if len(vacios) > 3 else ''}): el "
