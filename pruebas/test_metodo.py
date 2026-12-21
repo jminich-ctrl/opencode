@@ -4118,6 +4118,28 @@ class TestCadaItemDelContratoTieneUnTest(unittest.TestCase):
         self.assertIn("lanza `ValueError`", msj)
         self.assertIn("[C7]", msj)
 
+    def test_el_item_que_habla_de_otros_tests_no_exige_cita(self):
+        """El [C11] de T06a, medido el 2026-12-20: «reemplaza el HTML que fijan
+        `tests/test_vistas.py`…» es una instrucción al arquitecto sobre OTROS tests, y exigirle
+        una cita causó 12 rechazos en la fase 2 y frenó 4 de 6 corridas del banco de estados."""
+        m = self.modulo()
+        contrato = self.CONTRATO.replace(
+            "## Tests\n", "- Esta tarea reemplaza lo que fija `tests/test_viejo.py`; el arquitecto "
+            "lo actualiza.\n\n## Tests\n")
+        self.assertEqual((0, ""), m.chequear("# T\n\n" + contrato, "# [C1] [C2] [C3]"))
+        # Y con la ruta de un proyecto con subdirectorio, que es como las escribe clasificados.
+        contrato = contrato.replace("`tests/test_viejo.py`", "`backend/tests/test_viejo.py`")
+        self.assertEqual((0, ""), m.chequear("# T\n\n" + contrato, "# [C1] [C2] [C3]"))
+
+    def test_el_par_un_item_de_conducta_sin_cita_sigue_siendo_rojo(self):
+        """El mismo contrato, con un ítem de conducta en lugar del de otros tests: sin cita, rojo."""
+        m = self.modulo()
+        contrato = self.CONTRATO.replace(
+            "## Tests\n", "- `calcular1()` nunca devuelve negativos.\n\n## Tests\n")
+        rc, msj = m.chequear("# T\n\n" + contrato, "# [C1] [C2] [C3]")
+        self.assertEqual(1, rc)
+        self.assertIn("[C4]", msj)
+
     def correr_etapa(self, test):
         d = TestElRojoQueElAcusadoNoPodiaLeer.proyecto(self)
         tarea = d / "tareas" / "T01b-cosa.md"

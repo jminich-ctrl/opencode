@@ -26,7 +26,7 @@ import re
 import sys
 
 sys.path.insert(0, __import__("os").path.dirname(__file__))
-from _trazabilidad import items_del_contrato  # noqa: E402
+from _trazabilidad import RUTA_DE_TESTS, items_del_contrato  # noqa: E402
 
 VACIA, CON, DESCONOCIDO = "vacía", "con elementos", "desconocido"
 
@@ -154,7 +154,7 @@ def chequear(texto_tarea, texto_test):
             continue
         # Un ítem que nombra archivos de test habla de otros tests, no de la página (calibración,
         # ola2/U2 [C11]: «Esta tarea reemplaza el HTML que fijan `tests/test_vistas.py`…»).
-        if re.search(r"`tests/", texto):
+        if RUTA_DE_TESTS.search(texto):
             continue
         marcados.append(n)
     if not marcados:

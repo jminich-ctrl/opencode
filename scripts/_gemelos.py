@@ -29,7 +29,7 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__file__))
 from _estados import (VACIA, _asignaciones, _clase, _habla_del_vacio, _nombre_llamado,  # noqa: E402
                       parametros_de_estado)
-from _trazabilidad import items_del_contrato  # noqa: E402
+from _trazabilidad import RUTA_DE_TESTS, items_del_contrato  # noqa: E402
 
 SUFIJO = "__con_elementos"
 
@@ -38,7 +38,7 @@ def _exento(texto, nombres):
     """¿El ítem habla del estado vacío, del import o de otros tests? Entonces no lleva gemelo."""
     return (_habla_del_vacio(texto, nombres)
             or re.match(r"(usar|importar)\b.*`(from|import) ", texto, re.I) is not None
-            or re.search(r"`tests/", texto) is not None)
+            or RUTA_DE_TESTS.search(texto) is not None)
 
 
 def _es_lista_de_dicts(n):

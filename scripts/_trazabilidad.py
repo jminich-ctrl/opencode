@@ -30,6 +30,7 @@ import re
 import sys
 
 MIN_VINETAS = 2
+RUTA_DE_TESTS = re.compile(r"`(?:[^`\s]*/)?tests/[^`\s]*`")
 
 
 def items_del_contrato(texto):
@@ -74,7 +75,17 @@ def chequear(texto_tarea, texto_test):
     if not items:
         return 0, ""
     citados = {int(n) for n in re.findall(r"\[C(\d+)\]", texto_test)}
-    faltan = [n for n in range(1, len(items) + 1) if n not in citados]
+    # Un ítem que nombra archivos de `tests/` es una instrucción al arquitecto sobre OTROS
+    # tests («Esta tarea reemplaza el HTML que fijan `tests/test_vistas.py`…»): ningún método
+    # del test de la tarea lo puede verificar, y su cumplimiento lo juzga el chequeo de
+    # «cambiaste tests/… sin anotarlo». Medido el 2026-12-20: el [C11] de T06a, el único ítem así
+    # de 70 en el corpus, causó 12 rechazos en la fase 2 y frenó 4 de las 6 corridas rechazadas
+    # del banco de estados. Se puede citar; no hace falta. Si el arquitecto no cumple la
+    # instrucción, los tests viejos rompen contra su referencia y la suite de validación lo dice.
+    # La ruta, en cualquier forma entre backticks: `tests/x.py`, `backend/tests/x.py` (G2).
+    # Lo escribe el planificador, no el arquitecto juzgado: el evaluado no puede silenciarlo.
+    faltan = [n for n in range(1, len(items) + 1)
+              if n not in citados and not RUTA_DE_TESTS.search(items[n - 1])]
     sobran = sorted(n for n in citados if not 1 <= n <= len(items))
     if not faltan and not sobran:
         return 0, ""
