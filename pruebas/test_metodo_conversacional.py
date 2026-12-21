@@ -191,10 +191,9 @@ class TestLaPuertaConColabHive(unittest.TestCase):
 
 
 
-class TestLosAvisosDeLaCorrida(unittest.TestCase):
-    """OpenCode no tiene cron: la corrida deja sus hitos en `.metodo/avisos.log` y el plugin
-    `plantillas/opencode-avisos.js` se los pasa al agente. Se prueba el camino real de
-    `en_fondo` con un método falso cuyo `planificar.sh` imprime hitos y sale con 3."""
+class _ConMetodoFalso(unittest.TestCase):
+    """Un árbol del método con `scripts/metodo` de verdad y un `planificar.sh` falso: así se
+    prueba el camino real de `en_fondo` sin lanzar al planificador."""
 
     def setUp(self):
         import shutil
@@ -205,6 +204,9 @@ class TestLosAvisosDeLaCorrida(unittest.TestCase):
         shutil.copytree(RAIZ / "plantillas", self.agentes / "plantillas")
         shutil.copy(METODO, self.agentes / "scripts" / "metodo")
         shutil.copy(RAIZ / "AGENTS.md", self.agentes / "AGENTS.md")
+        # El corredor se declara antes de planificar; en estos tests ya está declarado.
+        (self.agentes / "scripts" / "declarar-corredor.sh").write_text(
+            "echo '  ✓ corredor verificado: 13 chequeos'\n")
         (self.agentes / "scripts" / "planificar.sh").write_text(
             "env | grep -E '^OPENCODE_ENABLE_EXA=' \n"
             "printf '%s\\n' '══════ ETAPA 1/2: T01' ruido '✗ gate rojo en T01' '✗ el mismo rojo' "
@@ -232,10 +234,17 @@ class TestLosAvisosDeLaCorrida(unittest.TestCase):
             time.sleep(0.2)
         self.fail("la corrida no dejó el aviso de fin")
 
+
+class TestLosAvisosDeLaCorrida(_ConMetodoFalso):
+    """OpenCode no tiene cron: la corrida deja sus hitos en `.metodo/avisos.log` y el plugin
+    `plantillas/opencode-avisos.js` se los pasa al agente. El `planificar.sh` falso imprime
+    hitos y sale con 3."""
+
     def test_cada_hito_un_aviso_el_primer_rojo_solo_y_el_fin_con_su_codigo(self):
         avisos = self.planificar_y_esperar()
         lineas = [l.split("  ", 1)[1] for l in avisos.splitlines()]
-        self.assertEqual(["planificar: ETAPA 1/2: T01", "planificar: ✗ gate rojo en T01",
+        self.assertEqual(["planificar: ✓ corredor verificado: 13 chequeos",
+                          "planificar: ETAPA 1/2: T01", "planificar: ✗ gate rojo en T01",
                           "planificar: ✓ etapa 1 completa",
                           "planificar: terminó con error (código 3): metodo estado"], lineas)
 
@@ -292,6 +301,232 @@ await h.dispose()
         self.assertEqual(("s1", "metodo"), (sid, agente))
         self.assertIn("nueva: ✗ rojo en T02", texto)
         self.assertIn("no lo escribió el usuario", texto)
+
+
+class TestLoQueLaRevisionG2Encontro(unittest.TestCase):
+    """Los defectos que encontró la revisión de otra familia (Qwen, 2026-12-21), uno por test."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="prueba-metodo-g2-")
+        t = pathlib.Path(self.tmp.name)
+        self.dir = t / "proyecto"; self.dir.mkdir()
+        clave = t / "nv"; clave.write_text("nvapi-clave-de-prueba-12345\n")
+        self.env = {"METODO_CACHE": str(t / "c"), "METODO_CLAVE": str(clave), "METODO_AVISAR": "0",
+                    "GIT_AUTHOR_NAME": "p", "GIT_AUTHOR_EMAIL": "p@l",
+                    "GIT_COMMITTER_NAME": "p", "GIT_COMMITTER_EMAIL": "p@l"}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def git(self, *a):
+        return subprocess.run(["git", *a], cwd=self.dir, capture_output=True, text=True).stdout
+
+    def test_el_esqueleto_no_se_lleva_el_trabajo_sin_commitear_ni_el_env(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.dir)
+        (self.dir / ".env").write_text("CLAVE=secreta\n")
+        (self.dir / "mio.py").write_text("x = 1\n")
+        r = correr(["planificar"], self.dir, METODO_SECO="1", **self.env)
+        commiteados = self.git("show", "--name-only", "--format=", "HEAD").split()
+        self.assertIn("AGENTS.md", commiteados)
+        self.assertNotIn("mio.py", commiteados, "el trabajo del usuario no entra al esqueleto")
+        self.assertNotIn(".env", commiteados)
+        self.assertIn("?? mio.py", self.git("status", "--porcelain"))
+        self.assertIn(".env", (self.dir / ".gitignore").read_text().split())
+
+    def test_un_gitignore_sin_salto_final_no_se_rompe(self):
+        (self.dir / ".gitignore").write_text("node_modules")
+        correr(["planificar"], self.dir, METODO_SECO="1", **self.env)
+        lineas = (self.dir / ".gitignore").read_text().splitlines()
+        self.assertEqual("node_modules", lineas[0])
+        self.assertIn(".metodo/", lineas)
+        self.assertIn(".opencode-data/", lineas, "se completa la lista entera, no sólo .metodo/")
+
+    def test_la_segunda_vez_no_se_commitea_nada(self):
+        correr(["planificar"], self.dir, METODO_SECO="1", **self.env)
+        antes = self.git("rev-list", "--count", "HEAD")
+        correr(["planificar"], self.dir, METODO_SECO="1", **self.env)
+        self.assertEqual(antes, self.git("rev-list", "--count", "HEAD"))
+
+    def test_una_config_de_colabhive_con_la_clave_en_otro_campo_no_se_copia(self):
+        t = pathlib.Path(self.tmp.name)
+        clave = "ch-otra-clave-0123456789"
+        g = t / "global.json"
+        g.write_text(json.dumps({"provider": {"colabhive": {"options": {
+            "apiKey": clave, "headers": {"Authorization": f"Bearer {clave}"}}}},
+            "agent": {"arquitecto": {"model": "colabhive/a"}, "ejecutor": {"model": "colabhive/b"}}}))
+        envf = t / "env"; envf.write_text(f"export COLABHIVE_API_KEY={clave}\n")
+        r = correr(["config"], self.dir, **{**self.env, "METODO_PROVEEDOR": "colabhive",
+                   "METODO_OC_GLOBAL": str(g), "METODO_ENV_COLABHIVE": str(envf), "COLABHIVE_API_KEY": ""})
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("no la copio", r.stderr)
+        for f in (t / "c").glob("*"):
+            self.assertNotIn(clave, f.read_text())
+
+
+class TestLaCorridaSeLimpiaYTapaLasClaves(_ConMetodoFalso):
+    """Con el método falso: un `planificar.sh` que imprime la clave y sale con 1."""
+
+    def setUp(self):
+        super().setUp()
+        clave = pathlib.Path(self.env["METODO_CLAVE"]); clave.write_text("nvapi-clave-de-prueba-12345\n")
+        (self.agentes / "scripts" / "planificar.sh").write_text(
+            "echo 'HTTP 401 Authorization: Bearer nvapi-clave-de-prueba-12345'\n"
+            "echo '✗ falló con nvapi-clave-de-prueba-12345'\nexit 1\n")
+
+    def test_la_clave_no_llega_ni_al_log_ni_a_los_avisos(self):
+        avisos = self.planificar_y_esperar()
+        log = (self.dir / ".metodo" / "planificar.log").read_text()
+        for texto in (avisos, log):
+            self.assertNotIn("nvapi-clave-de-prueba-12345", texto)
+        self.assertIn("Bearer [clave]", log)
+        self.assertIn("✗ falló con [clave]", avisos)
+
+    def test_al_terminar_no_queda_el_pid(self):
+        self.planificar_y_esperar()
+        import time
+        for _ in range(50):
+            if not (self.dir / ".metodo" / "planificar.pid").exists():
+                return
+            time.sleep(0.1)
+        self.fail("el .pid quedó: con el número reusado, «ya está corriendo» para siempre")
+
+
+@unittest.skipUnless(__import__("shutil").which("node"), "sin node")
+class TestElPluginDeAvisosConLoQueEncontroLaRevision(unittest.TestCase):
+    """Los defectos del plugin que encontró la revisión G2 (Qwen, 2026-12-21). Cliente falso;
+    `revisar()` se dispara con el reloj del plugin a 5 s."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="prueba-avisos-g2-")
+        self.dir = pathlib.Path(self.tmp.name)
+        (self.dir / ".metodo").mkdir()
+        (self.dir / ".metodo" / "avisos.log").write_bytes(b"")
+        (self.dir / "avisos.mjs").write_bytes((RAIZ / "plantillas" / "opencode-avisos.js").read_bytes())
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def correr_js(self, cuerpo, falla_prompt=0):
+        js = self.dir / "prueba.mjs"
+        js.write_text(f"""
+import fs from "node:fs"
+import {{ AvisosDelMetodo }} from "{self.dir}/avisos.mjs"
+const LOG = "{self.dir}/.metodo/avisos.log"
+const espera = (ms) => new Promise(r => setTimeout(r, ms))
+const toasts = [], prompts = []
+let fallas = {falla_prompt}
+const client = {{ tui: {{ showToast: async (o) => toasts.push(o.body.message) }},
+  session: {{ promptAsync: async (o) => {{
+    if (fallas-- > 0) throw new Error("ocupada")
+    prompts.push([o.path.id, o.body.parts[0].text]) }} }} }}
+const h = await AvisosDelMetodo({{ client, directory: "{self.dir}" }})
+const idle = (id) => h.event({{ event: {{ type: "session.idle", properties: {{ sessionID: id }} }} }})
+{cuerpo}
+console.log(JSON.stringify({{ toasts, prompts }}))
+await h.dispose()
+""")
+        r = subprocess.run(["node", str(js)], env={**os.environ, "METODO_AVISOS_SEG": "5"},
+                           capture_output=True, text=True, timeout=90)
+        self.assertEqual(0, r.returncode, r.stderr)
+        return json.loads(r.stdout.strip().splitlines()[-1])
+
+    def test_el_idle_de_un_subagente_no_se_lleva_el_aviso(self):
+        d = self.correr_js("""
+await h["chat.message"]({ sessionID: "usuario", agent: "metodo" })
+await h["chat.message"]({ sessionID: "hija", agent: "explore" })
+fs.appendFileSync(LOG, "✗ rojo\\n")
+await espera(6000)
+await idle("hija")
+const antes = prompts.length
+await idle("usuario")
+prompts.push(["antes", String(antes)])
+""")
+        self.assertEqual([["usuario"], ["antes"]], [[x[0]] for x in d["prompts"]])
+        self.assertEqual("0", d["prompts"][1][1], "el idle de la hija no dispara nada")
+        self.assertIn("✗ rojo", d["prompts"][0][1])
+
+    def test_si_el_envio_falla_no_se_reintenta_con_el_reloj_sino_con_el_proximo_idle(self):
+        d = self.correr_js("""
+await h["chat.message"]({ sessionID: "s", agent: "metodo" })
+await idle("s")
+fs.appendFileSync(LOG, "✗ rojo\\n")
+await espera(11500)
+const tras_reloj = prompts.length
+await idle("s")
+prompts.push(["tras_reloj", String(tras_reloj)])
+""", falla_prompt=1)
+        self.assertEqual("0", d["prompts"][-1][1], "después de fallar, el reloj no vuelve a hablarle")
+        self.assertEqual(2, len(d["prompts"]))
+        self.assertIn("✗ rojo", d["prompts"][0][1], "el aviso no se pierde: sale con el idle")
+
+    def test_un_byte_que_no_es_utf8_no_corre_el_offset(self):
+        d = self.correr_js("""
+fs.appendFileSync(LOG, Buffer.from([0x61, 0xff, 0x62, 0x0a]))
+await espera(6000)
+fs.appendFileSync(LOG, "segunda línea entera\\n")
+await espera(5500)
+""")
+        self.assertEqual("segunda línea entera", d["toasts"][-1])
+        self.assertEqual(2, len(d["toasts"]))
+
+    def test_muchos_avisos_salen_con_tope(self):
+        d = self.correr_js("""
+await h["chat.message"]({ sessionID: "s", agent: "metodo" })
+fs.appendFileSync(LOG, Array.from({ length: 50 }, (_, i) => `aviso ${i}`).join("\\n") + "\\n")
+await espera(6000)
+await idle("s")
+""")
+        texto = d["prompts"][0][1]
+        self.assertIn("…y 30 aviso(s) anteriores", texto)
+        self.assertIn("aviso 49", texto)
+        self.assertNotIn("aviso 29\n", texto)
+
+
+class TestSinCorredorNoSePlanifica(_ConMetodoFalso):
+    """El plan nombra sus tests con la forma del corredor: si el corredor no se pudo declarar,
+    el planificador no se lanza (2026-12-21)."""
+
+    def setUp(self):
+        super().setUp()
+        (self.agentes / "scripts" / "declarar-corredor.sh").write_text(
+            "echo '  ✗ el corredor no quedó declarado'\nexit 1\n")
+        (self.agentes / "scripts" / "planificar.sh").write_text("echo PLANIFIQUE\n")
+
+    def test_un_corredor_rojo_frena_antes_del_planificador(self):
+        avisos = self.planificar_y_esperar()
+        self.assertIn("✗ el corredor no quedó declarado", avisos)
+        self.assertIn("terminó con error (código 1)", avisos)
+        self.assertNotIn("PLANIFIQUE", (self.dir / ".metodo" / "planificar.log").read_text())
+
+    def test_el_esqueleto_es_neutro_y_el_corredor_arranca_sin_declarar(self):
+        self.planificar_y_esperar()
+        self.assertFalse((self.dir / "src" / "__init__.py").exists(), "nada de Python por omisión")
+        self.assertFalse((self.dir / "tests" / "__init__.py").exists())
+        r = subprocess.run(["bash", "scripts/correr-suite.sh", "--forma"], cwd=self.dir,
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(3, r.returncode, "sin declarar, el corredor dice «falta el corredor»")
+        self.assertIn(".plan-vuelta.log", (self.dir / ".gitignore").read_text().split())
+
+
+class TestLosHitosConLaFormaReal(_ConMetodoFalso):
+    """Las líneas como las imprime correr-todo, con sangría. Con sólo el `✗` al margen, la primera
+    corrida real (2026-12-21) avisó «ETAPA 1/5» y calló el punto muerto y el «Se detuvo»."""
+
+    def setUp(self):
+        super().setUp()
+        (self.agentes / "scripts" / "planificar.sh").write_text(
+            "printf '%s\\n' '══════ ETAPA 1/5: T01' "
+            "'  ✗ no escribió tests/x declarando X' "
+            "'     En .py se espera «class X»' "
+            "'  ✗ T01: punto muerto — falló dos veces por lo mismo' "
+            "'⏸  Se detuvo en la etapa 1'\nexit 1\n")
+
+    def test_el_punto_muerto_y_el_se_detuvo_se_avisan(self):
+        lineas = [l.split("  ", 1)[1] for l in self.planificar_y_esperar().splitlines()]
+        self.assertIn("planificar: ✗ T01: punto muerto — falló dos veces por lo mismo", lineas)
+        self.assertIn("planificar: ⏸  Se detuvo en la etapa 1", lineas)
+        self.assertIn("planificar: ✗ no escribió tests/x declarando X", lineas)
+        self.assertFalse(any("En .py se espera" in l for l in lineas), "el detalle no se avisa")
 
 if __name__ == "__main__":
     unittest.main()

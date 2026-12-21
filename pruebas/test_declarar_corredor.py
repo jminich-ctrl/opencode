@@ -1,0 +1,282 @@
+"""`scripts/declarar-corredor.sh`: el corredor de tests lo declara el arquitecto para el stack del
+encargo, y el método lo verifica con un par discriminante.
+
+Medido el 2026-12-21: un juego en JavaScript murió en su primera tarea porque el esqueleto traía
+el corredor de unittest. Agregar un corredor por lenguaje es otra lista que se queda vieja; lo
+genérico es el contrato. Estos tests fijan que el MISMO verificador acepta corredores correctos
+de stacks distintos y rechaza los incorrectos por el motivo que corresponde, sin saber de ninguno.
+"""
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+RAIZ = pathlib.Path(__file__).resolve().parent.parent
+DECLARAR = RAIZ / "scripts" / "declarar-corredor.sh"
+SIN_DECLARAR = RAIZ / "plantillas" / "correr-suite-sin-declarar.sh"
+
+# Un corredor de `node --test` como el que se espera que escriba el arquitecto: las tres funciones
+# DECLARAR de la plantilla neutra, y nada más.
+NODE_FUNCIONES = r'''correr_suite() {
+  local sel="${1:-}" salida rc f g pass fail
+  command -v node >/dev/null 2>&1 || return 8
+  if [ -z "$sel" ]; then
+    ls tests/*.test.js >/dev/null 2>&1 || return 9
+    salida="$(node --test tests/*.test.js 2>&1)"; rc=$?
+  else
+    f="${sel%%::*}"; g="${sel#*::}"; [ "$g" = "$sel" ] && g=""
+    [ -f "$f" ] || return 9
+    salida="$(node --test ${g:+--test-name-pattern="^$g\$"} "$f" 2>&1)"; rc=$?
+  fi
+  echo "$salida"
+  pass="$(printf '%s\n' "$salida" | sed -n 's/^# pass //p' | tail -1)"
+  fail="$(printf '%s\n' "$salida" | sed -n 's/^# fail //p' | tail -1)"
+  [ "${pass:-0}" = 0 ] && [ "${fail:-0}" = 0 ] && return 9
+  [ "$rc" = 0 ] && [ "${fail:-0}" = 0 ] && return 0
+  return 1
+}
+fallas() {
+  correr_suite 2>&1 | sed -nE 's/^ *not ok [0-9]+ - (.*)$/\1/p' | sort -u
+  return 0
+}
+forma() {
+  echo 'tests=tests/*.test.js'
+  echo "agrupador=describe\\(['\"]{GRUPO}['\"]"
+  echo 'nota=los tests cargan el producto con require'
+}
+'''
+NODE_PASA = ("const { describe, it } = require('node:test'); const assert = require('node:assert');\n"
+             "describe('MuestraQuePasa', () => { it('uno es uno', () => { assert.strictEqual(1, 1) }) })\n")
+NODE_FALLA = ("const { describe, it } = require('node:test'); const assert = require('node:assert');\n"
+              "describe('MuestraQueFalla', () => { it('uno es dos', () => { assert.strictEqual(1, 2) }) })\n")
+PY_PASA = ("import unittest\n\n\nclass MuestraQuePasa(unittest.TestCase):\n"
+           "    def test_uno(self):\n        self.assertEqual(1, 1)\n")
+PY_FALLA = ("import unittest\n\n\nclass MuestraQueFalla(unittest.TestCase):\n"
+            "    def test_uno(self):\n        self.assertEqual(1, 2)\n")
+
+
+def corredor_desde_la_plantilla(funciones):
+    """La plantilla neutra con sus tres funciones DECLARAR reemplazadas por `funciones`."""
+    s = SIN_DECLARAR.read_text()
+    for nombre in ("correr_suite", "fallas", "forma"):
+        s, n = re.subn(r"^%s\(\) \{\n  return 8\n\}\n" % nombre, "", s, flags=re.M)
+        assert n == 1, nombre
+    return s.replace("# Traduce los sentinelas", funciones + "\n# Traduce los sentinelas", 1)
+
+
+class _Proyecto(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="prueba-corredor-")
+        self.dir = pathlib.Path(self.tmp.name) / "proyecto"
+        for d in ("scripts/corredor", "tests", "tareas"):
+            (self.dir / d).mkdir(parents=True)
+        (self.dir / "OBJETIVO.md").write_text("# x\n\n## Decisiones cerradas\n\n- Lenguaje y pruebas: el que sea\n")
+        self.env = {**os.environ, "AGENTES": str(RAIZ), "SONDA_PLATAFORMA": "0",
+                    "PYTHONDONTWRITEBYTECODE": "1", "GIT_AUTHOR_NAME": "p", "GIT_AUTHOR_EMAIL": "p@l",
+                    "GIT_COMMITTER_NAME": "p", "GIT_COMMITTER_EMAIL": "p@l"}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def git(self, *a):
+        return subprocess.run(["git", *a], cwd=self.dir, capture_output=True, text=True).stdout
+
+    def commitear(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.dir)
+        subprocess.run(["git", "add", "-A"], cwd=self.dir)
+        subprocess.run(["git", "commit", "-qm", "x"], cwd=self.dir, env=self.env)
+
+    def node(self, funciones=NODE_FUNCIONES):
+        (self.dir / "scripts" / "correr-suite.sh").write_text(corredor_desde_la_plantilla(funciones))
+        (self.dir / "scripts" / "corredor" / "muestra-pasa.js").write_text(NODE_PASA)
+        (self.dir / "scripts" / "corredor" / "muestra-falla.js").write_text(NODE_FALLA)
+
+    def verificar(self, **env):
+        return subprocess.run(["bash", str(DECLARAR)], cwd=self.dir, capture_output=True, text=True,
+                              env={**self.env, "SOLO_VERIFICAR": "1", **env}, timeout=600)
+
+
+@unittest.skipUnless(shutil.which("node"), "sin node")
+class TestElMismoVerificadorParaStacksDistintos(_Proyecto):
+
+    def test_un_corredor_de_node_correcto_se_acepta_con_su_testigo(self):
+        self.node(); self.commitear()
+        r = self.verificar()
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertRegex(r.stdout, r"✓ corredor verificado: 13 chequeos")
+        self.assertIn("tests=tests/*.test.js", r.stdout)
+
+    def test_la_plantilla_de_python_tambien_se_acepta(self):
+        shutil.copy(RAIZ / "plantillas" / "correr-suite.sh", self.dir / "scripts" / "correr-suite.sh")
+        (self.dir / "tests" / "__init__.py").write_text("")
+        (self.dir / "scripts" / "corredor" / "muestra-pasa.py").write_text(PY_PASA)
+        (self.dir / "scripts" / "corredor" / "muestra-falla.py").write_text(PY_FALLA)
+        self.commitear()
+        r = self.verificar()
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn("tests=tests/test_*.py", r.stdout)
+
+    def test_la_verificacion_no_toca_el_proyecto(self):
+        self.node(); self.commitear()
+        self.verificar()
+        self.assertEqual("", self.git("status", "--porcelain"))
+
+    def test_sin_declarar_no_se_acepta(self):
+        shutil.copy(SIN_DECLARAR, self.dir / "scripts" / "correr-suite.sh")
+        self.commitear()
+        r = self.verificar()
+        self.assertEqual(1, r.returncode)
+        self.assertIn("no está declarado", r.stdout)
+
+
+@unittest.skipUnless(shutil.which("node"), "sin node")
+class TestUnCorredorRotoSeRechazaPorSuMotivo(_Proyecto):
+    """Cada rotura es una que ya nos pasó con un corredor escrito a mano (PIPELINE.md,
+    2026-10-26) o la que el contrato existe para atrapar."""
+
+    def roto(self, viejo, nuevo):
+        assert viejo in NODE_FUNCIONES, viejo
+        self.node(NODE_FUNCIONES.replace(viejo, nuevo)); self.commitear()
+        r = self.verificar()
+        self.assertEqual(1, r.returncode, r.stdout)
+        return r.stdout
+
+    def test_un_filtro_que_no_casa_nada_no_puede_dar_verde(self):
+        sal = self.roto('  [ "${pass:-0}" = 0 ] && [ "${fail:-0}" = 0 ] && return 9\n', "")
+        self.assertIn("un grupo que no existe no corrió nada", sal)
+
+    def test_fallas_tiene_que_leer_la_salida_real(self):
+        sal = self.roto("sed -nE 's/^ *not ok [0-9]+ - (.*)$/\\1/p'", "grep -E '^FAIL:'")
+        self.assertIn("`--fallas` no nombra la falla de MuestraQueFalla", sal)
+
+    def test_un_corredor_que_pasa_todo(self):
+        sal = self.roto('  local sel="${1:-}"', '  return 0\n  local sel="${1:-}"')
+        self.assertIn("con la suite vacía no corrió nada", sal)
+        self.assertIn("con la muestra que falla, la suite es roja", sal)
+
+    def test_un_archivo_inexistente_no_es_rojo(self):
+        sal = self.roto('[ -f "$f" ] || return 9', '[ -f "$f" ] || return 1')
+        self.assertIn("un selector que no existe no es verde ni rojo", sal)
+
+    def test_un_agrupador_que_no_encuentra_el_grupo(self):
+        sal = self.roto("describe\\\\(['\\\"]{GRUPO}['\\\"]", "it\\\\(['\\\"]{GRUPO}['\\\"]")
+        self.assertIn("no encuentra MuestraQuePasa", sal)
+
+    def test_un_corredor_que_adivina_por_el_nombre_del_archivo(self):
+        """Uno que no corre nada y contesta por el NOMBRE de la muestra: rojo para la que se
+        llama «falla», verde para el resto. Con las muestras con su nombre pasaría casi todo;
+        con los nombres al azar que elige el método, el rojo esperado no aparece."""
+        sal = self.roto('  local sel="${1:-}"',
+                        '  case "${1:-}" in *muestra-falla*) return 1 ;; esac\n  [ -n "${1:-}" ] && return 0\n'
+                        '  local sel="${1:-}"')
+        self.assertIn("el grupo que falla es rojo", sal)
+
+
+@unittest.skipUnless(shutil.which("node"), "sin node")
+class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
+    """El circuito completo, con un `opencode` falso que hace de arquitecto: escribe el corredor
+    y sus muestras, y además toca un archivo fuera de su alcance."""
+
+    def setUp(self):
+        super().setUp()
+        shutil.copy(SIN_DECLARAR, self.dir / "scripts" / "correr-suite.sh")
+        (self.dir / "LEEME.md").write_text("del usuario\n")
+        self.commitear()
+        self.bin = pathlib.Path(self.tmp.name) / "bin"; self.bin.mkdir()
+        fix = pathlib.Path(self.tmp.name) / "fix"; fix.mkdir()
+        (fix / "correr-suite.sh").write_text(corredor_desde_la_plantilla(NODE_FUNCIONES))
+        (fix / "pasa.js").write_text(NODE_PASA); (fix / "falla.js").write_text(NODE_FALLA)
+        self.fix = fix
+        self.contador = pathlib.Path(self.tmp.name) / "llamadas"
+
+    def opencode_falso(self, cuerpo):
+        oc = self.bin / "opencode"
+        oc.write_text(f"#!/bin/bash\necho x >> {self.contador}\n{cuerpo}\n")
+        oc.chmod(0o755)
+
+    def declarar(self):
+        return subprocess.run(["bash", str(DECLARAR)], cwd=self.dir, capture_output=True, text=True,
+                              env={**self.env, "PATH": f"{self.bin}:{os.environ['PATH']}"}, timeout=600)
+
+    def test_lo_declarado_se_verifica_y_se_commitea_y_lo_de_fuera_se_deshace(self):
+        self.opencode_falso(f"cp {self.fix}/correr-suite.sh scripts/correr-suite.sh\n"
+                            f"cp {self.fix}/pasa.js scripts/corredor/muestra-pasa.js\n"
+                            f"cp {self.fix}/falla.js scripts/corredor/muestra-falla.js\n"
+                            "echo tocado > LEEME.md\necho nuevo > suelto.txt\n")
+        r = self.declarar()
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn("deshice lo que tocó fuera de su alcance", r.stdout)
+        self.assertEqual("del usuario\n", (self.dir / "LEEME.md").read_text())
+        self.assertFalse((self.dir / "suelto.txt").exists())
+        self.assertIn("Corredor de tests declarado (arquitecto)", self.git("log", "-1", "--format=%s"))
+        self.assertEqual("", self.git("status", "--porcelain"))
+
+    def test_si_no_lo_logra_reintenta_con_el_motivo_y_deja_el_arbol_como_estaba(self):
+        self.opencode_falso('printf "%s" "$*" >> pedidos.txt\n')
+        r = self.declarar()
+        self.assertEqual(1, r.returncode)
+        self.assertEqual(3, len(self.contador.read_text().splitlines()), "3 intentos")
+        self.assertIn("✗ el corredor no quedó declarado en 3 intentos", r.stdout)
+        self.assertEqual("", self.git("status", "--porcelain"), "nada a medias")
+
+    def test_un_corredor_ya_verificado_no_llama_a_nadie(self):
+        shutil.copy(self.fix / "correr-suite.sh", self.dir / "scripts" / "correr-suite.sh")
+        shutil.copy(self.fix / "pasa.js", self.dir / "scripts" / "corredor" / "muestra-pasa.js")
+        shutil.copy(self.fix / "falla.js", self.dir / "scripts" / "corredor" / "muestra-falla.js")
+        subprocess.run(["git", "add", "-A"], cwd=self.dir)
+        subprocess.run(["git", "commit", "-qm", "corredor"], cwd=self.dir, env=self.env)
+        self.opencode_falso("exit 1")
+        r = self.declarar()
+        self.assertEqual(0, r.returncode, r.stdout)
+        self.assertFalse(self.contador.exists(), "no se llamó al arquitecto")
+
+
+@unittest.skipUnless(shutil.which("node"), "sin node")
+class TestElPlanSigueLaFormaDelCorredor(_Proyecto):
+    """`validar-plan.py` cruza la ruta de cada test del plan contra el patrón «tests=»."""
+
+    PLAN = """# Plan
+
+## Tareas
+
+| Tarea | Qué | Depende de | Archivos | Estado |
+|---|---|---|---|---|
+| T01 | modelo | — | index.html | pendiente |
+
+## Tests
+
+| Tarea | Archivo de test | Clase |
+|---|---|---|
+| T01 | `{ruta}` | `TestModelo` |
+"""
+
+    def validar(self, ruta):
+        self.node()
+        (self.dir / "PLAN.md").write_text(self.PLAN.format(ruta=ruta))
+        return subprocess.run(["python3", str(RAIZ / "scripts" / "validar-plan.py")], cwd=self.dir,
+                              capture_output=True, text=True, env={**self.env, "PLAN": "PLAN.md"},
+                              timeout=120)
+
+    def test_un_test_que_el_corredor_no_ejecuta_es_rojo(self):
+        r = self.validar("tests/test_modelo.js")
+        self.assertIn("no siguen el patrón «tests/*.test.js»", r.stdout + r.stderr)
+
+    def test_el_par_con_el_patron_no_da_ese_rojo(self):
+        r = self.validar("tests/modelo.test.js")
+        self.assertNotIn("no siguen el patrón", r.stdout + r.stderr)
+
+    def test_con_el_corredor_sin_declarar_tambien_es_rojo(self):
+        self.node()
+        shutil.copy(SIN_DECLARAR, self.dir / "scripts" / "correr-suite.sh")
+        (self.dir / "PLAN.md").write_text(self.PLAN.format(ruta="tests/modelo.test.js"))
+        r = subprocess.run(["python3", str(RAIZ / "scripts" / "validar-plan.py")], cwd=self.dir,
+                           capture_output=True, text=True, env={**self.env, "PLAN": "PLAN.md"}, timeout=120)
+        self.assertIn("el corredor de tests no está declarado", r.stdout + r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -63,6 +63,14 @@ correr_suite() {
   # no—, y tratarlo como "no corrió nada" tapaba la suite entera.
   if [ -n "$sel" ]; then
     echo "$salida" | grep -qE "No module named '?${mod:-@@nada@@}" && return 9
+    # Y el GRUPO que pedimos no existe en un archivo que sí: unittest lo informa como un error
+    # de atributo y salía 1, «rojo», donde el contrato pide 2. Lo encontró la verificación
+    # genérica del corredor (scripts/declarar-corredor.sh, 2026-12-21); el chequeo del gate
+    # sólo probaba un ARCHIVO inexistente.
+    if [ -n "$clase" ] && echo "$salida" | grep -qE "^Ran 1 test" \
+       && echo "$salida" | grep -qE "has no attribute '${clase}'"; then
+      return 9
+    fi
   fi
   echo "$salida" | grep -qE '^OK' && return 0
   [ "$rc" = "0" ] && return 0
@@ -103,6 +111,16 @@ salir() {
   esac
 }
 
+# Cómo se escriben los tests acá, en `clave=valor`: el patrón de los archivos y el regex que
+# encuentra la declaración del grupo ({GRUPO} es su nombre). Lo leen el planificador, la
+# validación del plan y la del test, en vez de suponer el lenguaje por la extensión.
+# ADAPTAR junto con las dos de arriba si cambiás de corredor.
+forma() {
+  echo 'tests=tests/test_*.py'
+  echo 'agrupador=^class {GRUPO}\b'
+}
+
+if [ "$SEL" = "--forma" ]; then forma; exit 0; fi
 if [ "$SEL" = "--fallas" ]; then fallas; exit 0; fi
 # `--fallas-estricto`: lo mismo, pero sale 3 si la suite NO CORRIÓ (sin «Ran N tests», o un código
 # que no es pasar ni fallar). Lo usa mutar.py (`SUITE_REGRESION`): con `--fallas` una suite que no

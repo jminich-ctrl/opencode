@@ -656,6 +656,17 @@ asegurar_forma "$BASE" || exit 1
 while [ "$YA_VALIDA" -eq 0 ] && [ "$vuelta" -lt "$INTENTOS" ]; do
   vuelta=$((vuelta+1))
   pedido="$(pedido_de_la_vuelta "$vuelta")"
+  # CÓMO SE ESCRIBEN LOS TESTS ACÁ lo dice el corredor del proyecto, no el lenguaje que uno
+  # supone. Medido el 2026-12-21: con el corredor de unittest y un encargo en JavaScript el plan
+  # pidió `tests/test_modelo.js` con «clase TestModelo», un test que ese corredor no ejecuta, y
+  # la primera tarea murió en punto muerto. Con el corredor declarado (declarar-corredor.sh) se
+  # le pasa su forma; validar-plan.py la hace cumplir.
+  FORMA_TESTS="$(cd "$BASE" && bash scripts/correr-suite.sh --forma 2>/dev/null)" || FORMA_TESTS=""
+  if [ -n "$FORMA_TESTS" ]; then
+    pedido="$pedido
+Los tests de este proyecto se escriben así (lo declara scripts/correr-suite.sh --forma): cada archivo de test sigue el patrón «tests=», y lo que la tarea llama «clase» es el nombre del grupo que encuentra «agrupador=». Las líneas «nota=» dicen cómo cargan los tests el código del producto.
+$FORMA_TESTS"
+  fi
   # La ENTRADA del par, al disco antes de gastar la corrida. El arquitecto es el papel que
   # más importa para destilar —es el que falla— y el único cuyo pedido no se guardaba.
   # `basename` del nombre REAL: con `PROYECTO=.` la ruta termina en `/.` y el pedido

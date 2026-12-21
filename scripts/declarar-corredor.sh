@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# Declara el corredor de tests del proyecto para el stack que dice el encargo, y lo VERIFICA.
+#
+#   bash $AGENTES/scripts/declarar-corredor.sh            # desde la raíz del proyecto
+#   SOLO_VERIFICAR=1 bash …/declarar-corredor.sh          # no llama a nadie: verifica lo que hay
+#   0 declarado y verificado · 1 no se pudo declarar · 2 no pude verificar
+#
+# POR QUÉ EXISTE. El método sabía correr una sola cosa: `unittest`. El esqueleto de un proyecto
+# nuevo traía ese corredor, y el 2026-12-21 un juego en JavaScript (OBJETIVO: «HTML5 + JS vanilla»)
+# quedó en punto muerto en su primera tarea: el plan pedía `tests/test_modelo.js` y el corredor
+# sólo ejecutaba `tests/test_*.py`. El arquitecto lo vio («el runner es Python unittest, pero el
+# contrato pide un .js») y no tenía salida. Agregar un corredor por lenguaje es otra lista que se
+# queda vieja: el siguiente stack haría falta otra vez.
+#
+# Lo genérico es el CONTRATO (scripts/correr-suite.sh: 0 verde, 1 rojo, 2 no corrió nada, 3 falta
+# el corredor; `--fallas`; `--forma`), no el corredor. Así que el corredor lo escribe el arquitecto
+# para el stack del encargo, y el método no le cree: lo verifica con un par discriminante. El
+# arquitecto deja dos muestras —una que tiene que pasar, otra que tiene que fallar— y el método
+# las copia, con nombres que elige al azar, en una COPIA del proyecto, y exige del corredor cada
+# código del contrato. Un corredor que adivina por el nombre del archivo, que da verde con un
+# filtro que no casa nada o cuyo `--fallas` no lee su propia salida, no pasa.
+#
+# Lo que el arquitecto puede tocar: scripts/correr-suite.sh (las tres funciones DECLARAR),
+# scripts/corredor/ (las muestras) y archivos de soporte dentro de tests/ que NO sean tests según
+# su propia forma (un cargador del código del producto, por ejemplo). Nada más.
+set -uo pipefail
+AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$AQUI/_comun.sh"
+ubicar_proyecto   # RAIZ, PROYECTO, BASE: ver _comun.sh
+cargar_entorno_colabhive
+
+AGENTE="${AGENTE_CORREDOR:-${AGENTE:-arquitecto}}"
+COMO_MODELO=""
+[ -n "${MODELO:-}" ] && COMO_MODELO="--model $(modelo_con_proveedor "$MODELO")"
+ENCARGO="${ENCARGO:-OBJETIVO.md}"
+INTENTOS="${INTENTOS_CORREDOR:-3}"
+TOPE_CORRIDA="${TOPE_CORREDOR:-180}"
+CS="scripts/correr-suite.sh"
+
+# ── la verificación ────────────────────────────────────────────────────────────────────────
+# Imprime un ✗ por cada parte del contrato que no se cumple y devuelve 1; 0 si se cumple entero;
+# 2 si no pudo ni empezar. Corre en una copia: las muestras nunca tocan el proyecto.
+verificar() {
+  local C rc sal forma tests_glob agrupador p_rel f_rel fallos=0 g pat
+  CHEQUEOS=0
+  cd "$BASE" || return 2
+  [ -f "$CS" ] || { echo "  ✗ no hay $CS"; return 1; }
+  forma="$(con_limite 60 bash "$CS" --forma 2>/dev/null)"; rc=$?
+  if [ "$rc" != 0 ]; then echo "  ✗ \`$CS --forma\` salió $rc: el corredor no está declarado"; return 1; fi
+  tests_glob="$(printf '%s\n' "$forma" | sed -n 's/^tests=//p' | head -1)"
+  agrupador="$(printf '%s\n' "$forma" | sed -n 's/^agrupador=//p' | head -1)"
+  [ -n "$tests_glob" ] || { echo "  ✗ \`--forma\` no declara «tests=<patrón>»"; fallos=1; }
+  case "$agrupador" in *"{GRUPO}"*) ;; *) echo "  ✗ \`--forma\` no declara «agrupador=<regex con {GRUPO}>»"; fallos=1 ;; esac
+  local muestra_p muestra_f
+  muestra_p="$(ls scripts/corredor/muestra-pasa* 2>/dev/null | head -1)"
+  muestra_f="$(ls scripts/corredor/muestra-falla* 2>/dev/null | head -1)"
+  [ -n "$muestra_p" ] || { echo "  ✗ falta scripts/corredor/muestra-pasa.<ext> (grupo MuestraQuePasa)"; fallos=1; }
+  [ -n "$muestra_f" ] || { echo "  ✗ falta scripts/corredor/muestra-falla.<ext> (grupo MuestraQueFalla)"; fallos=1; }
+  [ "$fallos" = 0 ] || return 1
+  pat="${tests_glob%% *}"
+  case "$pat" in *'*'*) ;; *) echo "  ✗ el patrón «${pat}» no tiene comodín: no puedo nombrar una muestra"; return 1 ;; esac
+
+  # Nombres al azar, con el patrón del propio corredor: uno que adivine por el nombre no pasa.
+  local azar="m$$${RANDOM}"
+  p_rel="${pat/\*/${azar}p}"; f_rel="${pat/\*/${azar}f}"
+  C="$(mktemp -d "${TMPDIR:-/tmp}/corredor.XXXXXX")" || return 2
+  # La copia, sin .git (el corredor no lo necesita) y SIN los tests que ya hubiera: la suite
+  # tiene que estar vacía para poder medir el «no corrió nada».
+  ( tar -C "$BASE" --exclude=.git --exclude=.metodo -cf - . | tar -C "$C" -xf - ) 2>/dev/null \
+    || { rm -rf "$C"; echo "  ⊘ no pude copiar el proyecto para verificar"; return 2; }
+  for g in $tests_glob; do ( cd "$C" && for x in $g; do [ -f "$x" ] && rm -f "$x"; done ); done
+  [ -e "$BASE/node_modules" ] && ln -s "$BASE/node_modules" "$C/node_modules" 2>/dev/null
+
+  esperar() {  # <código esperado(s) separados por |> <descripción> <args…>
+    local quiero="$1" que="$2"; shift 2
+    CHEQUEOS=$((CHEQUEOS + 1))
+    local r; r="$(cd "$C" && con_limite "$TOPE_CORRIDA" bash "$CS" "$@" 2>&1)"; local c=$?
+    case "|$quiero|" in *"|$c|"*) return 0 ;; esac
+    echo "  ✗ $que: \`correr-suite.sh $*\` salió $c, el contrato pide $quiero"
+    printf '%s\n' "$r" | tail -4 | sed 's/^/       │ /'
+    fallos=1
+  }
+  esperar 2 "con la suite vacía no corrió nada"
+  esperar "2|3" "un selector que no existe no es verde ni rojo" "tests/__no_existe_$$__::__Nada__"
+  mkdir -p "$C/$(dirname "$p_rel")"
+  cp "$BASE/$muestra_p" "$C/$p_rel"
+  esperar 0 "la suite con sólo la muestra que pasa es verde"
+  esperar 0 "el archivo de la muestra que pasa es verde" "$p_rel"
+  esperar 0 "su grupo es verde" "$p_rel::MuestraQuePasa"
+  esperar 2 "un grupo que no existe no corrió nada (muchos corredores dan 0 con un filtro vacío)" "$p_rel::GrupoQueNoExiste$$"
+  cp "$BASE/$muestra_f" "$C/$f_rel"
+  esperar 1 "con la muestra que falla, la suite es roja"
+  esperar 1 "el grupo que falla es rojo" "$f_rel::MuestraQueFalla"
+  esperar 0 "y el que pasa sigue verde aunque el otro falle" "$p_rel::MuestraQuePasa"
+  CHEQUEOS=$((CHEQUEOS + 4))   # --fallas nombra la falla y no la que pasa; el agrupador encuentra el grupo y no uno inexistente
+  sal="$(cd "$C" && con_limite "$TOPE_CORRIDA" bash "$CS" --fallas 2>/dev/null)"
+  if ! printf '%s\n' "$sal" | grep -q "MuestraQueFalla"; then
+    echo "  ✗ \`--fallas\` no nombra la falla de MuestraQueFalla: la línea base saldría vacía con tests rojos"
+    printf '%s\n' "$sal" | head -3 | sed 's/^/       │ /'; fallos=1
+  elif printf '%s\n' "$sal" | grep -q "MuestraQuePasa"; then
+    echo "  ✗ \`--fallas\` nombra a MuestraQuePasa, que pasa: acusaría tests verdes"; fallos=1
+  fi
+  local reg_p reg_n
+  reg_p="${agrupador//\{GRUPO\}/MuestraQuePasa}"; reg_n="${agrupador//\{GRUPO\}/GrupoQueNoExiste}"
+  grep -qE -- "$reg_p" "$C/$p_rel" 2>/dev/null \
+    || { echo "  ✗ el agrupador «${agrupador}» no encuentra MuestraQuePasa en su muestra"; fallos=1; }
+  ! grep -qE -- "$reg_n" "$C/$p_rel" 2>/dev/null \
+    || { echo "  ✗ el agrupador «${agrupador}» encuentra un grupo que no existe"; fallos=1; }
+  rm -rf "$C"
+  [ "$fallos" = 0 ] && echo "  ✓ corredor verificado: $CHEQUEOS chequeos del contrato con un par discriminante de nombres al azar"
+  return "$fallos"
+}
+
+testigo() {  # <salida de verificar>
+  printf '%s\n' "$1" | grep '✓'
+  (cd "$BASE" && bash "$CS" --forma 2>/dev/null) | sed 's/^/     /'
+}
+
+cd "$BASE" || exit 2
+echo "── corredor de tests"
+salida="$(verificar)"; rc=$?
+if [ "$rc" = 0 ]; then testigo "$salida"; exit 0; fi
+[ "$rc" = 2 ] && { printf '%s\n' "$salida"; exit 2; }
+if [ "${SOLO_VERIFICAR:-0}" = 1 ]; then printf '%s\n' "$salida"; exit 1; fi
+[ -s "$ENCARGO" ] || { echo "  ✗ no hay $ENCARGO: el stack lo dice el encargo"; exit 1; }
+if [ -n "$(git status --porcelain -- scripts tests 2>/dev/null)" ]; then
+  echo "  ✗ hay cambios sin commitear en scripts/ o tests/: no lanzo al arquitecto encima"; exit 1
+fi
+
+previo="$salida"
+for intento in $(seq 1 "$INTENTOS"); do
+  echo "  ▶ intento $intento/$INTENTOS · $AGENTE declara el corredor para el stack del encargo"
+  pedido="Tu única tarea: declarar el corredor de tests de este proyecto para el stack que fija ${ENCARGO} (leelo: «Decisiones cerradas» dice lenguaje y cómo se usa; si no dice cómo se prueba, elegí el corredor que ya venga con ese lenguaje, sin instalar nada).
+1. En ${CS}, escribí para este stack las TRES funciones correr_suite, fallas y forma (marcadas «DECLARAR» o «ADAPTAR»; si forma no existe, agregala con esa forma: imprime «tests=<patrón glob>» y «agrupador=<regex grep -E con {GRUPO}>»). Lo demás del archivo no se toca. Leé sus comentarios: ahí está el contrato de códigos.
+2. Escribí dos muestras en scripts/corredor/: muestra-pasa.<ext> con un grupo llamado exactamente MuestraQuePasa que tiene un test que pasa, y muestra-falla.<ext> con un grupo MuestraQueFalla cuyo test falla. Las muestras no usan el código del producto. El método las copia con otros nombres, siguiendo tu patrón «tests=», y te juzga con ellas.
+3. Si los tests de este stack necesitan cómo cargar el código del producto (por ejemplo funciones que viven dentro de un HTML), dejá ese cargador como archivo de soporte dentro de tests/, con un nombre que NO case con tu patrón de tests, y nombralo en una línea «nota=» que imprima forma. Las notas las lee el planificador.
+Sólo podés usar lo que ya está instalado en esta máquina (comprobalo con bash: \`command -v\`). No instales dependencias. No toques ningún otro archivo. Antes de terminar, corré vos mismo: bash ${CS} --forma, y bash ${CS} con una copia de cada muestra en tests/ (y borrala después)."
+  if [ -n "$previo" ]; then
+    pedido="$pedido
+Lo que la verificación encontró la última vez:
+$previo"
+  fi
+  antes_sin_seguir="$(git ls-files --others --exclude-standard | sort)"
+  log="$BASE/.metodo/corredor.log"; mkdir -p "$BASE/.metodo"
+  ( cd "$BASE" && con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} "$pedido" 2>&1 ) >> "$log" 2>&1
+  # Lo que tocó fuera de lo permitido se deshace, y se dice.
+  fuera=""
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    case "$f" in "$CS"|scripts/corredor/*|tests/*) continue ;; esac
+    fuera="$fuera $f"
+    if git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then git checkout -q -- "$f"
+    elif ! printf '%s\n' "$antes_sin_seguir" | grep -qxF -- "$f"; then rm -rf -- "$f"; fi
+  done < <( { git diff --name-only; git ls-files --others --exclude-standard; } | sort -u)
+  [ -n "$fuera" ] && echo "  ⊘ deshice lo que tocó fuera de su alcance:$fuera"
+  salida="$(verificar)"; rc=$?
+  if [ "$rc" = 0 ]; then
+    # Los tests que haya dejado, salvo el soporte: un test acá no lo juzga nadie.
+    forma="$(bash "$CS" --forma 2>/dev/null)"
+    for g in $(printf '%s\n' "$forma" | sed -n 's/^tests=//p'); do
+      for x in $g; do
+        if [ -f "$x" ] && ! git ls-files --error-unmatch -- "$x" >/dev/null 2>&1; then rm -f -- "$x"; fi
+      done
+    done
+    # Los archivos EXACTOS: un pathspec que no casa nada (`tests` sin soporte) hacía fallar el
+    # commit, y el `2>/dev/null` lo tapaba. Lo encontró su test el 2026-12-21.
+    declarados=()
+    while IFS= read -r f; do [ -n "$f" ] && declarados+=("$f"); done \
+      < <( { git diff --name-only -- "$CS" scripts/corredor tests
+             git ls-files --others --exclude-standard -- "$CS" scripts/corredor tests; } | sort -u)
+    if [ "${#declarados[@]}" -gt 0 ]; then
+      git add -- "${declarados[@]}" \
+        && git -c user.name="${GIT_AUTHOR_NAME:-metodo}" -c user.email="${GIT_AUTHOR_EMAIL:-metodo@local}" \
+             commit -qm "Corredor de tests declarado (arquitecto)" -- "${declarados[@]}" \
+        || { echo "  ✗ el corredor se verificó pero no pude commitearlo"; exit 1; }
+    fi
+    testigo "$salida"
+    exit 0
+  fi
+  printf '%s\n' "$salida"
+  previo="$salida"
+done
+echo "  ✗ el corredor no quedó declarado en $INTENTOS intentos. Log: .metodo/corredor.log"
+# Se deja el árbol como estaba: un corredor a medio declarar no se le pasa al planificador.
+git checkout -q -- "$CS" 2>/dev/null
+while IFS= read -r f; do
+  [ -n "$f" ] && ! printf '%s\n' "$antes_sin_seguir" | grep -qxF -- "$f" && rm -f -- "$f"
+done < <(git ls-files --others --exclude-standard -- scripts/corredor tests)
+exit 1

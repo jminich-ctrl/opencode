@@ -588,6 +588,44 @@ if _pendientes_sin_tabla and not tests_plan:
         f"Quedan {len(_pendientes_sin_tabla)} pendiente(s): "
         f"{' '.join(_pendientes_sin_tabla[:6])}. La plantilla la trae: plantillas/PLAN.md")
 
+# ── Los tests del plan contra la forma que declara el corredor del proyecto.
+# Medido el 2026-12-21: con el corredor de unittest y un encargo en JavaScript, el plan pidió
+# `tests/test_modelo.js` «clase TestModelo» y validó: nadie cruzaba la ruta del test contra lo
+# que el corredor ejecuta. La primera tarea murió en punto muerto sin poder escribirse. La forma
+# la declara el corredor (`--forma`), no se supone por la extensión. Un corredor que no la
+# declara (proyectos de antes) no se cruza: no hay contra qué.
+def _forma_del_corredor():
+    cs = RAIZ / "scripts" / "correr-suite.sh"
+    if not cs.exists():
+        return None
+    try:
+        r = subprocess.run(["bash", str(cs), "--forma"], capture_output=True, text=True,
+                           timeout=60, cwd=RAIZ)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode == 3:
+        return "sin-declarar"
+    if r.returncode != 0:
+        return None
+    campos = dict(l.split("=", 1) for l in r.stdout.splitlines() if "=" in l)
+    return campos if campos.get("tests") else None
+
+FORMA_TESTS = _forma_del_corredor() if tests_plan else None
+if FORMA_TESTS == "sin-declarar":
+    errores.append("el corredor de tests no está declarado (scripts/correr-suite.sh --forma sale 3): "
+                   "sin corredor, ningún test del plan se puede correr. Lo declara "
+                   "scripts/declarar-corredor.sh, antes de planificar")
+elif FORMA_TESTS:
+    import fnmatch
+    _patrones = FORMA_TESTS["tests"].split()
+    _malos = sorted(f"{tid} `{ruta}`" for tid, (ruta, _c) in tests_plan.items()
+                    if not any(fnmatch.fnmatch(ruta, pat) for pat in _patrones))
+    if _malos:
+        errores.append(f"{len(_malos)} test(s) del plan no siguen el patrón «{FORMA_TESTS['tests']}» "
+                       f"que ejecuta el corredor del proyecto: {', '.join(_malos[:5])}. Un test que el "
+                       f"corredor no ejecuta no juzga nada: renombralos con ese patrón, en la tabla de "
+                       f"tests y en el enunciado de cada tarea")
+
 if tests_plan:
     sin_test = sorted(set(tareas) - set(tests_plan))
     if sin_test:

@@ -951,6 +951,13 @@ class TestPortabilidadBash32(unittest.TestCase):
     def scripts(self):
         for d in ("scripts", "plantillas", "pruebas"):
             yield from sorted((RAIZ / d).glob("*.sh"))
+            # Y los de bash SIN extensión, por su shebang: `scripts/metodo` no termina en `.sh`
+            # y el 2026-12-21 traía «$PROVEEDOR»» pegado; lo encontró un test suyo, no éste.
+            for f in sorted((RAIZ / d).iterdir()):
+                if f.is_file() and not f.suffix:
+                    with open(f, "rb") as fh:
+                        if b"bash" in fh.readline():
+                            yield f
         for d in sorted(RAIZ.glob("ejemplo-*/scripts")):
             yield from sorted(d.glob("*.sh"))
 

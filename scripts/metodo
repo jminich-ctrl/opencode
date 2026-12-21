@@ -35,6 +35,8 @@ set -uo pipefail
 # Resuelto a través de enlaces: el atajo de uso es `~/bin/metodo -> scripts/metodo`, y desde el
 # enlace `dirname` daría `~/bin`.
 AGENTES="$(cd "$(dirname "$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "${BASH_SOURCE[0]}")")/.." && pwd)"
+[ -f "$AGENTES/plantillas/opencode-metodo.json" ] \
+  || { echo "✗ no encuentro el método desde $0 (¿falta python3?): resolví AGENTES=$AGENTES" >&2; exit 2; }
 export AGENTES
 PROVEEDOR="${METODO_PROVEEDOR:-nvidia}"
 CACHE="${METODO_CACHE:-$HOME/.cache/metodo}"
@@ -104,7 +106,7 @@ else:
         return "{file:" + os.path.normpath(os.path.join(base_g, r)) + "}"
     cfg = json.loads(re.sub(r"\{file:([^}]+)\}", absoluta, json.dumps(cfg)))
     cfg.setdefault("agent", {})["metodo"] = copy.deepcopy(plantilla["agent"]["metodo"])
-    cfg["command"] = copy.deepcopy(plantilla["command"])
+    cfg.setdefault("command", {}).update(copy.deepcopy(plantilla["command"]))
     cfg.setdefault("$schema", plantilla["$schema"])
 # El plugin de avisos (plantillas/opencode-avisos.js): OpenCode no tiene cron, así que es él el
 # que mira `.metodo/avisos.log` mientras la TUI está abierta y le pasa los hitos al agente.
@@ -114,6 +116,12 @@ texto = json.dumps(cfg, indent=2, ensure_ascii=False)
 texto = (texto.replace("__MODELO__", grande).replace("__CHICO__", chico)
          .replace("__AGENTES__", agentes).replace("__PROMPT__", prompt))
 json.loads(texto)  # si quedó algo que no es JSON, que falle acá y no adentro de OpenCode
+# Guardia, no sólo el reemplazo de arriba: la clave puede vivir en otro campo (headers, un
+# provider más). Si el valor literal está en lo que se iba a escribir, no se escribe nada.
+import os
+clave = os.environ.get("COLABHIVE_API_KEY", "")
+if len(clave) >= 8 and clave in texto:
+    sys.exit("la config de ColabHive tiene la clave escrita en un campo que no sé reemplazar: no la copio")
 open(destino, "w", encoding="utf-8").write(texto + "\n")
 print(grande); print(chico)
 PY
@@ -131,32 +139,57 @@ calentar_grande() {
     2>&1 | grep -E '^→ .*(listo|caliente|FALLÓ)' | sed 's/^/  /' || true
 }
 
+# Lo que el método genera y no se versiona. `.env` y compañía van porque el commit del esqueleto
+# no debe poder llevarse una clave del usuario, aunque sólo agrega lo que él mismo creó.
+IGNORAR=(__pycache__/ '*.pyc' node_modules/ .venv .entorno .mysql/ .tarea.log .pedido.txt
+  .plan.log .segundos .opencode-data/ .metricas/ .artefactos/ .base-ref .tests-base
+  PLAN.md.previo .metodo/ .plan-vuelta.log .env '.env.*' '*.pem')
+
+# El método deja carpetas HERMANAS del proyecto (tests-T01, fallidos-T01, los worktrees). Con el
+# proyecto directo en ~, quedan sueltas en el home de la persona.
+avisar_si_hermanas_en_home() {
+  [ "$(cd .. && pwd -P)" = "$(cd ~ && pwd -P)" ] || return 0
+  echo "⊘ este proyecto está directo en tu carpeta personal: el método deja carpetas hermanas"
+  echo "  (tests-T01, fallidos-T01…) al lado, o sea en ~. Mejor: ~/proyectos/<nombre>."
+}
+
 armar_si_falta() {
-  # Lo mismo que EMPEZAR.md §1, sin tener que leerlo. Sólo crea lo que no existe.
+  # Lo mismo que EMPEZAR.md §1, sin tener que leerlo. Sólo crea lo que no existe, y commitea sólo
+  # lo que creó: nunca `git add -A`, que se llevaría el trabajo sin commitear del usuario (o su
+  # `.env`) dentro de un commit que dice «Esqueleto».
   [ -d .git ] || git init -q
-  mkdir -p tareas scripts src tests pruebas-de-uso .metodo
-  [ -e src/__init__.py ] || touch src/__init__.py
-  [ -e tests/__init__.py ] || touch tests/__init__.py
-  [ -e tareas/.gitkeep ] || touch tareas/.gitkeep
-  [ -e pruebas-de-uso/.gitkeep ] || touch pruebas-de-uso/.gitkeep
-  if [ ! -f .gitignore ]; then
-    printf '%s\n' __pycache__/ '*.pyc' node_modules/ .venv .entorno .mysql/ .tarea.log \
-      .pedido.txt .plan.log .segundos .opencode-data/ .metricas/ .artefactos/ .base-ref \
-      .tests-base PLAN.md.previo .metodo/ > .gitignore
-  elif ! grep -qx '.metodo/' .gitignore; then
-    echo '.metodo/' >> .gitignore
-  fi
-  local f
-  for f in PLAN.md FORMA.md; do [ -f "$f" ] || cp "$AGENTES/plantillas/$f" .; done
-  for f in gate.sh correr-suite.sh _arquitectura.py pre-deploy.sh; do
-    [ -f "scripts/$f" ] || cp "$AGENTES/plantillas/$f" scripts/
+  local creados=() f d
+  # NEUTRO: ni `src/__init__.py` ni un corredor de unittest. El lenguaje lo decide el encargo, y
+  # el corredor lo declara el arquitecto para ese stack antes de planificar
+  # (declarar-corredor.sh). Hasta el 2026-12-21 el esqueleto era de Python, y un juego en
+  # JavaScript murió en su primera tarea porque el corredor sólo ejecutaba `tests/test_*.py`.
+  for d in tareas scripts tests pruebas-de-uso .metodo; do mkdir -p "$d"; done
+  for f in tests/.gitkeep tareas/.gitkeep pruebas-de-uso/.gitkeep; do
+    [ -e "$f" ] || { touch "$f"; creados+=("$f"); }
   done
-  [ -f AGENTS.md ] || cp "$AGENTES/AGENTS.md" .
-  if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
-    git add -A && git -c user.name="${GIT_AUTHOR_NAME:-metodo}" \
-      -c user.email="${GIT_AUTHOR_EMAIL:-metodo@local}" commit -qm "Esqueleto del proyecto (metodo)" \
-      && echo "· armé el esqueleto del proyecto y lo commiteé"
+  # El .gitignore del usuario se completa, no se reescribe; si no termina en salto de línea, se
+  # le pone uno antes: si no, `.metodo/` quedaría pegado a su última entrada y la rompería.
+  [ -s .gitignore ] && [ -n "$(tail -c 1 .gitignore)" ] && echo >> .gitignore
+  local agregue=0
+  for f in "${IGNORAR[@]}"; do
+    grep -qxF -- "$f" .gitignore 2>/dev/null || { printf '%s\n' "$f" >> .gitignore; agregue=1; }
+  done
+  [ "$agregue" = 1 ] && creados+=(.gitignore)
+  for f in PLAN.md FORMA.md; do
+    [ -f "$f" ] || { cp "$AGENTES/plantillas/$f" .; creados+=("$f"); }
+  done
+  for f in gate.sh _arquitectura.py pre-deploy.sh; do
+    [ -f "scripts/$f" ] || { cp "$AGENTES/plantillas/$f" scripts/; creados+=("scripts/$f"); }
+  done
+  if [ ! -f scripts/correr-suite.sh ]; then
+    cp "$AGENTES/plantillas/correr-suite-sin-declarar.sh" scripts/correr-suite.sh
+    creados+=(scripts/correr-suite.sh)
   fi
+  [ -f AGENTS.md ] || { cp "$AGENTES/AGENTS.md" .; creados+=(AGENTS.md); }
+  [ "${#creados[@]}" -gt 0 ] || return 0
+  git add -- "${creados[@]}" && git -c user.name="${GIT_AUTHOR_NAME:-metodo}" \
+    -c user.email="${GIT_AUTHOR_EMAIL:-metodo@local}" commit -qm "Esqueleto del proyecto (metodo)" \
+    -- "${creados[@]}" && echo "· armé el esqueleto del proyecto (${#creados[@]} archivo(s)) y lo commiteé"
 }
 
 corriendo() {  # <paso> → 0 si hay uno vivo
@@ -189,13 +222,23 @@ avisar() {  # <paso> <texto>
 # Copia la salida al log tal cual y avisa en los hitos: etapa que arranca, etapa completa, todo
 # verde, y el PRIMER rojo de cada etapa (los siguientes suelen ser el mismo contado de nuevo).
 filtrar_hitos() {  # <paso> <log>
-  local l rojo=0
+  local l rojo=0 k1="${COLABHIVE_API_KEY:-}" k2=""
+  [ -r "$CLAVE_NVIDIA" ] && k2="$(tr -d '[:space:]' < "$CLAVE_NVIDIA")"
   while IFS= read -r l || [ -n "$l" ]; do
+    # Una clave que un hijo imprima (un 401 con el encabezado, un `set -x`) no llega al log, ni a
+    # los avisos, ni a la pantalla de `metodo estado`: se tapa el valor literal.
+    [ "${#k1}" -ge 8 ] && l="${l//"$k1"/[clave]}"
+    [ "${#k2}" -ge 8 ] && l="${l//"$k2"/[clave]}"
     printf '%s\n' "$l" >> "$2"
+    # Los hitos van con hasta DOS espacios de sangría: así los imprime correr-todo («  ✗ T01:
+    # punto muerto…»); los de más sangría son detalle. Con sólo el `✗` al margen, el punto muerto
+    # de la primera corrida real (2026-12-21) no se avisaba: salía «ETAPA 1/5» y nada más.
     case "$l" in
       "══════ ETAPA "*) rojo=0; avisar "$1" "${l#══════ }" ;;
-      "✓ etapa "*|"══ Todas"*|"✓ G0"*|"✓ plan"*) avisar "$1" "$l" ;;
-      "✗ "*) [ "$rojo" = 0 ] && avisar "$1" "$l"; rojo=1 ;;
+      "✓ etapa "*|"══ Todas"*|"✓ G0"*|"✓ plan"*|"  ✓ corredor verificado"*) avisar "$1" "${l#  }" ;;
+      "⏸"*) avisar "$1" "$l" ;;
+      "✗ "*"punto muerto"*|"  ✗ "*"punto muerto"*) avisar "$1" "${l#  }"; rojo=1 ;;
+      "✗ "*|"  ✗ "*) [ "$rojo" = 0 ] && avisar "$1" "${l#  }"; rojo=1 ;;
     esac
   done
 }
@@ -217,6 +260,9 @@ en_fondo() {  # <paso> <guion bash>
   ( env "${vars[@]}" bash -c "$guion" < /dev/null 2>&1 | filtrar_hitos "$paso" ".metodo/$paso.log"
     rc="${PIPESTATUS[0]}"
     if [ "$rc" = 0 ]; then avisar "$paso" "terminó bien"; else avisar "$paso" "terminó con error (código $rc): metodo estado"; fi
+    # Sin esto el .pid quedaba para siempre, y cuando el sistema reusa ese número `kill -0`
+    # dice que sigue vivo: «ya está corriendo» y no se relanza nunca más.
+    rm -f ".metodo/$paso.pid"
   ) > /dev/null 2>&1 &
   echo $! > ".metodo/$paso.pid"
   echo "· $paso lanzado en segundo plano (pid $!). Log: .metodo/$paso.log"
@@ -240,6 +286,7 @@ case "${1:-abrir}" in
   abrir|-*)
     [ "${1:-}" = abrir ] && shift
     credencial_presente || exit 1
+    avisar_si_hermanas_en_home
     armar_si_falta
     preparar_config || exit 1
     if [ "${METODO_SECO:-0}" = 1 ]; then
@@ -249,14 +296,18 @@ case "${1:-abrir}" in
     # La búsqueda web (Exa, la que trae OpenCode, sin clave) sólo en la conversación: sirve para
     # investigar antes de escribir el encargo. Las corridas no la heredan: un ejecutor que busca en
     # la web está fuera del alcance de su tarea.
-    exec env OPENCODE_CONFIG="$CONFIG" AGENTES="$AGENTES" OPENCODE_ENABLE_EXA="${OPENCODE_ENABLE_EXA:-1}" \
+    # CONFIG_OC también: si algo de la sesión corre sync_limits o warm.sh, que lean y escriban la
+    # copia y no la global.
+    exec env OPENCODE_CONFIG="$CONFIG" CONFIG_OC="$CONFIG" AGENTES="$AGENTES" OPENCODE_ENABLE_EXA="${OPENCODE_ENABLE_EXA:-1}" \
       opencode --agent metodo "$@" ;;
   planificar)
     credencial_presente || exit 1
     armar_si_falta
     [ -s OBJETIVO.md ] || { echo "✗ falta OBJETIVO.md: el encargo es lo primero" >&2; exit 1; }
     preparar_config || exit 1
-    guion="bash $(printf '%q' "$AGENTES/scripts/planificar.sh")"
+    # Primero el corredor de tests, para el stack del encargo; sin él no se planifica: el plan
+    # nombra sus tests con la forma que el corredor declara.
+    guion="bash $(printf '%q' "$AGENTES/scripts/declarar-corredor.sh") && bash $(printf '%q' "$AGENTES/scripts/planificar.sh")"
     if [ "$PROVEEDOR" = colabhive ]; then
       # Calentar y sincronizar ANTES: planificar.sh sondea la plataforma con un tope corto, y un
       # modelo frío se come ese tope y la corrida dice «la plataforma no responde» con la

@@ -319,6 +319,49 @@ if [ "$RECONOCIDO" = "0" ]; then
   AGENTE="ejecutor"
 fi
 
+
+# ¿El archivo de test declara el grupo? <dir del proyecto> <archivo> <grupo>
+# Si el corredor del proyecto DECLARA su forma (`correr-suite.sh --forma`), manda su regex del
+# agrupador. Si no la declara —los corredores de antes del 2026-12-21—, la tabla por extensión de
+# siempre. Una sola función: eran dos copias de la misma tabla, y el día que se arregló una
+# (vitest), la otra siguió reescribiendo tests que ya estaban bien.
+declara_grupo() {
+  local dir="$1" archivo="$2" grupo="$3" agr pat
+  [ -f "$archivo" ] || return 1
+  grep -q -- "$grupo" "$archivo" 2>/dev/null || return 1
+  agr="$(cd "$dir" 2>/dev/null && bash scripts/correr-suite.sh --forma 2>/dev/null | sed -n 's/^agrupador=//p' | head -1)"
+  case "$agr" in
+    *"{GRUPO}"*) grep -qE -- "${agr//\{GRUPO\}/$grupo}" "$archivo" 2>/dev/null; return ;;
+  esac
+  case "$archivo" in
+    *.py)                                      pat="class $grupo" ;;
+    *.test.ts|*.test.tsx|*.test.js|*.test.jsx) pat="describe" ;;
+    *)                                         pat="$grupo" ;;
+  esac
+  grep -q -- "$pat" "$archivo" 2>/dev/null
+}
+
+# Cómo se declara el grupo, en palabras para el pedido del agente: la forma del corredor si la
+# declara (con sus notas: cómo cargan los tests el código), y si no la tabla de siempre.
+como_se_declara() {  # <dir del proyecto> <grupo>
+  local forma agr notas
+  forma="$(cd "$1" 2>/dev/null && bash scripts/correr-suite.sh --forma 2>/dev/null)"
+  agr="$(printf '%s\n' "$forma" | sed -n 's/^agrupador=//p' | head -1)"
+  case "$agr" in
+    *"{GRUPO}"*)
+      notas="$(printf '%s\n' "$forma" | sed -n 's/^nota=//p' | tr '\n' ' ')"
+      printf 'el corredor del proyecto encuentra el grupo con el regex «%s»%s' "${agr//\{GRUPO\}/$2}" "${notas:+; notas del corredor: $notas}" ;;
+    *) printf 'en .py, `class %s`; en .test.ts, un describe con ese nombre' "$2" ;;
+  esac
+}
+
+# El regex con que el corredor declara el grupo, para decírselo al agente; vacío si no declara.
+regex_del_grupo() {  # <dir del proyecto> <grupo>
+  local agr
+  agr="$(cd "$1" 2>/dev/null && bash scripts/correr-suite.sh --forma 2>/dev/null | sed -n 's/^agrupador=//p' | head -1)"
+  case "$agr" in *"{GRUPO}"*) printf '%s' "${agr//\{GRUPO\}/$2}" ;; esac
+}
+
 for id in "$@"; do
   # La marca de plataforma es de ESTA corrida: una que quedó de antes haría pasar un rechazo de
   # verdad por corte de plataforma.
@@ -341,11 +384,6 @@ for id in "$@"; do
   # Cómo se declara el agrupador depende del lenguaje, igual que más abajo. Con la forma
   # Python hardcodeada acá, un `.test.ts` que YA estaba bien en el tronco se reescribía en
   # cada corrida — contra la regla del propio método, «reescribir lo que pasa lo empeora»—.
-  case "$ruta" in
-    *.py)                                      YA="class $clase" ;;
-    *.test.ts|*.test.tsx|*.test.js|*.test.jsx) YA="describe" ;;
-    *)                                         YA="$clase" ;;
-  esac
   # La excepción es la VUELTA al arquitecto (U03 [C5] del plan de unificación): el ejecutor quedó
   # rojo sólo por mutantes vivos y `correr-todo.sh` le pide al arquitecto que revise su test.
   # Ahí el test existe a propósito, y se reescribe con el motivo.
@@ -353,8 +391,7 @@ for id in "$@"; do
   [ "${REESCRIBIR_TESTS:-0}" = "1" ] && [ "$AUTOR_TESTS" = "arquitecto" ] && VUELTA=1
   # El modelo es por tarea: el registro (`modelo_del_tester`) y el log nombran al que corrió.
   MODELO_ARQ="$MODELO_ARQ_PASADA"; [ "$VUELTA" = 1 ] && MODELO_ARQ="$MODELO_ARQ_VUELTA"
-  if [ "$VUELTA" = 0 ] && [ -f "$BASE/$ruta" ] && grep -q "$YA" "$BASE/$ruta" 2>/dev/null \
-     && grep -q "$clase" "$BASE/$ruta" 2>/dev/null; then
+  if [ "$VUELTA" = 0 ] && declara_grupo "$BASE" "$BASE/$ruta" "$clase"; then
     echo "· $id: $ruta ya declara $clase — no se toca (reescribir lo que pasa lo empeora)"
     continue
   fi
@@ -611,7 +648,7 @@ for id in "$@"; do
       [ "$VUELTA" = 1 ] && PEDIDO_VUELTA="Tu test de esta tarea ya está en el tronco y el ejecutor lo pasó, pero el gate encontró mutantes vivos en su implementación: líneas que tu test ejecuta y no verifica. Lo que dijo el gate: $(printf '%s' "${MOTIVO_EXTERNO_TESTS:-}" | head -30 | cut -c1-200 | tr '\n' ' ') Resolvé CADA línea viva de una de estas dos formas, y ninguna otra: (a) si el contrato o tus decisiones piden esa conducta, agregá en el archivo de test de la tarea la aserción que la verifica (sin borrar las que hay); (b) si no la piden, agregá en «## Decisiones del arquitecto» la línea «- Sobra: <archivo>:<línea> — <por qué el contrato no la pide>», y el ejecutor la va a poder sacar. Reescribir sólo la implementación de referencia no resuelve nada: el test y el enunciado quedan iguales y la tarea sigue roja. "
       PEDIDO_DEL_AGENTE="${PEDIDO_VUELTA}${MOTIVO_TESTS:+Un intento anterior tuyo falló la validación así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto: $(printf '%s' "$DETALLE_TESTS" | head -45 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }Sos el arquitecto. Escribí los TESTS DE ACEPTACIÓN de la tarea $id (\`$ENUNCIADO_WT\`) antes de que exista su implementación: esta corrida es la que CREA los tests, y otro agente, un modelo chico, va a implementar contra tus tests sin poder cambiarlos.
 1. Leé el enunciado entero, AGENTS.md, el código y los tests. Si el enunciado deja algo ambiguo que un implementador podría resolver de dos formas, DECIDILO: agregá al final de \`$ENUNCIADO_WT\` una sección «## Decisiones del arquitecto» con cada decisión en una línea, y testeala. No cambies el texto que ya tiene el enunciado: sólo agregás al final. No repitas ahí cabeceras del enunciado (\`# T…\`, \`**Estado:**\`, \`**Depende de:**\`, \`**Archivos que podés tocar:**\`, \`## Tests\`). Una decisión precisa el contrato, no lo recorta: nada de «fuera de alcance» ni «no se verifica en esta tarea». No dejes requisitos sin verificar por ambiguos.
-2. Escribí $ruta con el agrupador $clase (en .py, \`class $clase\`; en .test.ts, un describe con ese nombre). Verificá cada ítem del contrato y de tus decisiones; cada test cita en su docstring el ítem. No exijas nada que ni el enunciado ni tus decisiones fijen (nombres internos, atributos, textos no dados). Tests sin cuelgues: timeouts y cierre de servidores. Tu test tiene que FALLAR con el código de hoy.${ORACULO_ESTADOS_TXT}
+2. Escribí $ruta con el agrupador $clase ($(como_se_declara "$BASE" "$clase")). Verificá cada ítem del contrato y de tus decisiones; cada test cita en su docstring el ítem. No exijas nada que ni el enunciado ni tus decisiones fijen (nombres internos, atributos, textos no dados). Tests sin cuelgues: timeouts y cierre de servidores. Tu test tiene que FALLAR con el código de hoy.${ORACULO_ESTADOS_TXT}
 3. Escribí una implementación de referencia en $ARCHIVOS_TAREA que pase tus tests. Es sólo para validarte: no se entrega. No toques otros archivos.
 4. Si un test de una tarea ANTERIOR contradice este enunciado (fija algo que esta tarea cambia a propósito), corregí ese assert en su archivo, sin borrar métodos, y anotá en tus decisiones el archivo y por qué. Nunca para tapar un bug de tu referencia. El implementador va a seguir tus DECISIONES, no tu referencia: un assert viejo que exige una estructura que tus decisiones reemplazan también es obsoleto aunque tu referencia lo cumpla, así que corregilo igual.
 5. Corré 'bash scripts/correr-suite.sh $ruta::$clase' y 'bash scripts/correr-suite.sh'. Los tests de otras tareas de esta etapa pueden estar rojos porque su implementación todavía no existe; lo que no puede aparecer con tu referencia es una falla NUEVA.
@@ -937,11 +974,9 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
   # ningún test de vitest podía pasar: en TypeScript el agrupador es `describe('X', ...)`.
   # Es la tercera vez hoy que aparece la misma forma —el método sabe de Python y supone que
   # todo es Python—, así que la condición se declara por extensión y no se adivina.
-  case "$ruta" in
-    *.py)                                 DECLARA="class $clase" ;;
-    *.test.ts|*.test.tsx|*.test.js|*.test.jsx) DECLARA="describe" ;;
-    *)                                    DECLARA="$clase" ;;
-  esac
+  # Cómo se declara "la clase" lo decide `declara_grupo` (arriba): la forma del corredor si la
+  # declara, y si no la tabla por extensión de siempre.
+  DECLARA_RE="$(regex_del_grupo "$wt/$PROYECTO" "$clase")"
   # Los imports, antes de correr nada. Un paquete que el proyecto no declara se tiene que
   # diagnosticar como eso: el agente de T04 usó `passlib` donde el plan cerró `hashlib.scrypt`
   # y el método lo informó como «el test no pasa ni con la implementación del propio agente»,
@@ -1150,9 +1185,7 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
   fi
 
   paso archivo_y_clase
-  if [ "$fallos" -eq 0 ] && { [ ! -f "$ruta" ] \
-       || ! grep -q "$DECLARA" "$ruta" 2>/dev/null \
-       || ! grep -q "$clase" "$ruta" 2>/dev/null; }; then
+  if [ "$fallos" -eq 0 ] && ! declara_grupo "$wt/$PROYECTO" "$ruta" "$clase"; then
     # T30. «IMPOSIBLE: <motivo>» es la salida que AGENTS.md (regla 7) le ofrece al agente, y
     # `correr-tarea.sh` la trata como veredicto propio. Esta etapa no la leía: el 2026-12-04,
     # en la criba del autor de tests, Luna contestó «IMPOSIBLE: PLAN.md deja sin resolver la
@@ -1165,7 +1198,8 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
       malo "el agente declaró la tarea imposible: ${IMPOSIBLE_DEL_AGENTE#IMPOSIBLE: }"
     else
       malo "no escribió $ruta declarando $clase"
-      echo "     En .py se espera «class ${clase}»; en .test.ts, un describe con ese nombre."
+      if [ -n "$DECLARA_RE" ]; then echo "     El corredor del proyecto declara el grupo con: $DECLARA_RE"
+      else echo "     En .py se espera «class ${clase}»; en .test.ts, un describe con ese nombre."; fi
     fi
   fi
 

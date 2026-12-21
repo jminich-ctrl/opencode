@@ -71,6 +71,7 @@ las mediciones en `research/findings.md`. Instalación de punta a punta en su RE
 ```
 plantillas/gate.sh        el juez: ocho pasos, decide si una tarea terminó
 plantillas/correr-suite.sh  cómo se corre TU suite (dos funciones que saben del corredor)
+plantillas/correr-suite-sin-declarar.sh  el corredor neutro: lo declara el arquitecto para tu stack
 plantillas/PLAN.md        plan de proyecto
 plantillas/TAREA.md       una tarea
 plantillas/AGENTS.md      las reglas que el agente lee
@@ -83,6 +84,7 @@ plantillas/opencode-metodo.json  la config de OpenCode que genera `scripts/metod
 plantillas/agente-metodo.md  el prompt del agente «metodo», el que conversa
 plantillas/opencode-avisos.js  el plugin que pasa los hitos de la corrida a la conversación
 scripts/metodo            la puerta conversacional: abre OpenCode y lanza cada paso
+scripts/declarar-corredor.sh  el arquitecto declara el corredor del stack; el método lo verifica
 scripts/correr-tarea.sh   lanza tareas, cada una en su worktree y en paralelo
 scripts/correr-plan.sh    lanza una etapa entera; saltea lo que ya está hecho
 scripts/estado.sh         en qué anda cada tarea
@@ -91,7 +93,7 @@ scripts/ensayo.sh         ensaya el pipeline ENTERO con un agente determinista, 
 ```
 
 > La lista tenía cinco entradas y **no incluía `gate.sh`**, que es la pieza que la idea en tres
-> líneas de arriba nombra: «la decide un comando». Son 16 plantillas, no 3.
+> líneas de arriba nombra: «la decide un comando». Son 17 plantillas, no 3.
 
 ## El ejemplo
 

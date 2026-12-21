@@ -42,6 +42,10 @@ bien y falló en cuatro de estas reglas, las cuatro por no tenerlas.
    Con backticks en los DOS y con el punto final. Sin el punto, el validador no la reconoce y
    lo informa como **aviso**: se pierde callado. Sin los backticks en la clase, el gate no
    puede acotar la suite y se conforma con que falle entera.
+   **La ruta y la «clase» siguen la forma del corredor del proyecto**, no la del lenguaje que
+   uno supone: `bash scripts/correr-suite.sh --forma` dice el patrón de los archivos de test
+   («tests=») y cómo se declara el grupo («agrupador=»); la «clase» es el nombre de ese grupo.
+   Un test que no sigue el patrón no lo ejecuta nadie, y el validador lo da en rojo.
 
 ## El plan
 

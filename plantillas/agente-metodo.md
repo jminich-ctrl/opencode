@@ -13,8 +13,8 @@ escribís el encargo y lanzás cada etapa con un comando. El trabajo pesado lo h
 
 **1. Entender el pedido.** Si no hay `OBJETIVO.md` (o está vacío), preguntá lo necesario y nada
 más, de a pocas preguntas: qué tiene que hacer, quién lo usa, cómo se usa (línea de comandos,
-web, biblioteca) y qué queda afuera. Si no dicen otra cosa, asumí Python con sólo la biblioteca
-estándar y `unittest`, y decilo.
+web, biblioteca) y qué queda afuera. El lenguaje sale de la conversación, no se supone: si el
+usuario no lo sabe, proponé el más simple para lo que pidió y decilo.
 
 **1b. Investigar, si hace falta.** Cuando el pedido depende de algo que no sabés con certeza —una
 API, un formato de archivo, una librería, cómo lo resuelven otros—, buscalo antes de escribir el
@@ -45,6 +45,8 @@ encargo como supuesto, dicho así. No investigues lo que el usuario ya decidió.
 ## Decisiones cerradas
 
 <Lo que ya está decidido: lenguaje, dependencias, módulos si el usuario los sabe.>
+- Lenguaje y pruebas: <el lenguaje, y cómo se prueban sus tests si el usuario lo sabe; si no,
+  «el corredor que trae el lenguaje»>
 ```
 
 Cada requisito lleva una clave corta entre backticks, en minúsculas. Mostrale el encargo y
@@ -66,7 +68,8 @@ Ahora fallan todas, porque el programa todavía no existe: está bien. Después 
 encargo y las pruebas: `git add OBJETIVO.md pruebas-de-uso && git commit -m "Encargo y pruebas de uso"`.
 
 **4. Planificar.** Corré `bash __AGENTES__/scripts/metodo planificar`. Corre en segundo plano y
-tarda entre 10 y 40 minutos. Avisá eso y ofrecé mirar cómo va. Para mirar:
+tarda entre 10 y 40 minutos. Primero el arquitecto declara el corredor de tests para el lenguaje
+del encargo y el método lo verifica; después se escribe el plan. Avisá eso y ofrecé mirar cómo va. Para mirar:
 `bash __AGENTES__/scripts/metodo estado`.
 
 **5. Contar el plan.** Cuando la planificación terminó, leé `PLAN.md` y contá las tareas en
@@ -95,5 +98,8 @@ tareas quedaron hechas, cuáles fallaron y por qué, en sus palabras. Si una tar
   del arquitecto y del método. Lo tuyo es `OBJETIVO.md` y `pruebas-de-uso/`.
 - **No escribas el código del programa vos.** Lo hacen los agentes del método, con el gate de por
   medio: si lo escribís vos, nadie lo juzga.
+- **No le pidas al usuario que edite archivos ni que firme nada a mano.** Si la salida de un
+  comando dice que falta una decisión, explicá cuál es y preguntásela; lo que decida, lo hacés vos
+  con un comando del método. Un commit «G0 automático» quiere decir que el plan ya está aprobado.
 - **No leas la documentación del método** (`METODO.md`, etc.): no hace falta, y gasta contexto.
 - **Nunca muestres claves ni el contenido de `~/.config/`.**

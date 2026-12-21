@@ -9,36 +9,51 @@
 //     Nunca mientras el agente está contestando: el aviso espera a que la sesión quede libre.
 //     METODO_AVISOS_AL_AGENTE=0 deja sólo los carteles.
 // Lo que ya estaba en el archivo al abrir no se avisa: eso lo cuenta `metodo estado`.
+//
+// La sesión destino es la del agente «metodo» que el usuario está usando: la última que recibió
+// un mensaje para ese agente. Los subagentes (la herramienta `task`) y las sesiones internas
+// también emiten «idle», y antes cualquiera de ellas se quedaba con el aviso (revisión G2, Qwen).
 import fs from "node:fs"
 import path from "node:path"
 
+const TOPE_LINEAS = 20
+
 export const AvisosDelMetodo = async ({ client, directory }) => {
   const archivo = path.join(directory, ".metodo", "avisos.log")
-  const tamano = () => { try { return fs.statSync(archivo).size } catch { return 0 } }
-  let leido = tamano()
+  const alAgente = process.env.METODO_AVISOS_AL_AGENTE !== "0"
+  const estado = () => { try { return fs.statSync(archivo) } catch { return null } }
+  const inicial = estado()
+  let leido = inicial ? inicial.size : 0
+  let inodo = inicial ? inicial.ino : null
   let sesion = null
   let quieta = false
-  const pendientes = []
+  let pendientes = []
 
   const leerNuevas = () => {
-    const t = tamano()
-    if (t < leido) leido = 0                       // el archivo se recreó
-    if (t === leido) return []
-    const fd = fs.openSync(archivo, "r")
+    let fd
+    try { fd = fs.openSync(archivo, "r") } catch { return [] }
     try {
-      const buf = Buffer.alloc(t - leido)
-      fs.readSync(fd, buf, 0, buf.length, leido)
-      const texto = buf.toString("utf8")
-      const corte = texto.lastIndexOf("\n")        // sólo líneas completas
-      if (corte < 0) return []
-      leido += Buffer.byteLength(texto.slice(0, corte + 1))
-      return texto.slice(0, corte).split("\n").filter(Boolean)
+      const st = fs.fstatSync(fd)                  // el tamaño del archivo que se abrió, no de otro
+      if (st.ino !== inodo || st.size < leido) { inodo = st.ino; leido = 0 }  // se recreó
+      if (st.size === leido) return []
+      const buf = Buffer.alloc(st.size - leido)
+      const n = fs.readSync(fd, buf, 0, buf.length, leido)
+      const datos = buf.subarray(0, n)
+      const corte = datos.lastIndexOf(0x0a)       // sólo líneas completas, cortadas por BYTES:
+      if (corte < 0) return []                     // medir el texto decodificado corre el offset
+      leido += corte + 1                           // con cualquier byte que no sea UTF-8
+      return datos.subarray(0, corte).toString("utf8").split("\n").filter(Boolean)
     } finally { fs.closeSync(fd) }
   }
 
   const pasarAlAgente = async () => {
-    if (process.env.METODO_AVISOS_AL_AGENTE === "0" || !sesion || !quieta || !pendientes.length) return
-    const lineas = pendientes.splice(0)
+    if (!alAgente || !sesion || !quieta || !pendientes.length) return
+    let lineas = pendientes
+    pendientes = []
+    if (lineas.length > TOPE_LINEAS) {
+      lineas = [`(…y ${lineas.length - TOPE_LINEAS} aviso(s) anteriores: metodo estado los resume)`,
+                ...lineas.slice(-TOPE_LINEAS)]
+    }
     quieta = false
     try {
       await client.session.promptAsync({
@@ -51,7 +66,11 @@ export const AvisosDelMetodo = async ({ client, directory }) => {
             "corré `metodo estado` antes de explicarlo. No lances nada nuevo sin preguntarle." }],
         },
       })
-    } catch { pendientes.unshift(...lineas); quieta = true }
+    } catch {
+      // Se reencola, pero la sesión NO se da por quieta: puede haber fallado justamente porque
+      // el usuario escribió. El próximo intento sale del próximo «idle» real, no del reloj.
+      pendientes = lineas.concat(pendientes).slice(-TOPE_LINEAS * 2)
+    }
   }
 
   const revisar = async () => {
@@ -64,27 +83,32 @@ export const AvisosDelMetodo = async ({ client, directory }) => {
           variant: l.includes("✗") || l.includes("error") ? "error" : "info",
         } })
       } catch { /* sin TUI (opencode run): el aviso igual queda para el agente */ }
-      pendientes.push(l)
+      if (alAgente) pendientes.push(l)
     }
     await pasarAlAgente()
   }
 
-  const seg = Number(process.env.METODO_AVISOS_SEG || 20)
-  const reloj = setInterval(() => { revisar() }, Math.max(5, seg) * 1000)
+  const n = Number(process.env.METODO_AVISOS_SEG)
+  const seg = Number.isFinite(n) && n > 0 ? Math.max(5, n) : 20
+  const reloj = setInterval(() => { revisar() }, seg * 1000)
   reloj.unref?.()
 
   return {
     event: async ({ event }) => {
       const p = event?.properties || {}
       const id = p.sessionID || p.info?.sessionID
-      if (event?.type === "session.idle" && id) { sesion = id; quieta = true; await pasarAlAgente() }
-      else if (event?.type === "session.status" && id) {
-        sesion = id
+      if (!id || id !== sesion) return              // sólo la sesión del agente «metodo»
+      if (event?.type === "session.idle") { quieta = true; await pasarAlAgente() }
+      else if (event?.type === "session.status") {
         quieta = p.status?.type === "idle"
         if (quieta) await pasarAlAgente()
       }
     },
-    "chat.message": async ({ sessionID }) => { if (sessionID) { sesion = sessionID; quieta = false } },
+    "chat.message": async ({ sessionID, agent }) => {
+      if (!sessionID || (agent && agent !== "metodo")) return
+      sesion = sessionID
+      quieta = false
+    },
     dispose: async () => clearInterval(reloj),
   }
 }
