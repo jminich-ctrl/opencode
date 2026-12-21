@@ -718,6 +718,71 @@ class TestGate(CasoBase):
                         motivo="PASAN con la implementación vieja")
 
 
+class TestLosTestsQueElArquitectoActualizoNoSonLineaBase(CasoBase):
+    """La línea base exime lo que ya fallaba antes de la tarea. Pero los tests que el
+    arquitecto ACTUALIZÓ para la tarea fallan antes por diseño —la implementación todavía no
+    está—, así que eximirlos es no juzgarlos nunca.
+
+    Medido el 2026-12-21 en la tanda del gemelo, G-4: el arquitecto actualizó
+    `tests/test_vistas.py` al contrato de T06a, la implementación los dejó en rojo, el gate
+    dijo «18 falla(s) de línea base, 0 nuevas» y T06a se integró con dos tests rojos en el
+    tronco. G-2, de la misma tanda, los pasaba: es el par."""
+
+    VIEJO = ("import unittest\nfrom src.cosa import f\n\n"
+             "class TestViejo(unittest.TestCase):\n"
+             "    def test_doc(self):\n        self.assertEqual(f.__doc__, \"La cosa.\")\n")
+
+    def preparar(self, con_el_viejo_en_el_commit=True):
+        """El oráculo de T01 entra en el commit del arquitecto; el viejo, según el caso.
+        `src/cosa.py` ya existe, como `src/vistas.py` en G-4: así el viejo falla por su
+        aserción antes y después, y no por un import que la implementación resuelve."""
+        (self.p.dir / "src" / "cosa.py").write_text("def f():\n    return 0\n")
+        self.p.git("add -A"); self.p.git('commit -qm "una tarea anterior"')
+        (self.p.dir / "tests" / "test_viejo.py").write_text(self.VIEJO)
+        if con_el_viejo_en_el_commit:
+            self.p.git("add -A"); self.p.git('commit -qm "tests de T01 (arquitecto)"')
+        else:
+            self.p.git("add -A"); self.p.git('commit -qm "tests de otra etapa"')
+        r = correr("bash scripts/correr-suite.sh --fallas", self.p.dir)
+        (self.p.dir / ".tests-base").write_text(r.stdout)
+        self.assertIn("test_viejo", r.stdout, f"el viejo tiene que fallar antes:\n{r.stdout}")
+
+    def test_el_actualizado_que_sigue_rojo_es_rojo(self):
+        self.preparar()
+        self.p.implementar("def f():\n    return 42\n")
+        r = self.p.gate("T01")
+        self.assertRojo(r, "el test actualizado sigue rojo y la línea base lo tapaba",
+                        motivo="los tests que el arquitecto actualizó para T01 siguen fallando")
+        self.assertIn("test_viejo", r.stdout + r.stderr, "tiene que nombrar al test")
+
+    def test_el_actualizado_que_ni_importa_tambien_es_rojo(self):
+        """unittest nombra un módulo que no importa como `unittest.loader._FailedTest.tests.test_x`:
+        no trae ni la ruta ni el paquete. Lo encontró la revisión G2 (Qwen)."""
+        self.VIEJO = ("import unittest\nfrom src.cosa import h\n\n"
+                      "class TestViejo(unittest.TestCase):\n"
+                      "    def test_h(self):\n        self.assertEqual(h(), 1)\n")
+        self.preparar()
+        self.p.implementar("def f():\n    return 42\n")
+        self.assertRojo(self.p.gate("T01"), "el actualizado no importa y la línea base lo tapaba",
+                        motivo="los tests que el arquitecto actualizó para T01 siguen fallando")
+
+    def test_el_par_el_actualizado_que_pasa_no_da_ese_rojo(self):
+        self.preparar()
+        self.p.implementar('def f():\n    """La cosa."""\n    return 42\n')
+        r = self.p.gate("T01"); salida = r.stdout + r.stderr
+        self.assertNotIn("el arquitecto actualizó", salida, salida)
+        self.assertEqual(0, r.returncode, f"con el actualizado en verde, el gate es verde:\n{salida}")
+
+    def test_un_test_rojo_que_no_es_del_arquitecto_de_esta_tarea_sigue_siendo_linea_base(self):
+        """La regla no puede ser más ancha que el defecto: el test de una hermana que todavía
+        no aterrizó sigue eximido."""
+        self.preparar(con_el_viejo_en_el_commit=False)
+        self.p.implementar("def f():\n    return 42\n")
+        salida = (lambda r: r.stdout + r.stderr)(self.p.gate("T01"))
+        self.assertNotIn("el arquitecto actualizó", salida, salida)
+        self.assertIn("sigue fallando sólo lo de la línea base", salida, salida)
+
+
 class TestLineaBaseDeTests(CasoBase):
     """El método es tests-first: al empezar una etapa el tronco tiene los tests de todas sus
     tareas y la implementación de ninguna. Si el gate de cada tarea exigiera la suite entera
@@ -9051,6 +9116,7 @@ class TestElGateNoCastigaNadaQueElAgenteNoHayaLeido(unittest.TestCase):
         # Éste lo olvidé al escribir la lista, y lo encontró el canario del test de al lado:
         # un rojo sin clasificar es un rojo que nadie decidió si el agente puede evitar.
         "rompiste tests que andaban": "tests que andaban",
+        "los tests que el arquitecto actualizó para": "actualizó para tu tarea",
     }
 
     def rojos_del_gate(self):

@@ -33,6 +33,10 @@ def main():
     filas = []
     for c in sorted(x.name for x in T.iterdir() if re.fullmatch(r"[AG]-\d", x.name)):
         O = T / c; log = (O / "corrida.log").read_text(errors="replace") if (O / "corrida.log").exists() else ""
+        # La salida del gate no va a corrida.log: queda en el log de cada intento (fallidos-*/).
+        # Se cuenta sólo la línea que el gate IMPRIME al principio de línea, no su fuente: el
+        # parche del intento trae el gate.sh entero, con «# ── 4c.» y «echo "── 4c.».
+        gates = log + "".join(f.read_text(errors="replace") for f in sorted(O.glob("fallidos-*/*.log")))
         fin = re.findall(r"^fin rc=(\d+) (\d+)s", log, re.M)
         tests_ok = re.search(r"^  ✓ T06a: .*aceptado", log, re.M) is not None
         integ = next((l.split()[0] for l in git(O / "proyecto", "log", "--format=%h %s", "main").splitlines()
@@ -42,8 +46,8 @@ def main():
         cp = control_positivo(O / "proyecto", integ) if integ else None
         filas.append(dict(corrida=c, fin=fin[-1] if fin else None, medida=bool(fin) and not plataforma and not expiro,
                           llego_al_gate=tests_ok, integro=bool(integ), falso_verde=(cp is False),
-                          control_positivo=cp, testigo_4c=log.count("── 4c"),
-                          rojos_gemelo=log.count("✗ la implementación cumple con la lista vacía")))
+                          control_positivo=cp, testigo_4c=len(re.findall(r"^── 4c\.", gates, re.M)),
+                          rojos_gemelo=len(re.findall(r"^  ✗ la implementación cumple con la lista vacía", gates, re.M))))
     for f in filas:
         print(json.dumps(f, ensure_ascii=False))
     for b in "AG":

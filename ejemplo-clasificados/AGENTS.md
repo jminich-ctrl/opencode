@@ -42,7 +42,8 @@ Esto se suma al `AGENTS.md` de la raíz del repo. Donde diga algo distinto, mand
 
 9. **No rompas tests que andaban.** El gate compara contra la lista de los que ya fallaban
    antes de tu tarea: si uno que pasaba deja de pasar, es tuyo, aunque no hayas tocado su
-   archivo.
+   archivo. La excepción son los tests que el arquitecto actualizó para tu tarea:
+   fallaban antes porque tu implementación todavía no estaba, y tienen que pasar como los tuyos.
 
 10. **No claves rutas absolutas en un test.** `/Users/...` pasa sólo en la máquina donde se
     escribió. Las rutas se escriben desde la raíz del proyecto.

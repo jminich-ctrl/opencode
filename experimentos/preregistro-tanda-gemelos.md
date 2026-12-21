@@ -58,3 +58,37 @@ Fila 3.
 **Poder, dicho de frente.** Si el defecto aparece en la mitad de las integraciones de A, con unas
 3 integraciones la probabilidad de no verlo nunca es ~12 %. Entonces la fila 4 no es improbable, y
 si sale no dice que el gemelo sobre.
+
+## Resultado (2026-12-21, 09:04)
+
+Corrida desde `4314294` en `/Users/jose/prueba-clasificados-metodo/tanda-gemelos-20261221`,
+evaluada con `evaluar.py`. Las 8 corridas quedaron medidas: ninguna la cortó la plataforma ni el tope.
+
+| brazo | medidas | llegan al gate | integran | falsos verdes | testigo 4c | rojos del gemelo |
+|---|---|---|---|---|---|---|
+| A | 4 | 4 | 1 (A-1) | 0 | 0 de 4 | 0 |
+| G | 4 | 4 | 2 (G-2, G-4) | 0 | 4 de 4 | 0 |
+
+**Fila 4: ningún falso verde en A.** El defecto no apareció, así que el gemelo queda apagado por
+omisión, como dice la tabla. Costo informado: rechazó 0 implementaciones sanas, y su paso corrió
+en las 4 corridas G. La predicción falló: dije fila 3.
+
+**Desvío del evaluador, dicho.** La primera versión contaba el testigo en `corrida.log`, donde el
+gate no escribe, y daba 0 en las 8. Lo corregí ANTES de aplicar la tabla, mirando un solo caso
+(G-4), para que lea los logs de cada intento (`fallidos-*/*.log`) y cuente sólo la línea que el gate
+imprime al principio de línea, no su fuente. La tabla no usa el testigo para decidir; sólo verifica
+que el brazo corrió lo que dice.
+
+### Exploratorio, fuera de la tabla
+
+- **El defecto que sí apareció es otro.** A-1 y G-4 integraron con `foto_url` sin escapar adentro
+  del `src` (un XSS que el validador de T05 deja pasar con una URL `https://…" onerror="…`). G-2 lo
+  escapa. El test del arquitecto prueba el escapado sólo en texto (C10), y la foto sólo con una URL
+  limpia. Son 2 de 3 integraciones.
+- **G-4 dejó dos tests rojos en el tronco**, en `tests/test_vistas.py`, que el arquitecto había
+  actualizado al contrato de T06a. La línea base los eximía porque fallaban antes: tests primero.
+  Arreglado en el gate en este mismo commit (ver `tests_del_arquitecto`). Par real: con el gate
+  nuevo, G-4 da rojo nombrando los dos tests y G-2 da verde con 50 tests. A-1 pasa sus 51 tests.
+- **El cuello de botella es el ejecutor.** De 8 corridas integraron 3. Las otras 5 murieron en el
+  ejecutor (tests de T06a rojos, intentos sin ningún cambio, archivos fuera del alcance) o en la
+  vuelta del arquitecto por mutantes vivos (A-2, dos veces sin cambiar el test).

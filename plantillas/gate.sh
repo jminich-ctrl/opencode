@@ -454,6 +454,27 @@ $nuevas
 FIN
 }
 
+# Los tests que el arquitecto escribió O ACTUALIZÓ para esta tarea: todo archivo de test del
+# commit «tests de TNN (arquitecto)», que es el único que escribe `escribir-tests.sh` al aceptar
+# el oráculo. Incluye el declarado y los viejos que corrigió (`VIEJOS`), por ejemplo cuando el
+# contrato manda reemplazar el HTML que fijaba una tarea anterior.
+#
+# Medido el 2026-12-21 (tanda del gemelo, G-4): el arquitecto actualizó `tests/test_vistas.py`
+# al contrato de T06a; esos tests fallaban antes de la implementación —tests primero— y la
+# línea base los guardó como «ya fallaban». La implementación los dejó en rojo, el gate dijo
+# «18 falla(s) de línea base, 0 nuevas», y T06a se integró con dos tests rojos en el tronco.
+# Un test que tenía que fallar antes no puede quedar exento por haber fallado antes.
+tests_del_arquitecto() {
+  [ -n "${TAREA:-}" ] || return 0
+  local sha
+  sha="$(git log --format='%H%x09%s' 2>/dev/null \
+    | awk -F'\t' -v s="tests de ${TAREA} (arquitecto)" '$2 == s { print $1; exit }')"
+  [ -n "$sha" ] || return 0
+  # `--relative`: rutas desde el proyecto, que puede vivir en un subdirectorio del repo.
+  git diff-tree --no-commit-id --name-only -r --relative "$sha" 2>/dev/null \
+    | grep -E '(^|/)(test_[^/]*\.py|[^/]*_test\.py|[^/]*\.(test|spec)\.[jt]sx?)$' || true
+}
+
 veredicto_con_linea_base() {
   local base_f ahora mios nuevas esperado ruta_t
   ahora="$(bash scripts/correr-suite.sh --fallas 2>/dev/null | sort -u)"
@@ -550,6 +571,29 @@ veredicto_con_linea_base() {
     [ -n "$PRIMER_ERROR" ] && echo "     por qué falla: $PRIMER_ERROR"
     return
   fi
+  # Los OTROS tests del oráculo de esta tarea —los que el arquitecto actualizó— se juzgan
+  # igual que los declarados, aunque estén en la línea base. Ver `tests_del_arquitecto`.
+  # Las tres formas de una falla: la ruta (pytest), el módulo con paquete entre paréntesis
+  # (unittest, anclado para que `tests.test_x` no case con `tests.test_xy`) y el módulo que ni
+  # importa (`unittest.loader._FailedTest.tests.test_x`). Leído con `read`, no con `for $(...)`: una
+  # ruta con espacios no se parte en dos.
+  local f_a mod_a actualizados="" n_arq=0
+  while IFS= read -r f_a; do
+    [ -n "$f_a" ] && [ "$f_a" != "$ruta_t" ] || continue
+    n_arq=$((n_arq + 1))
+    mod_a="$(printf '%s' "${f_a%.py}" | tr / .)"
+    actualizados="$actualizados$(printf '%s\n' "$ahora" \
+      | grep -F -e "$f_a" -e "($mod_a." -e "_FailedTest.$mod_a)" || true)
+"
+  done < <(tests_del_arquitecto)
+  actualizados="$(printf '%s' "$actualizados" | grep . | sort -u || true)"
+  if [ -n "$actualizados" ]; then
+    rojo "los tests que el arquitecto actualizó para $TAREA siguen fallando:"
+    printf '%s\n' "$actualizados" | head -5 | sed 's/^/     /'
+    echo "     Fallaban antes porque tu implementación todavía no estaba: son parte del oráculo"
+    echo "     de la tarea y tienen que pasar como los declarados (AGENTS.md, regla 9)."
+    return
+  fi
   if [ -n "$nuevas" ]; then
     # ¿Fallan por el ENTORNO o por el cambio? Esta rama acusaba sin distinguirlo, y la
     # diferencia entre dos muestras de la suite no es causal: todos los worktrees comparten
@@ -609,6 +653,7 @@ veredicto_con_linea_base() {
   if [ -n "$base_f" ]; then
     verde "los tests de $TAREA pasan; sigue fallando sólo lo de la línea base (tests-first)"
     testigo "$(printf '%s\n' "$base_f" | grep -c . ) falla(s) de línea base, 0 nuevas${ruta_t:+, y $ruta_t en verde}"
+    [ "$n_arq" -gt 0 ] && testigo "y $n_arq archivo(s) de test que el arquitecto actualizó para $TAREA, sin fallas"
   else
     verde "los tests de $TAREA pasan y nada más falla"
     testigo "${ruta_t:-la suite entera} contra una línea base vacía"
