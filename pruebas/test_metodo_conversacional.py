@@ -52,6 +52,16 @@ class TestLaPuertaConversacional(unittest.TestCase):
         self.assertEqual({"planificar", "correr", "estado"}, set(d["command"]))
         self.assertNotIn("__", texto, "quedó un marcador sin reemplazar en la config")
 
+    def test_un_modelo_pedido_que_la_plantilla_no_lista_se_declara_en_el_proveedor(self):
+        """OpenCode no corre un modelo que su proveedor no declara: METODO_MODELO_GRANDE servía
+        sólo para los dos modelos de la plantilla (2026-12-21, al cambiar el arquitecto)."""
+        r = correr(["config", "grande"], self.dir, **self.env,
+                   METODO_MODELO_GRANDE="nvidia/minimaxai/minimax-m3.1-flash")
+        self.assertEqual(0, r.returncode, r.stderr)
+        d = json.loads(pathlib.Path(r.stdout.strip()).read_text())
+        self.assertIn("minimaxai/minimax-m3.1-flash", d["provider"]["nvidia"]["models"])
+        self.assertIn("nvidia/nemotron-3.5-lightning-30b-a3b", d["provider"]["nvidia"]["models"])
+
     def test_el_prompt_generado_nombra_el_comando_con_su_ruta_real(self):
         ruta, texto = self.config()
         prompt = json.loads(texto)["agent"]["metodo"]["prompt"]

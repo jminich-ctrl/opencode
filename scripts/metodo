@@ -85,6 +85,13 @@ if proveedor == "nvidia":
     grande = grande or "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b"
     chico = chico or "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b"
     cfg = plantilla
+    # Un modelo pedido con METODO_MODELO_GRANDE/CHICO que la plantilla no lista se agrega al
+    # proveedor: OpenCode no corre un modelo que su proveedor no declara, y el override servía
+    # sólo para los dos que ya estaban (2026-12-21, al cambiar el arquitecto de T05).
+    modelos = cfg.setdefault("provider", {}).setdefault("nvidia", {}).setdefault("models", {})
+    for m in (grande, chico):
+        if m.startswith("nvidia/") and m[len("nvidia/"):] not in modelos:
+            modelos[m[len("nvidia/"):]] = {"name": m[len("nvidia/"):]}
 else:
     cfg = json.load(open(global_oc, encoding="utf-8"))
     agentes_g = cfg.get("agent") or {}
