@@ -1176,11 +1176,12 @@ if [ -n "${TAREA:-}" ] && [ "${GATE_GEMELOS:-}" = "1" ] && [ "${FALLOS:-0}" = "0
           1) N_G="$(printf '%s\n' "$SAL_G" | grep -c '^  \[C' || true)"
              # Un 1 sin ningún gemelo nombrado no es un veredicto: rojo igual, uno al menos (G2).
              [ "${N_G:-0}" -gt 0 ] || N_G=1
-             echo "  ✗ la implementación cumple con la lista vacía y no con elementos: $(printf '%s\n' "$SAL_G" | head -1)"
+             # Por `rojo`, para que el canario de la clasificación lo vea: es del agente (regla 16).
+             rojo "la implementación cumple con la lista vacía y no con elementos: $(printf '%s\n' "$SAL_G" | head -1)"
              printf '%s\n' "$SAL_G" | grep '^  \[C' | sed 's/^  /     /'
              echo "     Si el que está mal es el test —un helper que sólo anda con la lista vacía—, decilo"
-             echo "     en el resumen y no lo cambies: lo revisa el arquitecto."
-             FALLOS=$((FALLOS+${N_G:-1})) ;;
+             echo "     en el resumen y no lo cambies (AGENTS.md, regla 16)."
+             FALLOS=$((FALLOS+N_G-1)) ;;
           3) vacuo "gemelos de estado: no hay ninguno que armar" ;;
           *) rojo "gemelos de estado: no pude correrlos (código $RC_G)"
              printf '%s\n' "$SAL_G" | sed 's/^/     /' ;;

@@ -74,6 +74,12 @@ Reglas para los agentes que trabajan en este proyecto.
 15. **No dejes directorios vacíos.** Git no los versiona, así que el merge no se los lleva y
     el que integra se encuentra con un import que no existe.
 
+16. **Lo que el test pide con la lista vacía vale también con elementos.** Si el gate dice que tu
+    implementación cumple un ítem sólo con la lista vacía, es que lo pusiste en una sola rama —el
+    enlace, el formulario o el encabezado adentro de un `if not lista:`— y con elementos desaparece.
+    Sacalo de la rama. Si lo que está mal es el test (un helper que sólo anda sin elementos),
+    decilo en el resumen y no lo toques.
+
 ## Si te toca escribir los tests de una tarea
 
 Por omisión **no te toca**: los tests de aceptación los escribe el arquitecto antes de lanzar

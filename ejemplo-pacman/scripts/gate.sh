@@ -82,12 +82,16 @@ no hay suite reservada en *
 coherencia: no hay ningún módulo en * todavía*
 coherencia: la arquitectura requiere que * todavía no tiene ningún módulo*
 los imports: no hay archivos .py que cruzar
-las señales suprimidas: no hay archivos que revisar'
+las señales suprimidas: no hay archivos que revisar
+gemelos de estado: el test de la tarea no es Python
+gemelos de estado: no hay ninguno que armar'
 # El porqué de cada uno, en el mismo orden: integración no tiene alcance de tarea; sin archivos
 # cambiados no hay dónde buscar; sin implementación, o nueva, o ya en HEAD, no hay qué revertir;
 # sin .py o sin mutantes útiles no hay qué mutar; sin arquitectura ni suite reservada declaradas
 # no hay contra qué comparar; una capa sin módulos todavía no tiene imports que mirar; una tarea
-# sin .py no tiene imports que cruzar, ni una sin archivos revisables señales que buscar.
+# sin .py no tiene imports que cruzar, ni una sin archivos revisables señales que buscar; y el
+# gemelo de estado sólo sabe armar tests de Python, y sólo donde un ítem se pide con la lista
+# vacía y el test trae un literal de lista con que llenarla.
 es_vacio_legitimo() {
   local _p
   while IFS= read -r _p; do
@@ -1141,6 +1145,54 @@ if [ -n "${TAREA:-}" ] && [ "${FALLOS:-0}" = "0" ]; then
          printf '%s\n' "$SAL_M" | sed 's/^/     /' ;;
     esac
   fi
+fi
+
+# ── 4c. Gemelos de estado (sólo en modo tarea, con GATE_GEMELOS=1)
+#
+# Medido el 2026-12-20 (experimentos/preregistro-chequeo-estados.md). Los tests del arquitecto
+# piden casi todo lo de la página con la lista vacía, y en la fase 2 dos implementaciones que
+# pusieron el enlace «Publicar» sólo en la rama vacía pasaron el gate: falsos verdes que vio el
+# juez reservado. El gemelo copia cada método que pide un ítem sólo con la lista vacía, se la
+# llena con el literal de lista del mismo test, y lo corre contra la implementación. Sobre los 4
+# brazos de la fase 2 que integraron T06a dio rojo en los dos falsos verdes y en ninguno de los
+# dos sanos. Apagado por omisión hasta que una tanda decida.
+case "${GATE_GEMELOS:-}" in
+  ""|1) ;;
+  *) rojo "GATE_GEMELOS=«${GATE_GEMELOS}» no es un valor conocido (vacío o 1)" ;;
+esac
+if [ -n "${TAREA:-}" ] && [ "${GATE_GEMELOS:-}" = "1" ] && [ "${FALLOS:-0}" = "0" ]; then
+  echo "── 4c. ¿La implementación cumple con elementos lo que el test pide con la lista vacía?"
+  GEM="$(aux_del_metodo _gemelos.py || true)"
+  TAREA_MD="$(ls tareas/"${TAREA}"-*.md 2>/dev/null | head -1)"
+  if [ -z "$GEM" ]; then
+    rojo "falta scripts/_gemelos.py: no se puede armar el gemelo de estado"
+    echo "     Lo provee el método en scripts/_gemelos.py. Esto es del método, no del código juzgado."
+  elif [ -z "${RUTA_DECLARADA:-}" ] || [ ! -f "${RUTA_DECLARADA:-}" ] || [ -z "$TAREA_MD" ]; then
+    vacuo "gemelos de estado: la tarea no declara un test que exista"
+  else
+    case "$RUTA_DECLARADA" in
+      *.py)
+        SAL_G="$(PYTHONDONTWRITEBYTECODE=1 "$PY_PROYECTO" -B "$GEM" --correr "$TAREA_MD" "$RUTA_DECLARADA" 2>&1)"; RC_G=$?
+        case "$RC_G" in
+          0) verde "gemelos de estado: $(printf '%s\n' "$SAL_G" | head -1)" ;;
+          1) N_G="$(printf '%s\n' "$SAL_G" | grep -c '^  \[C' || true)"
+             # Un 1 sin ningún gemelo nombrado no es un veredicto: rojo igual, uno al menos (G2).
+             [ "${N_G:-0}" -gt 0 ] || N_G=1
+             # Por `rojo`, para que el canario de la clasificación lo vea: es del agente (regla 16).
+             rojo "la implementación cumple con la lista vacía y no con elementos: $(printf '%s\n' "$SAL_G" | head -1)"
+             printf '%s\n' "$SAL_G" | grep '^  \[C' | sed 's/^  /     /'
+             echo "     Si el que está mal es el test —un helper que sólo anda con la lista vacía—, decilo"
+             echo "     en el resumen y no lo cambies (AGENTS.md, regla 16)."
+             FALLOS=$((FALLOS+N_G-1)) ;;
+          3) vacuo "gemelos de estado: no hay ninguno que armar" ;;
+          *) rojo "gemelos de estado: no pude correrlos (código $RC_G)"
+             printf '%s\n' "$SAL_G" | sed 's/^/     /' ;;
+        esac ;;
+      *) vacuo "gemelos de estado: el test de la tarea no es Python" ;;
+    esac
+  fi
+elif [ -n "${TAREA:-}" ] && [ "${GATE_GEMELOS:-}" = "1" ]; then
+  echo "── 4c. gemelos de estado: no corren, ya hay $FALLOS rojo(s) antes"
 fi
 
 # ── 5. Coherencia (sólo en modo integración)

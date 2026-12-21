@@ -16,7 +16,8 @@ git -C "$PARTIDA" cat-file -e 28a1145 || { echo "no está la partida 28a1145"; e
 git -C "$PARTIDA" ls-tree -r --name-only 28a1145 | grep -q "test_vistas_catalogo" && { echo "la partida ya trae el test"; exit 1; }
 [ -e "$T" ] && { echo "$T ya existe"; exit 1; }
 mkdir -p "$T"
-ORDEN=$(python3 -c "import random; r=random.Random($SEMILLA); x=['P0-1','P0-2','P0-3','P0-4','P1-1','P1-2','P1-3','P1-4']; r.shuffle(x); print(' '.join(x))")
+CORRIDAS="${CORRIDAS:-P0-1 P0-2 P0-3 P0-4 P1-1 P1-2 P1-3 P1-4}"
+ORDEN=$(python3 -c "import random, sys; r=random.Random($SEMILLA); x=sys.argv[1:]; r.shuffle(x); print(' '.join(x))" $CORRIDAS)
 { echo "semilla $SEMILLA; orden $ORDEN; de a $PARALELO"; echo "arquitecto $M"; echo "AG $(git -C "$AG" rev-parse HEAD)"; date; } > "$T/registro.txt"
 for c in $ORDEN; do
   O="$T/$c"; mkdir -p "$O"

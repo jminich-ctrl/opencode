@@ -9010,6 +9010,11 @@ class TestElGateNoCastigaNadaQueElAgenteNoHayaLeido(unittest.TestCase):
         "⊘ no declarado como legítimo",
         # El mismo caso por otra puerta: el auxiliar salió con un código que no es 0, 1 ni 2.
         "las señales suprimidas: scripts/_suprimidas.py no pudo correr",
+        # Paso 4c (gemelo de estado): la errata del interruptor, el auxiliar que provee el método
+        # y el auxiliar que no pudo correr son del instrumento, no de la implementación.
+        "GATE_GEMELOS=«",
+        "falta scripts/_gemelos.py",
+        "gemelos de estado: no pude correrlos",
     )
 
     # Rojos que SÍ le cobran algo al agente → tiene que estar escrito donde el agente lee.
@@ -9019,6 +9024,7 @@ class TestElGateNoCastigaNadaQueElAgenteNoHayaLeido(unittest.TestCase):
     # El patrón es lo que se exige encontrar en AGENTS.md, no la frase del gate: lo que se
     # mide es que la regla ESTÉ, no que esté con las mismas palabras.
     DEL_AGENTE = {
+        "la implementación cumple con la lista vacía y no con elementos": "sólo con la lista vacía",
         "archivos fuera del alcance": "fuera de los declarados",
         "tocó archivos intocables": "No toques un test",
         "no hay ningún cambio": "no digas que terminaste",
