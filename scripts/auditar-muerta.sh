@@ -81,7 +81,12 @@ if ! copiar | ( cd "$copia" && tar -xf - ); then
 fi
 [ -f "$log" ] && { parte_del_agente "$log" | tail -120 > "$intentos/.intento-agente.txt"
                    parte_del_gate "$log" | tail -80 > "$intentos/.intento-gate.txt"
-                   cp "$intentos"/.intento-*.txt "$copia/"; }
+                   :; }
+# La forma del corredor, ya calculada: el auditor no tiene bash (medido el 2026-12-21: el pedido
+# le decía «mirá correr-suite.sh --forma», el modelo insistió en ejecutarlo y OpenCode cortó la
+# sesión por bucle, dos vueltas seguidas, sin veredicto).
+( cd "$dir" && bash scripts/correr-suite.sh --forma ) > "$intentos/.intento-forma.txt" 2>&1 || true
+cp "$intentos"/.intento-*.txt "$copia/" 2>/dev/null
 rel_enunciado="tareas/$(basename "$enunciado")"
 
 # $1 = ARCHIVO con la salida del agente (no el texto: `opencode run` con sus trazas puede pasar
@@ -129,19 +134,19 @@ for c in ev:
     norma = lambda x: re.sub(r"\s+", " ", x).strip()
     if norma(m.group(3)) not in norma(lineas[int(m.group(2)) - 1]):
         print(f"✗ la línea {m.group(2)} de {m.group(1)} no dice «{m.group(3)[:60]}»"); sys.exit(1)
-    rel = m.group(1).lstrip("./")
-    if rel.startswith(("scripts/", ".intento-gate.txt")) or rel in ("AGENTS.md", "FORMA.md"):
+    rel = m.group(1)[2:] if m.group(1).startswith("./") else m.group(1)   # el prefijo, no los caracteres: lstrip("./") le sacaba el punto a .intento-gate.txt
+    if rel.startswith(("scripts/", ".intento-gate.txt", ".intento-forma.txt")) or rel in ("AGENTS.md", "FORMA.md"):
         del_metodo += 1
 # «metodo» acusa al método: exige al menos una cita de un archivo del método (G2 de Qwen).
 if d["veredicto"] == "metodo" and not del_metodo:
-    print("✗ el veredicto «metodo» necesita al menos una evidencia en scripts/, AGENTS.md, FORMA.md o .intento-gate.txt"); sys.exit(1)
+    print("✗ el veredicto «metodo» necesita al menos una evidencia en scripts/, AGENTS.md, FORMA.md, .intento-gate.txt o .intento-forma.txt"); sys.exit(1)
 print(json.dumps(d, ensure_ascii=False))
 PY
 }
 
 pedido="La tarea $t quedó en PUNTO MUERTO: falló dos veces por lo mismo. Tu trabajo es diagnosticar por qué, no arreglarla: no modifiques ningún archivo.
 La huella de la falla: ${huella:-(sin huella)}
-Leé: el enunciado ${rel_enunciado}, los tests que nombra, lo que hizo el agente en el último intento (.intento-agente.txt) y lo que dijo el gate (.intento-gate.txt). Mirá también scripts/correr-suite.sh --forma si el problema es de qué tests se corren.
+Sólo podés LEER (read, grep, glob): no tenés bash ni hace falta ejecutar nada. Leé: el enunciado ${rel_enunciado}, los tests que nombra, lo que hizo el agente en el último intento (.intento-agente.txt), lo que dijo el gate (.intento-gate.txt) y la forma del corredor, ya calculada (.intento-forma.txt). Los archivos están en esta carpeta: no leas rutas fuera de ella.
 Elegí UN veredicto:
 - plan: el enunciado o el plan piden algo contradictorio, imposible, o que el método no puede verificar.
 - test: los tests de aceptación están mal (no corresponden al enunciado, o no pueden pasar con una implementación correcta).
@@ -149,7 +154,7 @@ Elegí UN veredicto:
 - metodo: lo que traba es un script o una plantilla del método, no esta tarea.
 Tu respuesta TERMINA con una sola línea, con el JSON en una línea:
 AUDITORIA: {\"veredicto\": \"…\", \"informe\": \"qué pasó y qué habría que cambiar, de 80 a 4000 caracteres\", \"evidencia\": [\"ruta/relativa:línea: fragmento copiado de esa línea\", …]}
-Cada evidencia es un archivo de esta carpeta, un número de línea que existe y un fragmento (8 caracteres o más) copiado de esa línea; se verifican. Con «metodo», al menos una cita tiene que ser de scripts/, AGENTS.md, FORMA.md o .intento-gate.txt."
+Cada evidencia es un archivo de esta carpeta, un número de línea que existe y un fragmento (8 caracteres o más) copiado de esa línea; se verifican. Con «metodo», al menos una cita tiene que ser de scripts/, AGENTS.md, FORMA.md, .intento-gate.txt o .intento-forma.txt."
 
 mkdir -p "$BASE/.metodo/auditorias" || { echo "      ⊘ auditoría de $t: no pude crear .metodo/auditorias"; exit 2; }
 alog="$BASE/.metodo/auditorias/$t.log"

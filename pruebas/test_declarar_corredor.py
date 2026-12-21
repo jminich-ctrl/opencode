@@ -107,7 +107,7 @@ class TestElMismoVerificadorParaStacksDistintos(_Proyecto):
         self.node(); self.commitear()
         r = self.verificar()
         self.assertEqual(0, r.returncode, r.stdout + r.stderr)
-        self.assertRegex(r.stdout, r"✓ corredor verificado: 13 chequeos")
+        self.assertRegex(r.stdout, r"✓ corredor verificado: 14 chequeos")
         self.assertIn("tests=tests/*.test.js", r.stdout)
 
     def test_la_plantilla_de_python_tambien_se_acepta(self):
@@ -174,6 +174,29 @@ class TestUnCorredorRotoSeRechazaPorSuMotivo(_Proyecto):
                         '  case "${1:-}" in *muestra-falla*) return 1 ;; esac\n  [ -n "${1:-}" ] && return 0\n'
                         '  local sel="${1:-}"')
         self.assertIn("el grupo que falla es rojo", sal)
+
+    def test_el_selector_imposible_se_pregunta_tambien_con_tests_en_la_suite(self):
+        """Medido el 2026-12-21 en un proyecto JS real: el corredor del arquitecto cortaba con
+        «no hay tests» antes de mirar el selector, así que con la suite VACÍA el selector
+        imposible daba 2 y pasaba; con tests en la suite le pasaba el archivo inexistente a
+        `node --test`, que da 1. El gate lo calibra con tests: punto muerto de T01 dos veces
+        por un defecto del corredor que la declaración había dado por bueno."""
+        # Las dos cosas del corredor real: corta con «no hay tests» ANTES de mirar el selector, y
+        # su «no corrió nada» exige que el runner haya impreso el resumen —un archivo inexistente
+        # no lo imprime («Could not find …»), así que cae en «rojo».
+        roto = (NODE_FUNCIONES
+                .replace('    [ -f "$f" ] || return 9\n', '')
+                .replace('  if [ -z "$sel" ]; then\n',
+                         '  ls tests/*.test.js >/dev/null 2>&1 || return 9\n  if [ -z "$sel" ]; then\n', 1)
+                .replace('  [ "${pass:-0}" = 0 ] && [ "${fail:-0}" = 0 ] && return 9\n',
+                         '  [ -n "$pass" ] && [ "$pass" = 0 ] && [ "${fail:-0}" = 0 ] && return 9\n'))
+        self.assertNotEqual(roto, NODE_FUNCIONES)
+        self.node(roto); self.commitear()
+        r = self.verificar()
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("un selector que no existe tampoco es rojo con tests en la suite", r.stdout)
+        # Y dice qué pide el contrato: el arquitecto real repitió tres veces el rojo sin saberlo.
+        self.assertIn("→ «no corrió ningún test»", r.stdout)
 
     def test_un_corredor_que_adivina_por_la_letra_final_del_nombre(self):
         """Auditoría del juez (2026-12-21): los nombres al azar compartían prefijo y terminaban en
@@ -242,6 +265,15 @@ class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
         self.assertEqual(3, len(self.contador.read_text().splitlines()), "3 intentos")
         self.assertIn("✗ el corredor no quedó declarado en 3 intentos", r.stdout)
         self.assertEqual("", self.git("status", "--porcelain"), "nada a medias")
+
+    def test_el_pedido_no_da_por_hecho_que_el_agente_tiene_bash(self):
+        """Medido el 2026-12-21: el agente arquitecto no tiene bash y el pedido le decía
+        «comprobalo con bash» y «corré vos mismo»: 16 llamadas inválidas en tres intentos y
+        ningún cambio al corredor. La verificación la corre el método."""
+        s = DECLARAR.read_text()
+        self.assertNotIn("comprobalo con bash", s)
+        self.assertNotIn("Antes de terminar, corré vos mismo", s)
+        self.assertIn("si no lo tenés, no lo busques ni lo intentes", s)
 
     def test_un_corredor_ya_verificado_no_llama_a_nadie(self):
         shutil.copy(self.fix / "correr-suite.sh", self.dir / "scripts" / "correr-suite.sh")

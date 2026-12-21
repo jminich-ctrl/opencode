@@ -404,6 +404,12 @@ for etapa in "${ETAPAS[@]}"; do
   [ "${SOLO_UNA:-0}" = "1" ] && break
 done
 
+# Con SOLO_UNA el bucle cortó después de UNA etapa: «todas en verde» era falso, y como aviso
+# llegaba a la conversación en medio de la corrida (2026-12-21, tras T01 de cinco etapas).
+if [ "${SOLO_UNA:-0}" = "1" ]; then
+  echo "══ Etapa ${n} en verde (se pidió una sola: SOLO_UNA=1)."
+  exit 0
+fi
 echo "══ Todas las etapas en verde."
 echo "Lo que sigue:"
 echo "  1. G2 — leer los diffs (bash $AQUI/estado.sh te dice qué ramas hay)"

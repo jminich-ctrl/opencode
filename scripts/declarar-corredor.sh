@@ -86,6 +86,14 @@ verificar() {
     case "|$quiero|" in *"|$c|"*) return 0 ;; esac
     echo "  ✗ $que: \`correr-suite.sh $*\` salió $c, el contrato pide $quiero"
     printf '%s\n' "$r" | tail -4 | sed 's/^/       │ /'
+    # Qué pide el contrato para ese código, en términos del contrato y no de un stack. El
+    # arquitecto real repitió tres veces el mismo rojo con sólo «salió 1, el contrato pide 2|3»
+    # y sin poder correr nada (su agente no tiene bash): le faltaba saber QUÉ significa el 2.
+    case "$quiero" in
+      2|"2|3") echo "       → «no corrió ningún test» (suite vacía, archivo o grupo que no existe, filtro sin coincidencias) es 2: correr_suite devuelve 9 y la plantilla lo traduce. Miralo ANTES de llamar al runner (¿existe el archivo del selector?) y también en su salida, con la suite vacía Y con tests en ella." ;;
+      0) echo "       → verde: lo seleccionado corrió y pasó entero → 0." ;;
+      1) echo "       → rojo: lo seleccionado corrió y algo falló → 1." ;;
+    esac
     fallos=1
   }
   esperar 2 "con la suite vacía no corrió nada"
@@ -96,6 +104,11 @@ verificar() {
   esperar 0 "el archivo de la muestra que pasa es verde" "$p_rel"
   esperar 0 "su grupo es verde" "$p_rel::MuestraQuePasa"
   esperar 2 "un grupo que no existe no corrió nada (muchos corredores dan 0 con un filtro vacío)" "$p_rel::GrupoQueNoExiste$$"
+  # Y el selector imposible OTRA VEZ, ahora con tests en la suite: es como lo pregunta el gate
+  # (_corredor.sh). Con la suite vacía, un corredor que corta con «no hay tests» antes de mirar
+  # el selector contestaba 2 y pasaba; con tests, le pasaba el archivo inexistente al runner y
+  # daba 1. Medido el 2026-12-21: punto muerto de T01 dos veces por eso (auditoría del juez).
+  esperar "2|3" "un selector que no existe tampoco es rojo con tests en la suite" "tests/__no_existe_$$__::__Nada__"
   cp "$BASE/$muestra_f" "$C/$f_rel"
   esperar 1 "con la muestra que falla, la suite es roja"
   esperar 1 "el grupo que falla es rojo" "$f_rel::MuestraQueFalla"
@@ -148,7 +161,7 @@ for intento in $(seq 1 "$INTENTOS"); do
 1. En ${CS}, escribí para este stack las TRES funciones correr_suite, fallas y forma (marcadas «DECLARAR» o «ADAPTAR»; si forma no existe, agregala con esa forma: imprime «tests=<patrón glob>» y «agrupador=<regex grep -E con {GRUPO}>»: el agrupador se aplica al CÓDIGO FUENTE del archivo de test, no a la salida del corredor, y va sin comillas alrededor). Lo demás del archivo no se toca. Leé sus comentarios: ahí está el contrato de códigos.
 2. Escribí dos muestras en scripts/corredor/: muestra-pasa.<ext> con un grupo llamado exactamente MuestraQuePasa que tiene un test que pasa, y muestra-falla.<ext> con un grupo MuestraQueFalla cuyo test falla. Las muestras no usan el código del producto. El método las copia con otros nombres, siguiendo tu patrón «tests=», y te juzga con ellas.
 3. Si los tests de este stack necesitan cómo cargar el código del producto (por ejemplo funciones que viven dentro de un HTML), dejá ese cargador como archivo de soporte dentro de tests/, con un nombre que NO case con tu patrón de tests, y nombralo en una línea «nota=» que imprima forma. Las notas las lee el planificador.
-Sólo podés usar lo que ya está instalado en esta máquina (comprobalo con bash: \`command -v\`). No instales dependencias. No toques ningún otro archivo. Antes de terminar, corré vos mismo: bash ${CS} --forma, y bash ${CS} con una copia de cada muestra en tests/ (y borrala después)."
+Sólo podés usar lo que ya está instalado en esta máquina. No instales dependencias. No toques ningún otro archivo. La verificación la corre el método, no vos: si tenés bash podés probar antes (bash ${CS} --forma, y bash ${CS} con una copia de cada muestra en tests/, que borrás después); si no lo tenés, no lo busques ni lo intentes —el método te devuelve lo que encontró, chequeo por chequeo—. Para cambiar el archivo usá edit con un trozo copiado tal cual de lo que leíste, o reescribilo entero con write."
   if [ -n "$previo" ]; then
     pedido="$pedido
 Lo que la verificación encontró la última vez:

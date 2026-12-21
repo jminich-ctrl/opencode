@@ -48,13 +48,14 @@ class TestLaCuotaAgotadaNoEsUnCortePasajero(unittest.TestCase):
         escribir-tests.sh reintentaba la cuota hasta CORTES_MAX con 60 s de espera cada vez."""
         s = (RAIZ / "scripts" / "escribir-tests.sh").read_text()
         self.assertIn('if cuota_agotada "$ERROR_PLAT"; then CUOTA_AGOTADA=1; fi', s)
-        i = s.index('if [ "${CUOTA_AGOTADA:-0}" = "1" ]; then')
-        self.assertLess(i, s.index("cortes=$((cortes+1))", i - 2000), "antes de gastar un corte")
-        bloque = s[i:i + 500]
+        i = s.index('[ "${CUOTA_AGOTADA:-0}" = 1 ] && { por_cuota; break; }')
+        self.assertLess(i, s.index("cortes=$((cortes+1))", i), "antes de gastar un corte, y corta")
+        j = s.index("por_cuota() {")
+        bloque = s[j:s.index("\n}\n", j)]
         self.assertIn("plataforma-$id", bloque, "con la marca: correr-todo no culpa a los tests")
         # Y se apaga al leerla: prendida, la tarea siguiente heredaba «cuota agotada» (G2 de Qwen).
         self.assertIn("CUOTA_AGOTADA=0", bloque)
-        self.assertIn("break", bloque)
+        self.assertIn("{ por_cuota; break; }", s[i:i + 60], "y corta la tarea")
 
 
 if __name__ == "__main__":

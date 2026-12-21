@@ -4627,6 +4627,27 @@ class TestPrepararEntornoNoMienteConUnStackQueNoConoce(unittest.TestCase):
 
 
 
+    def test_sin_manifiesto_pero_con_el_corredor_declarado_no_es_un_no_pude(self):
+        """Un proyecto JS sin dependencias: no hay package.json, pero el corredor está declarado.
+        El ⊘ sumaba una «cosa sin verificar» falsa en cada etapa (2026-12-21); lo que falte lo
+        dice la calibración del gate. Y sigue sin decir «al día»: no preparó nada."""
+        proy = self.proyecto({"main.go": "package main\n",
+                              "scripts/correr-suite.sh":
+                                  '[ "${1:-}" = --forma ] && echo "tests=tests/*_test.go"\n'})
+        r = correr(f"bash {SCRIPTS}/preparar-entorno.sh", proy)
+        self.assertNotIn("⊘", r.stdout, r.stdout)
+        self.assertIn("no preparé nada", r.stdout)
+        self.assertIn("tests=tests/*_test.go", r.stdout)
+        self.assertNotIn("entorno al día", r.stdout)
+
+    def test_un_corredor_sin_declarar_sigue_siendo_un_no_pude(self):
+        """El par: un correr-suite.sh cuyo --forma no dice tests= (la plantilla sin declarar)."""
+        proy = self.proyecto({"main.go": "package main\n",
+                              "scripts/correr-suite.sh": 'exit 3\n'})
+        r = correr(f"bash {SCRIPTS}/preparar-entorno.sh", proy)
+        self.assertIn("⊘ no reconocí el stack", r.stdout, r.stdout)
+
+
 class TestTodoWorktreeJuzgadoTieneEntorno(unittest.TestCase):
     """Un worktree recién creado no tiene `.venv` ni `node_modules`, así que la suite no
     puede correr y el gate reprueba por «falta el corredor de tests» — un rojo que no es

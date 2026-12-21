@@ -854,7 +854,18 @@ elif [ "${OBJETANDO:-0}" != 1 ] && [ ! -f "$BASE/OBJECIONES-G0.md" ] && [ ! -f "
   fi
 fi
 
-echo "G0: el plan está escrito y valida, en ${duracion}s y $vuelta vuelta(s). NO está aprobado."
+# Lo que dice la línea de firma, LEÍDA: el mensaje decía «NO está aprobado» siempre, también con
+# la firma puesta (2026-12-21, auditoría del juez: un estado informado sin mirarlo). La firma la
+# pone una persona —o quien hace su papel—; acá sólo se lee.
+firma="$(sed -n 's/^\*\*Estado del gate G0:\*\* *//p' "$BASE/PLAN.md" 2>/dev/null | head -1)"
+case "$firma" in
+  ""|*borrador*)
+    echo "G0: el plan está escrito y valida, en ${duracion}s y $vuelta vuelta(s). NO está aprobado." ;;
+  *)
+    echo "✓ G0: el plan está escrito y valida, en ${duracion}s y $vuelta vuelta(s), y la línea de firma dice: $(printf '%s' "$firma" | cut -c1-120)"
+    echo "  (la firma es de quien la puso: el método no la verifica, sólo la lee)"
+    exit 0 ;;
+esac
 echo
 echo "Lo que queda es lo único que no se automatiza (HUMANO.md §1):"
 echo "  · ¿Las decisiones abiertas del plan están cerradas? Cerralas vos: no hay respuesta correcta."

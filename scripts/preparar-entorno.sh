@@ -355,6 +355,14 @@ if [ "$HIZO" = "1" ]; then
   :
 elif [ -n "${REQ:-}" ] || [ -n "${PKG:-}" ] || [ -x "$BASE/scripts/entorno.sh" ]; then
   echo "· entorno al día"
+elif forma_declarada="$(cd "$BASE" && bash scripts/correr-suite.sh --forma 2>/dev/null | grep -m1 '^tests=')" \
+     && [ -n "$forma_declarada" ]; then
+  # Sin manifiesto pero con el corredor DECLARADO (declarar-corredor.sh lo verificó corriéndolo):
+  # si le falta algo, lo dice la calibración del gate en su paso 1, que lo clasifica como del
+  # corredor y no de la tarea. El ⊘ acá sumaba una «cosa sin verificar» falsa por etapa
+  # (2026-12-21, un proyecto JS sin dependencias). Sigue sin decir «al día»: no preparé nada.
+  echo "· sin manifiesto ni scripts/entorno.sh: no preparé nada. El corredor está declarado"
+  echo "  (${forma_declarada}); si le falta algo, lo dice la calibración del gate (paso 1)."
 else
   echo "⊘ no reconocí el stack de este proyecto: no hay requirements.txt ni package.json,"
   echo "   y tampoco scripts/entorno.sh. NO preparé nada — esto no es «al día»."

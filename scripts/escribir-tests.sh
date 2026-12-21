@@ -26,6 +26,19 @@
 set -uo pipefail
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$AQUI/_comun.sh"
+
+# La cuota agotada del proveedor corta la tarea sin gastar reintentos: reintentar no la renueva.
+# La bandera se lee y se APAGA: prendida, la tarea siguiente heredaba «cuota agotada» por un 500
+# cualquiera (revisión G2 de Qwen). Función aparte para que la rama del corte de plataforma siga
+# leyéndose de un vistazo.
+por_cuota() {
+  CUOTA_AGOTADA=0
+  echo "  ✗ $id: el proveedor dice que la cuota está agotada ($ERROR_PLAT)."
+  echo "     No es la tarea ni el modelo, y reintentar no lo arregla: cuando se renueve el"
+  echo "     saldo, retomá. Log: $log"
+  mkdir -p "$BASE/.metricas"
+  printf 'cuota agotada: %s\n' "$ERROR_PLAT" > "$BASE/.metricas/plataforma-$id"
+}
 ubicar_proyecto
 cargar_entorno_colabhive
 [ $# -ge 1 ] || { echo "uso: $0 TNN [TNN ...]" >&2; exit 1; }
@@ -1780,17 +1793,7 @@ $MOTIVO_TESTS"
   if [ "${PLATAFORMA_CORTO:-0}" = "1" ]; then
     PLATAFORMA_CORTO=0
     HUELLA_ANTERIOR=""; MOTIVO_TESTS=""; DETALLE_TESTS=""
-    # Se lee y se APAGA: prendida, la tarea siguiente heredaba «cuota agotada» por un 500
-    # cualquiera (revisión G2 de Qwen).
-    if [ "${CUOTA_AGOTADA:-0}" = "1" ]; then
-      CUOTA_AGOTADA=0
-      echo "  ✗ $id: el proveedor dice que la cuota está agotada ($ERROR_PLAT)."
-      echo "     No es la tarea ni el modelo, y reintentar no lo arregla: cuando se renueve el"
-      echo "     saldo, retomá. Log: $log"
-      mkdir -p "$BASE/.metricas"
-      printf 'cuota agotada: %s\n' "$ERROR_PLAT" > "$BASE/.metricas/plataforma-$id"
-      break
-    fi
+    [ "${CUOTA_AGOTADA:-0}" = 1 ] && { por_cuota; break; }
     if durmio_desde "$_t0"; then
       echo "     (la máquina se durmió durante el intento: no gasta cortes, se repite)"
       turnar_modelo_de_la_vuelta

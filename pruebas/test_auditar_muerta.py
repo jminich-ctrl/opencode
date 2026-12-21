@@ -182,6 +182,21 @@ class TestLaAuditoriaDelPuntoMuerto(unittest.TestCase):
         self.assertNotIn(".env", visto)
         self.assertNotIn("master.key", visto)
 
+    def test_el_auditor_recibe_la_forma_calculada_y_sabe_que_no_tiene_bash(self):
+        """Medido el 2026-12-21: el pedido decía «mirá correr-suite.sh --forma», el agente no tiene
+        bash, insistió y OpenCode cortó la sesión por bucle dos veces: sin veredicto."""
+        oc = self.bin / "opencode"
+        forma = {**VALIDO, "veredicto": "metodo",
+                 "evidencia": [".intento-forma.txt:1: tests=tests/test_*.py"]}
+        oc.write_text(f"#!/bin/bash\nprintf '%s' \"$*\" > {self.pedidos}\n"
+                      f"echo {json.dumps('AUDITORIA: ' + json.dumps(forma))}\n")
+        oc.chmod(0o755)
+        (self.wt / "scripts" / "correr-suite.sh").write_text(
+            '[ "${1:-}" = --forma ] && echo tests=tests/test_*.py\n')
+        r = self.auditar()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("no tenés bash", self.pedidos.read_text())
+
     def test_el_runner_lo_llama_en_el_punto_muerto(self):
         s = (RAIZ / "scripts" / "correr-plan.sh").read_text()
         i = s.index('explicar_punto_muerto "$h" "$t"')
