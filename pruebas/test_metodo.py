@@ -20826,6 +20826,134 @@ class TestAQuienSeLeCobraUnChoqueDeUniqueSeMide(unittest.TestCase):
                       "el consejo tiene que apuntar a la causa medida")
 
 
+class TestElGemeloDeEstado(CasoBase):
+    """Paso 4c, `GATE_GEMELOS=1` (experimentos/preregistro-chequeo-estados.md). En la fase 2, dos
+    implementaciones de T06a pusieron el enlace «Publicar» sólo en la rama de la lista vacía, y
+    el gate quedó verde porque el test del arquitecto lo pedía sólo con `pagina_avisos([])`. El
+    gemelo corre ese método con la lista llena y acusa a la implementación.
+
+    El par es el mismo test contra las dos implementaciones: el enlace sólo en la rama vacía (la
+    de la fase 2) y el enlace siempre. Lo demás cierra el interruptor: apagado no corre, una
+    errata es roja, y sin el auxiliar es rojo del método."""
+
+    TAREA = ("\n## Contrato\n\n```python\ndef pagina(avisos: list[dict]) -> str: ...\n```\n\n"
+             "- Termina con el enlace a `#publicar`.\n"
+             "- Sin avisos, la página dice `Nada`.\n"
+             "- Cada aviso muestra su `t`, separados por `|`.\n")
+    TEST = ("import unittest\nfrom src.cosa import pagina\n\n"
+            "AVISOS = [{\"t\": \"a\"}, {\"t\": \"b\"}]\n\n\n"
+            "class TestCosa(unittest.TestCase):\n"
+            "    def test_publicar(self):\n        \"\"\"[C1]\"\"\"\n"
+            "        self.assertTrue(pagina([]).endswith(\"|#publicar\"))\n\n"
+            "    def test_vacio(self):\n        \"\"\"[C2]\"\"\"\n"
+            "        self.assertEqual(pagina([]), \"Nada|#publicar\")\n\n"
+            "    def test_tarjetas(self):\n        \"\"\"[C3]\"\"\"\n"
+            "        self.assertTrue(pagina(AVISOS).startswith(\"a|b\"))\n")
+    SOLO_EN_LA_VACIA = ("def pagina(avisos):\n"
+                        "    if not avisos:\n        return \"Nada|#publicar\"\n"
+                        "    return \"|\".join(a[\"t\"] for a in avisos)\n")
+    SIEMPRE = ("def pagina(avisos):\n"
+               "    cuerpo = \"|\".join(a[\"t\"] for a in avisos) if avisos else \"Nada\"\n"
+               "    return cuerpo + \"|#publicar\"\n")
+
+    def preparar(self, impl, auxiliares=True, **env):
+        """El test y la tarea con contrato commiteados, la implementación sin commitear."""
+        t = self.p.dir / "tareas" / "T01-cosa.md"
+        t.write_text(t.read_text() + self.TAREA)
+        (self.p.dir / "tests" / "test_cosa.py").write_text(self.TEST)
+        if auxiliares:
+            for aux in ("_gemelos.py", "_estados.py", "_trazabilidad.py"):
+                shutil.copy(SCRIPTS / aux, self.p.dir / "scripts" / aux)
+        self.p.git("add -A"); self.p.git('commit -qm "tests de la etapa anterior"')
+        self.p.implementar(impl)
+        return correr("bash scripts/gate.sh", self.p.dir, TAREA="T01", **env)
+
+    def test_el_enlace_solo_en_la_rama_vacia_da_rojo_y_nombra_el_item(self):
+        r = self.preparar(self.SOLO_EN_LA_VACIA, GATE_GEMELOS="1")
+        self.assertIn("── 4c.", r.stdout, f"el paso no corrió:\n{r.stdout}")
+        self.assertIn("✗ la implementación cumple con la lista vacía y no con elementos", r.stdout,
+                      f"\n{r.stdout}")
+        self.assertIn("[C1] test_publicar: pasa con la lista vacía y falla con elementos", r.stdout)
+        self.assertNotIn("[C2]", r.stdout.split("── 4c.")[1], "el ítem del estado vacío no lleva gemelo")
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_el_enlace_siempre_queda_verde(self):
+        """El par: el mismo test, la implementación sana."""
+        r = self.preparar(self.SIEMPRE, GATE_GEMELOS="1")
+        self.assertIn("✓ gemelos de estado: 1 gemelo(s) de estado corridos, 0 rojo(s)", r.stdout,
+                      f"\n{r.stdout}")
+        self.assertEqual(r.returncode, 0, f"\n{r.stdout}")
+
+    def test_apagado_no_corre(self):
+        """Sin el interruptor el gate es el de siempre, y el falso verde de la fase 2 pasa."""
+        r = self.preparar(self.SOLO_EN_LA_VACIA)
+        self.assertNotIn("── 4c.", r.stdout)
+        self.assertEqual(r.returncode, 0, f"\n{r.stdout}")
+
+    def test_una_errata_del_interruptor_es_roja(self):
+        r = self.preparar(self.SIEMPRE, GATE_GEMELOS="si")
+        self.assertIn("GATE_GEMELOS=«si» no es un valor conocido", r.stdout)
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_sin_el_auxiliar_es_rojo_del_metodo(self):
+        r = self.preparar(self.SIEMPRE, auxiliares=False, GATE_GEMELOS="1", AGENTES="")
+        self.assertIn("falta scripts/_gemelos.py", r.stdout, f"\n{r.stdout}")
+        self.assertNotEqual(r.returncode, 0)
+
+
+class TestLosGemelosPorDentro(unittest.TestCase):
+    """Los arreglos de la G2 de `_gemelos.py`, ejercitados sin montar un proyecto."""
+
+    TAREA = ("## Contrato\n\n```python\ndef pagina(*, avisos: list[dict]) -> str: ...\n```\n\n"
+             "- Termina con el enlace a `#publicar`.\n- Cada aviso muestra su `t`.\n")
+
+    def gem(self, test, tarea=None):
+        sys.path.insert(0, str(SCRIPTS))
+        try:
+            import _gemelos
+            return _gemelos.gemelos(tarea or self.TAREA, test)
+        finally:
+            sys.path.remove(str(SCRIPTS))
+
+    def test_un_parametro_keyword_only_tambien_es_de_estado(self):
+        t = ("import unittest\nfrom src.cosa import pagina\nA = [{'t': 'a'}]\n\n"
+             "class T(unittest.TestCase):\n"
+             "    def test_publicar(self):\n        \"\"\"[C1]\"\"\"\n        pagina(avisos=[])\n"
+             "    def test_t(self):\n        \"\"\"[C2]\"\"\"\n        pagina(avisos=A)\n")
+        texto, hechos = self.gem(t)
+        self.assertEqual([("T", "test_publicar__con_elementos", "test_publicar", ["C1"])], hechos)
+        self.assertIn("pagina(avisos=[{'t': 'a'}])", texto)
+
+    def test_el_metodo_que_se_llama_como_del_estado_vacio_no_lleva_gemelo(self):
+        """P0-4 de la calibración: el método citaba un ítem que no es del vacío."""
+        t = ("import unittest\nfrom src.cosa import pagina\nA = [{'t': 'a'}]\n\n"
+             "class T(unittest.TestCase):\n"
+             "    def test_sin_avisos_no_hay_tarjetas(self):\n        \"\"\"[C2]\"\"\"\n"
+             "        pagina(avisos=[])\n"
+             "    def test_t(self):\n        \"\"\"[C2]\"\"\"\n        pagina(avisos=A)\n")
+        self.assertEqual([], self.gem(t)[1])
+
+    def test_la_fijacion_es_la_que_el_test_le_pasa_a_la_funcion(self):
+        """Y no el primer literal del archivo, que puede ser el esperado de otra aserción."""
+        t = ("import unittest\nfrom src.cosa import pagina\n"
+             "ESPERADO = [{'x': 1}]\nA = [{'t': 'a'}]\n\n"
+             "class T(unittest.TestCase):\n"
+             "    def test_publicar(self):\n        \"\"\"[C1]\"\"\"\n        pagina(avisos=[])\n"
+             "    def test_t(self):\n        \"\"\"[C2]\"\"\"\n        pagina(avisos=A)\n")
+        texto = self.gem(t)[0]
+        self.assertIn("pagina(avisos=[{'t': 'a'}])", texto)
+        self.assertNotIn("pagina(avisos=[{'x': 1}])", texto)
+
+    def test_un_test_que_no_se_puede_leer_sale_con_2_y_no_con_1(self):
+        """El gate lee 1 como «hay rojos». Esto cubre el camino de `OSError`; el envoltorio de
+        `__main__` contra cualquier otra excepción no tiene un caso que lo dispare desde afuera."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="gemelo-roto-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        (d / "t.md").write_text(self.TAREA)
+        r = correr(f'python3 -B "{SCRIPTS}/_gemelos.py" --correr t.md no_existe.py', d)
+        self.assertEqual(2, r.returncode, r.stdout + r.stderr)
+
+
 class TestElGateNoPreguntabaSiElTestDistingueESTAImplementacion(CasoBase):
     """El paso 4 del gate revierte la implementación ENTERA y exige que la suite falle. Eso
     distingue «con código» de «sin código», que no es lo mismo que «este código» de «este
