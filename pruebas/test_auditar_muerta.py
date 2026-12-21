@@ -137,6 +137,51 @@ class TestLaAuditoriaDelPuntoMuerto(unittest.TestCase):
         filas = (self.dir / ".metodo" / "defectos.jsonl").read_text().splitlines()
         self.assertEqual(json.loads(filas[0])["rol"], "auditor")
 
+    def test_dos_enunciados_de_la_misma_tarea_no_se_eligen_a_ciegas(self):
+        (self.wt / "tareas" / "T01-notas.md").write_text("otra cosa\n")
+        self.opencode("AUDITORIA: " + json.dumps(VALIDO))
+        r = self.auditar()
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn("no elijo uno a ciegas", r.stdout)
+
+    def test_la_copia_no_lleva_secretos_ni_auditorias_viejas(self):
+        (self.wt / ".env").write_text("CLAVE=secreta\n")
+        (self.wt / ".metodo").mkdir()
+        (self.wt / ".metodo" / "vieja.md").write_text("AUDITORIA: {}\n")
+        oc = self.bin / "opencode"
+        oc.write_text(f"#!/bin/bash\nls -a > {self.tmp.name}/visto.txt\n"
+                      f"echo {json.dumps('AUDITORIA: ' + json.dumps(VALIDO))}\n")
+        oc.chmod(0o755)
+        self.assertEqual(self.auditar().returncode, 0)
+        visto = (pathlib.Path(self.tmp.name) / "visto.txt").read_text().split()
+        self.assertNotIn(".env", visto)
+        self.assertNotIn(".metodo", visto)
+        self.assertIn("tareas", visto, "y la copia sí tiene el trabajo")
+
+    def test_en_un_worktree_git_la_copia_es_lo_que_git_ve_sin_secretos(self):
+        """Revisión G2 de Qwen: sólo se excluían .env y *.pem; un master.key o un .npmrc se
+        mandaban al LLM. Ahora: versionado + lo nuevo sin ignorar, menos nombres de secreto."""
+        env = {**os.environ, "GIT_AUTHOR_NAME": "p", "GIT_AUTHOR_EMAIL": "p@l",
+               "GIT_COMMITTER_NAME": "p", "GIT_COMMITTER_EMAIL": "p@l"}
+        subprocess.run(["git", "init", "-q"], cwd=self.wt, check=True)
+        (self.wt / ".gitignore").write_text(".env\n.tarea.log\n")
+        subprocess.run(["git", "add", "-A"], cwd=self.wt, check=True)
+        subprocess.run(["git", "commit", "-qm", "x"], cwd=self.wt, check=True, env=env)
+        (self.wt / "nuevo.js").write_text("lo que escribió el agente\n")
+        (self.wt / ".env").write_text("CLAVE=secreta\n")
+        (self.wt / "config").mkdir()
+        (self.wt / "config" / "master.key").write_text("K\n")
+        oc = self.bin / "opencode"
+        oc.write_text(f"#!/bin/bash\nfind . -type f > {self.tmp.name}/visto.txt\n"
+                      f"echo {json.dumps('AUDITORIA: ' + json.dumps(VALIDO))}\n")
+        oc.chmod(0o755)
+        self.assertEqual(self.auditar().returncode, 0)
+        visto = (pathlib.Path(self.tmp.name) / "visto.txt").read_text()
+        self.assertIn("./nuevo.js", visto, "lo nuevo del agente sí se audita")
+        self.assertIn("./tareas/T01-modelo.md", visto)
+        self.assertNotIn(".env", visto)
+        self.assertNotIn("master.key", visto)
+
     def test_el_runner_lo_llama_en_el_punto_muerto(self):
         s = (RAIZ / "scripts" / "correr-plan.sh").read_text()
         i = s.index('explicar_punto_muerto "$h" "$t"')

@@ -746,6 +746,9 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
       *)
         malo "la plataforma cortó el intento: $ERROR_PLAT"
         PLATAFORMA_CORTO=1
+        # La cuota agotada no se renueva en 60 s: es la misma regla que correr-plan.sh, que
+        # estaba escrita en un hermano y no en éste (auditoría del juez, 2026-12-21).
+        if cuota_agotada "$ERROR_PLAT"; then CUOTA_AGOTADA=1; fi
         ;;
     esac
   fi
@@ -1777,6 +1780,17 @@ $MOTIVO_TESTS"
   if [ "${PLATAFORMA_CORTO:-0}" = "1" ]; then
     PLATAFORMA_CORTO=0
     HUELLA_ANTERIOR=""; MOTIVO_TESTS=""; DETALLE_TESTS=""
+    # Se lee y se APAGA: prendida, la tarea siguiente heredaba «cuota agotada» por un 500
+    # cualquiera (revisión G2 de Qwen).
+    if [ "${CUOTA_AGOTADA:-0}" = "1" ]; then
+      CUOTA_AGOTADA=0
+      echo "  ✗ $id: el proveedor dice que la cuota está agotada ($ERROR_PLAT)."
+      echo "     No es la tarea ni el modelo, y reintentar no lo arregla: cuando se renueve el"
+      echo "     saldo, retomá. Log: $log"
+      mkdir -p "$BASE/.metricas"
+      printf 'cuota agotada: %s\n' "$ERROR_PLAT" > "$BASE/.metricas/plataforma-$id"
+      break
+    fi
     if durmio_desde "$_t0"; then
       echo "     (la máquina se durmió durante el intento: no gasta cortes, se repite)"
       turnar_modelo_de_la_vuelta

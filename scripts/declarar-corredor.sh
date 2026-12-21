@@ -61,8 +61,16 @@ verificar() {
   case "$pat" in *'*'*) ;; *) echo "  ✗ el patrón «${pat}» no tiene comodín: no puedo nombrar una muestra"; return 1 ;; esac
 
   # Nombres al azar, con el patrón del propio corredor: uno que adivine por el nombre no pasa.
-  local azar="m$$${RANDOM}"
-  p_rel="${pat/\*/${azar}p}"; f_rel="${pat/\*/${azar}f}"
+  # INDEPENDIENTES: con un prefijo común y «p»/«f» al final, el nombre todavía decía cuál era cuál
+  # (auditoría del juez, 2026-12-21).
+  local azar_p azar_f
+  azar_p="m${RANDOM}${RANDOM}"; azar_f="m${RANDOM}${RANDOM}"
+  while [ "$azar_f" = "$azar_p" ]; do azar_f="m${RANDOM}${RANDOM}"; done
+  p_rel="${pat/\*/${azar_p}}"; f_rel="${pat/\*/${azar_f}}"
+  # Se verifica el PRIMER patrón; los demás no tienen muestra. No se rechazan —un proyecto con
+  # dos stacks es legítimo—, pero validar-plan acepta sólo el verificado (revisión G2 de Qwen).
+  local resto; resto="$(printf '%s' "${tests_glob#"$pat"}" | tr -s ' \t' ' ' | sed 's/^ //; s/ $//')"
+  [ -n "$resto" ] && echo "  ⊘ sólo se verifica el patrón «${pat}»; «${resto}» no tiene muestra que lo pruebe, y el plan no lo puede usar"
   C="$(mktemp -d "${TMPDIR:-/tmp}/corredor.XXXXXX")" || return 2
   # La copia, sin .git (el corredor no lo necesita) y SIN los tests que ya hubiera: la suite
   # tiene que estar vacía para poder medir el «no corrió nada».

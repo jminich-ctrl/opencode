@@ -238,7 +238,11 @@ filtrar_hitos() {  # <paso> <log>
       "✓ etapa "*|"══ Todas"*|"✓ G0"*|"✓ plan"*|"  ✓ corredor verificado"*) avisar "$1" "${l#  }" ;;
       "⏸"*) avisar "$1" "$l" ;;
       "  ⊘ el "*"defecto del método"*) avisar "$1" "${l#  }" ;;
-      "      · auditoría de "*) avisar "$1" "${l#      }" ;;
+      # Un «no pude verificar» al margen y el G0 sin aprobar SON hitos: el 2026-12-21 el objetor
+      # de otra familia no corrió (NVIDIA cortó), el planificador lo dijo con ⊘ y «NO está
+      # aprobado», y a la conversación llegó «planificar: terminó bien» (auditoría del juez).
+      "⊘ "*|"G0: "*"NO está aprobado"*) avisar "$1" "$l"; echo "$l" >> ".metodo/$1.sin-verificar" ;;
+      "      · auditoría de "*|"      ⊘ auditoría de "*) avisar "$1" "${l#      }" ;;
       "✗ "*"punto muerto"*|"  ✗ "*"punto muerto"*) avisar "$1" "${l#  }"; rojo=1 ;;
       "✗ "*|"  ✗ "*) [ "$rojo" = 0 ] && avisar "$1" "${l#  }"; rojo=1 ;;
     esac
@@ -259,9 +263,13 @@ en_fondo() {  # <paso> <guion bash>
     echo "  guion: $guion"
     return 0
   fi
+  rm -f ".metodo/$paso.sin-verificar"   # el de una corrida anterior no es de ésta
   ( env "${vars[@]}" bash -c "$guion" < /dev/null 2>&1 | filtrar_hitos "$paso" ".metodo/$paso.log"
     rc="${PIPESTATUS[0]}"
-    if [ "$rc" = 0 ]; then avisar "$paso" "terminó bien"; else avisar "$paso" "terminó con error (código $rc): metodo estado"; fi
+    sv="$(grep -c . ".metodo/$paso.sin-verificar" 2>/dev/null || true)"
+    if [ "$rc" = 0 ] && [ "${sv:-0}" -gt 0 ]; then
+      avisar "$paso" "terminó, con ${sv} cosa(s) sin verificar o sin aprobar (⊘): metodo estado"
+    elif [ "$rc" = 0 ]; then avisar "$paso" "terminó bien"; else avisar "$paso" "terminó con error (código $rc): metodo estado"; fi
     # Sin esto el .pid quedaba para siempre, y cuando el sistema reusa ese número `kill -0`
     # dice que sigue vivo: «ya está corriendo» y no se relanza nunca más.
     rm -f ".metodo/$paso.pid"

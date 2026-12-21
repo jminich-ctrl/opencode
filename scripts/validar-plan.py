@@ -605,19 +605,32 @@ def _forma_del_corredor():
         return None
     if r.returncode == 3:
         return "sin-declarar"
-    if r.returncode != 0:
-        return None
-    campos = dict(l.split("=", 1) for l in r.stdout.splitlines() if "=" in l)
-    return campos if campos.get("tests") else None
+    # Un corredor VIEJO no conoce --forma y se saltea. Uno que la declara y no la puede contestar
+    # no es viejo: está roto, y saltearlo era validar el plan sin mirar ninguna ruta (auditoría
+    # del juez, 2026-12-21). Se distingue por el texto del corredor, no por el código de salida.
+    declara = "--forma" in cs.read_text(errors="replace")
+    campos = dict(l.split("=", 1) for l in r.stdout.splitlines() if "=" in l) if r.returncode == 0 else {}
+    if campos.get("tests"):
+        return campos
+    if declara:
+        return ("rota", f"sale {r.returncode}" + (f": {r.stderr.strip()[-160:]}" if r.stderr.strip() else "")
+                + ("" if r.returncode else ", sin línea «tests=»"))
+    return None
 
 FORMA_TESTS = _forma_del_corredor() if tests_plan else None
 if FORMA_TESTS == "sin-declarar":
     errores.append("el corredor de tests no está declarado (scripts/correr-suite.sh --forma sale 3): "
                    "sin corredor, ningún test del plan se puede correr. Lo declara "
                    "scripts/declarar-corredor.sh, antes de planificar")
+elif isinstance(FORMA_TESTS, tuple):
+    errores.append(f"scripts/correr-suite.sh --forma falló ({FORMA_TESTS[1]}): sin la forma del "
+                   f"corredor no se puede saber si los tests del plan son los que corre. Lo arregla "
+                   f"scripts/declarar-corredor.sh, que lo verifica")
 elif FORMA_TESTS:
     import fnmatch
-    _patrones = FORMA_TESTS["tests"].split()
+    # Sólo el PRIMERO: es el único que declarar-corredor.sh verifica con muestras. Un test del
+    # plan en un patrón sin muestra quedaba aceptado sin que nadie probara que corre (G2 de Qwen).
+    _patrones = FORMA_TESTS["tests"].split()[:1]
     _malos = sorted(f"{tid} `{ruta}`" for tid, (ruta, _c) in tests_plan.items()
                     if not any(fnmatch.fnmatch(ruta, pat) for pat in _patrones))
     if _malos:

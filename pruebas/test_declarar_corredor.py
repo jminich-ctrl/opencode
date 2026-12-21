@@ -175,6 +175,21 @@ class TestUnCorredorRotoSeRechazaPorSuMotivo(_Proyecto):
                         '  local sel="${1:-}"')
         self.assertIn("el grupo que falla es rojo", sal)
 
+    def test_un_corredor_que_adivina_por_la_letra_final_del_nombre(self):
+        """Auditoría del juez (2026-12-21): los nombres al azar compartían prefijo y terminaban en
+        «p» o «f», así que el nombre todavía decía cuál muestra era cuál. Éste contesta rojo para
+        lo que termina en «f.test.js» y verde para el resto, sin correr nada."""
+        # Tramposo en UNA sola cosa: corre de verdad (estructura, «no corrió nada», salida para
+        # --fallas) y sólo el veredicto verde/rojo de un archivo lo saca de la letra final.
+        trampa = ('correr_suite() {\n'
+                  '  correr_suite_real "$@"; local rc=$?\n'
+                  '  case "$rc" in 0|1) local f0="${1%%::*}"\n'
+                  '    case "$f0" in *f.test.js) return 1 ;; ?*) return 0 ;; esac ;; esac\n'
+                  '  return $rc\n}\ncorredor_suite_real_marca=1\ncorrer_suite_real() {')
+        sal = self.roto('correr_suite() {', trampa)
+        self.assertNotIn("✓ corredor verificado", sal)
+        self.assertIn("el grupo que falla es rojo", sal, "y cae por el motivo que corresponde")
+
 
 @unittest.skipUnless(shutil.which("node"), "sin node")
 class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
@@ -273,6 +288,30 @@ class TestElPlanSigueLaFormaDelCorredor(_Proyecto):
     def test_el_par_con_el_patron_no_da_ese_rojo(self):
         r = self.validar("tests/modelo.test.js")
         self.assertNotIn("no siguen el patrón", r.stdout + r.stderr)
+
+    def test_un_corredor_cuya_forma_se_rompe_no_se_saltea(self):
+        """Auditoría del juez (2026-12-21): `--forma` que sale 1 se trataba igual que un corredor
+        viejo sin forma —se salteaba el chequeo—, y el plan validaba sin que nada mirara rutas."""
+        self.node()
+        cs = self.dir / "scripts" / "correr-suite.sh"
+        cs.write_text(cs.read_text().replace("forma() {", "forma() {\n  return 1", 1))
+        (self.dir / "PLAN.md").write_text(self.PLAN.format(ruta="tests/test_modelo.js"))
+        r = subprocess.run(["python3", str(RAIZ / "scripts" / "validar-plan.py")], cwd=self.dir,
+                           capture_output=True, text=True, env={**self.env, "PLAN": "PLAN.md"}, timeout=120)
+        self.assertIn("--forma", r.stdout + r.stderr)
+        self.assertIn("falló", r.stdout + r.stderr)
+
+    def test_un_test_en_un_patron_sin_muestra_es_rojo(self):
+        """Revisión G2 de Qwen: con «tests=a b», declarar-corredor verifica sólo «a», y el plan
+        aceptaba tests en «b», que nadie probó que corran."""
+        self.node()
+        cs = self.dir / "scripts" / "correr-suite.sh"
+        cs.write_text(cs.read_text().replace("echo 'tests=tests/*.test.js'",
+                                             "echo 'tests=tests/*.test.js tests/*.spec.js'", 1))
+        (self.dir / "PLAN.md").write_text(self.PLAN.format(ruta="tests/modelo.spec.js"))
+        r = subprocess.run(["python3", str(RAIZ / "scripts" / "validar-plan.py")], cwd=self.dir,
+                           capture_output=True, text=True, env={**self.env, "PLAN": "PLAN.md"}, timeout=120)
+        self.assertIn("no siguen el patrón", r.stdout + r.stderr)
 
     def test_con_el_corredor_sin_declarar_tambien_es_rojo(self):
         self.node()

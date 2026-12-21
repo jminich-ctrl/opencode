@@ -36,7 +36,13 @@ huella="${2:-}"
 wt="$RAIZ/../trabajo-$t"
 dir="$wt/$PROYECTO"; [ -d "$dir" ] || dir="$wt"
 log="$wt/.tarea.log"
-enunciado="$(ls "$dir"/tareas/"$t"-*.md 2>/dev/null | head -1)"
+# Exactamente UN enunciado: con dos, `head -1` elegía el primero en silencio (G2 de Qwen).
+enunciado=""; n_enunciados=0
+for f in "$dir"/tareas/"$t"-*.md; do [ -f "$f" ] && { enunciado="$f"; n_enunciados=$((n_enunciados+1)); }; done
+if [ "$n_enunciados" -gt 1 ]; then
+  echo "      ⊘ auditoría de $t: hay $n_enunciados enunciados tareas/$t-*.md; no elijo uno a ciegas"
+  exit 2
+fi
 if [ ! -d "$dir" ] || [ -z "$enunciado" ]; then
   echo "      ⊘ auditoría de $t: sin worktree o sin enunciado ($dir): no hay qué leer"
   exit 2
@@ -46,13 +52,33 @@ AGENTE="${AGENTE_AUDITOR:-arquitecto}"
 MOD="${MODELO_AUDITOR:-${MODELO_ARQ:-${MODELO:-}}}"
 COMO_MODELO=""; [ -n "$MOD" ] && COMO_MODELO="--model $(modelo_con_proveedor "$MOD")"
 
-copia="$(mktemp -d "${TMPDIR:-/tmp}/auditoria.XXXXXX")"
+copia="$(mktemp -d "${TMPDIR:-/tmp}/auditoria.XXXXXX")" || { echo "      ⊘ auditoría de $t: sin directorio temporal"; exit 2; }
 # Los intentos, aparte y fuera de su alcance. La evidencia se verifica contra el worktree
 # ORIGINAL y contra esta carpeta, nunca contra la copia: la copia la puede editar el auditor, y
 # validar ahí le dejaba fabricarse sus propias citas (lo encontró el test, 2026-12-21).
-intentos="$(mktemp -d "${TMPDIR:-/tmp}/auditoria-intentos.XXXXXX")"
+intentos="$(mktemp -d "${TMPDIR:-/tmp}/auditoria-intentos.XXXXXX")" || { rm -rf "$copia"; echo "      ⊘ auditoría de $t: sin directorio temporal"; exit 2; }
 trap 'rm -rf "$copia" "$intentos"' EXIT
-( cd "$dir" && tar --exclude=.git --exclude=node_modules --exclude=.venv -cf - . ) | ( cd "$copia" && tar -xf - )
+# Sin .metodo/ (auditorías viejas con líneas AUDITORIA: que el agente podía citar y que el
+# validador tomaba como suyas) ni secretos: el auditor es un LLM externo (G2 de Qwen). Y una copia
+# que falló a la mitad no se audita: el veredicto sería sobre otro árbol.
+# Desde lo que GIT ve —versionado y lo nuevo sin ignorar—: lo que el .gitignore deja afuera
+# (claves, .env, credenciales locales) no llega al LLM. Encima, la lista de nombres de secreto por
+# si alguno no está ignorado (revisión G2 de Qwen: master.key, .npmrc, id_rsa…).
+SECRETOS=(--exclude=.git --exclude=node_modules --exclude=.venv --exclude=.metodo
+          --exclude='.env' --exclude='.env.*' --exclude='*.pem' --exclude='*.key' --exclude='*.p12'
+          --exclude='*.pfx' --exclude='.npmrc' --exclude='.netrc' --exclude='.aws' --exclude='*_rsa'
+          --exclude='*_ed25519' --exclude='*credentials*' --exclude='secrets*')
+copiar() {
+  if git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    ( cd "$dir" && git ls-files -co --exclude-standard -z -- . | tar "${SECRETOS[@]}" --null -T - -cf - )
+  else
+    ( cd "$dir" && tar "${SECRETOS[@]}" -cf - . )
+  fi
+}
+if ! copiar | ( cd "$copia" && tar -xf - ); then
+  echo "      ⊘ auditoría de $t: no pude copiar el worktree para auditarlo"
+  exit 2
+fi
 [ -f "$log" ] && { parte_del_agente "$log" | tail -120 > "$intentos/.intento-agente.txt"
                    parte_del_gate "$log" | tail -80 > "$intentos/.intento-gate.txt"
                    cp "$intentos"/.intento-*.txt "$copia/"; }

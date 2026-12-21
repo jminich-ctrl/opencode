@@ -528,5 +528,50 @@ class TestLosHitosConLaFormaReal(_ConMetodoFalso):
         self.assertIn("planificar: ✗ no escribió tests/x declarando X", lineas)
         self.assertFalse(any("En .py se espera" in l for l in lineas), "el detalle no se avisa")
 
+
+class TestLoQueNoSePudoVerificarNoTerminaBien(_ConMetodoFalso):
+    """Medido el 2026-12-21: el objetor de otra familia no corrió, el planificador lo dijo con ⊘ y
+    «NO está aprobado», y a la conversación llegó «planificar: terminó bien» (auditoría del juez)."""
+
+    def con(self, *lineas):
+        (self.agentes / "scripts" / "planificar.sh").write_text(
+            "printf '%s\\n' " + " ".join(f"'{l}'" for l in lineas) + "\nexit 0\n")
+        return [l.split("  ", 1)[1] for l in self.planificar_y_esperar().splitlines()]
+
+    def test_el_g0_sin_objetor_se_avisa_y_no_termina_bien(self):
+        lineas = self.con("⊘ el objetor no corrió (código 2): el plan sigue sin objeciones",
+                          "      ↻ objetor: minimax no devolvió nada",
+                          "G0: el plan está escrito y valida, en 1s. NO está aprobado.")
+        self.assertIn("planificar: ⊘ el objetor no corrió (código 2): el plan sigue sin objeciones", lineas)
+        self.assertIn("planificar: G0: el plan está escrito y valida, en 1s. NO está aprobado.", lineas)
+        self.assertFalse(any("minimax" in l for l in lineas), "el detalle no se avisa")
+        self.assertEqual("planificar: terminó, con 2 cosa(s) sin verificar o sin aprobar (⊘): metodo estado",
+                         lineas[-1])
+
+    def test_el_auditor_sin_veredicto_tambien_se_avisa(self):
+        """Auditoría del juez: el veredicto del auditor llegaba a la conversación y su «sin
+        veredicto» no, así que el auditor podía fallar sin que nadie se enterara."""
+        lineas = self.con("  ✗ T01: punto muerto — falló dos veces por lo mismo",
+                          "      ⊘ auditoría de T01: sin veredicto válido (x). Log: y")
+        self.assertIn("planificar: ⊘ auditoría de T01: sin veredicto válido (x). Log: y", lineas)
+
+    def test_el_par_sin_nada_pendiente_termina_bien(self):
+        lineas = self.con("✓ plan validado")
+        self.assertEqual("planificar: terminó bien", lineas[-1])
+
+    def test_lo_pendiente_de_la_corrida_anterior_no_se_arrastra(self):
+        import time
+        self.con("⊘ el objetor no corrió (código 2)")
+        (self.agentes / "scripts" / "planificar.sh").write_text("printf '%s\\n' '✓ plan validado'\nexit 0\n")
+        subprocess.run(["bash", str(self.agentes / "scripts" / "metodo"), "planificar"],
+                       cwd=self.dir, env=self.env, capture_output=True, text=True, timeout=120)
+        avisos = self.dir / ".metodo" / "avisos.log"
+        for _ in range(100):   # el «terminó» de la SEGUNDA corrida
+            if avisos.read_text().count("terminó") >= 2:
+                break
+            time.sleep(0.2)
+        self.assertEqual("planificar: terminó bien",
+                         avisos.read_text().splitlines()[-1].split("  ", 1)[1])
+
 if __name__ == "__main__":
     unittest.main()
