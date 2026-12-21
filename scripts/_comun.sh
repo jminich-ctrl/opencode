@@ -2267,7 +2267,10 @@ veredicto_registrado() {
 
 # El motivo que declaró el agente, para que el humano lo lea sin abrir el log.
 motivo_imposible() {
-  parte_del_agente "$1" | grep -m1 -oE 'IMPOSIBLE:.*' | cut -c1-120
+  # Con el MISMO ancla que el veredicto de arriba (`^ *IMPOSIBLE:`): suelto, casaba una mención
+  # en prosa. Medido el 2026-12-21 en T05: el arquitecto explicó «…escribe `IMPOSIBLE:` (AGENTS
+  # regla 7) o, peor, …» y escribir-tests.sh cortó la etapa por «declaró la tarea imposible».
+  parte_del_agente "$1" | grep -m1 -E '^ *IMPOSIBLE:' | sed 's/^ *//' | cut -c1-120
 }
 
 # DEFECTO-DEL-METODO: el canal del agente para decir que lo que lo traba es del MÉTODO (un

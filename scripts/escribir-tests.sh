@@ -202,6 +202,17 @@ ya_fallo_por_esto() {
   done | grep -q SI
 }
 
+# ¿Todo lo que falló antes es lo mismo que falla ahora? Entonces no es un ciclo (A→B→A) sino un
+# punto muerto con cortes de plataforma en el medio: el corte borra HUELLA_ANTERIOR y no
+# MOTIVOS_VISTOS. Medido el 2026-12-21 en T05: «A, 429, 429, 429, A» se informó como «corrige un
+# defecto y rompe el otro», con un solo motivo en la lista.
+solo_lo_mismo() {
+  local otros
+  otros="$(printf '%s\n' "$MOTIVOS_VISTOS" | grep -v '^$' \
+           | grep -vxF -f <(printf '%s\n' "${ROJOS_DEL_INTENTO:-$MOTIVO_TESTS}" | grep -v '^$'))"
+  [ -z "$otros" ]
+}
+
 malo() {
   echo "  ✗ $1"; MOTIVO_TESTS="$1"; [ -n "${2:-}" ] && DETALLE_TESTS="$2"; fallos=1
   # TODOS los rojos del intento, no sólo el último. `MOTIVO_TESTS` se sobrescribe con cada
@@ -665,7 +676,7 @@ for id in "$@"; do
 3. Escribí una implementación de referencia en $ARCHIVOS_TAREA que pase tus tests. Es sólo para validarte: no se entrega. No toques otros archivos.
 4. Si un test de una tarea ANTERIOR contradice este enunciado (fija algo que esta tarea cambia a propósito), corregí ese assert en su archivo, sin borrar métodos, y anotá en tus decisiones el archivo y por qué. Nunca para tapar un bug de tu referencia. El implementador va a seguir tus DECISIONES, no tu referencia: un assert viejo que exige una estructura que tus decisiones reemplazan también es obsoleto aunque tu referencia lo cumpla, así que corregilo igual.
 5. Corré 'bash scripts/correr-suite.sh $ruta::$clase' y 'bash scripts/correr-suite.sh'. Los tests de otras tareas de esta etapa pueden estar rojos porque su implementación todavía no existe; lo que no puede aparecer con tu referencia es una falla NUEVA.
-No leas nada fuera de este directorio.${ITEMS_C:+
+No leas nada fuera de este directorio, y tampoco escribas fuera: OpenCode rechaza ese permiso y tu sesión termina sin entregar. Para probar algo, usá tu referencia y la suite del paso 5. Escribí $ruta temprano —una primera versión apenas entendiste el contrato— y mejorala después: una sesión que se corta antes de escribir no entrega nada.${ITEMS_C:+
 El contrato tiene estos ítems, numerados:
 $ITEMS_C
 Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada test cita en su docstring el ítem que verifica, por ejemplo [C2]. Ningún ítem queda sin test: si uno parece necesitar un archivo que no podés tocar, mirá si el código que ya existe lo cumple y testealo igual.}"
@@ -1881,6 +1892,11 @@ $MOTIVO_TESTS"
   # Lo que el mensaje tiene que decir es distinto del punto muerto: no «está trabado», sino
   # «estas dos cosas no se satisfacen juntas, y eso se decide cambiando el enfoque del test,
   # no reintentando».
+  elif ya_fallo_por_esto && solo_lo_mismo; then
+    echo "  ✗ $id: punto muerto — falló dos veces por lo mismo, con cortes de plataforma en el"
+    echo "     medio: $MOTIVO_TESTS"
+    echo "     Log: $log"
+    break
   elif ya_fallo_por_esto; then
     echo "  ✗ $id: ciclo — ya había fallado por esto y volvió:"
     echo "       $MOTIVO_TESTS"

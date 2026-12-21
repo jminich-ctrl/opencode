@@ -3141,6 +3141,25 @@ class TestElMotivoDeUnIntentoEsTodosSusRojos(unittest.TestCase):
         self.assertEqual("NO", self.ya_fallo("alcance favorites.py", ""),
                          "un intento sin rojos no puede repetir nada")
 
+    def solo_lo_mismo(self, historia, rojos_del_intento):
+        fuente = (SCRIPTS / "escribir-tests.sh").read_text()
+        i = fuente.index("solo_lo_mismo() {")
+        cuerpo = fuente[i:fuente.index("\n}", i) + 2]
+        guion = ("set -uo pipefail\n" + cuerpo +
+                 f"\nMOTIVOS_VISTOS={shlex.quote(historia)}\nMOTIVO_TESTS=x\n"
+                 f"ROJOS_DEL_INTENTO={shlex.quote(rojos_del_intento)}\n"
+                 "if solo_lo_mismo; then echo MUERTO; else echo CICLO; fi\n")
+        return correr("bash -c " + shlex.quote(guion), RAIZ).stdout.strip().splitlines()[-1]
+
+    def test_el_mismo_rojo_con_cortes_en_el_medio_es_punto_muerto_y_no_ciclo(self):
+        """Medido el 2026-12-21 en T05: «A, 429, 429, A» se informó como ciclo («corrige un
+        defecto y rompe el otro») con un solo motivo en la lista."""
+        self.assertEqual("MUERTO", self.solo_lo_mismo("no escribió X", "no escribió X"))
+
+    def test_el_par_con_otro_motivo_en_el_medio_sigue_siendo_ciclo(self):
+        self.assertEqual("CICLO", self.solo_lo_mismo("no escribió X\npatch mal puesto",
+                                                     "no escribió X"))
+
     def test_los_rojos_del_intento_se_vacian_en_cada_intento(self):
         """Si se acumularan entre intentos, el segundo intento siempre contendría los rojos
         del primero y el ciclo cortaría a todos, siempre."""
@@ -12340,6 +12359,25 @@ class TestLaEtapaDeTestsEscuchaUnImposible(unittest.TestCase):
         r = correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; motivo_imposible "{self.FIXTURE}"',
                    RAIZ)
         self.assertIn("IMPOSIBLE: `PLAN.md` deja sin resolver", r.stdout)
+
+    def test_una_mencion_en_prosa_no_es_una_declaracion(self):
+        """Medido el 2026-12-21 en T05: el arquitecto explicó la regla 7 en un párrafo
+        («…escribe `IMPOSIBLE:` (AGENTS regla 7) o, peor…») y la etapa se cortó por imposible.
+        El veredicto de la tarea ya exigía el principio de la línea; el motivo, no."""
+        with tempfile.TemporaryDirectory() as d:
+            log = pathlib.Path(d) / "x.log"
+            log.write_text("> build · m\n\nSi el agente no puede, escribe `IMPOSIBLE:` (AGENTS "
+                           "regla 7) o, peor, parcha el cargador.\n")
+            r = correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; motivo_imposible "{log}"', RAIZ)
+            self.assertEqual("", r.stdout.strip())
+
+    def test_el_pedido_del_arquitecto_dice_que_no_escriba_fuera_y_que_escriba_temprano(self):
+        """Medido el 2026-12-21 en T05, con dos modelos: Nemotron leyó todo y terminó sin
+        escribir; Qwen quiso un archivo de simulación fuera del worktree, OpenCode rechazó el
+        permiso y la sesión terminó sin entregar."""
+        s = (SCRIPTS / "escribir-tests.sh").read_text()
+        self.assertIn("tampoco escribas fuera: OpenCode rechaza ese permiso", s)
+        self.assertIn("Escribí $ruta temprano", s)
 
     def test_no_lo_informa_como_que_no_escribio_el_test(self):
         s = codigo_de(SCRIPTS / "escribir-tests.sh")
