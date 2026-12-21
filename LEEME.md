@@ -7,6 +7,20 @@
 Cómo llevar un proyecto grande adelante con agentes que corren sobre modelos chicos
 open-weight (27B–30B), en OpenCode contra ColabHive o contra modelos locales.
 
+## Usar el método conversando
+
+```bash
+ln -s "$PWD/scripts/metodo" ~/bin/metodo     # una vez
+mkdir ~/mi-proyecto && cd ~/mi-proyecto
+metodo                                       # abre OpenCode con el agente «metodo»
+```
+
+Le decís qué querés y él pregunta lo que falta, escribe el encargo y las pruebas de uso, lanza al
+planificador, te cuenta el plan y, con tu sí, lanza la ejecución. Las corridas van en segundo plano
+y avisan cada hito con una notificación y adentro de OpenCode. Por omisión usa NVIDIA;
+`METODO_PROVEEDOR=colabhive metodo` usa tu config de ColabHive, con el calentamiento de los
+modelos. Adentro: `/planificar`, `/correr`, `/estado`; para retomar otro día, `metodo -c`.
+
 ## En cinco minutos: un modelo en OpenCode
 
 ```bash
@@ -65,6 +79,10 @@ plantillas/pre-deploy.sh  G4, lo que rompe en producción y no en local
 plantillas/smoke.sh       que la aplicación ARRANQUE (o que declare que no hay nada que levantar)
 plantillas/deploy.sh      G5, con el comando de deploy declarado
 plantillas/REVISION.md    checklist del gate humano
+plantillas/opencode-metodo.json  la config de OpenCode que genera `scripts/metodo`
+plantillas/agente-metodo.md  el prompt del agente «metodo», el que conversa
+plantillas/opencode-avisos.js  el plugin que pasa los hitos de la corrida a la conversación
+scripts/metodo            la puerta conversacional: abre OpenCode y lanza cada paso
 scripts/correr-tarea.sh   lanza tareas, cada una en su worktree y en paralelo
 scripts/correr-plan.sh    lanza una etapa entera; saltea lo que ya está hecho
 scripts/estado.sh         en qué anda cada tarea
@@ -73,7 +91,7 @@ scripts/ensayo.sh         ensaya el pipeline ENTERO con un agente determinista, 
 ```
 
 > La lista tenía cinco entradas y **no incluía `gate.sh`**, que es la pieza que la idea en tres
-> líneas de arriba nombra: «la decide un comando». Son 13 plantillas, no 3.
+> líneas de arriba nombra: «la decide un comando». Son 16 plantillas, no 3.
 
 ## El ejemplo
 

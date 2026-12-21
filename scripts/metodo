@@ -106,6 +106,10 @@ else:
     cfg.setdefault("agent", {})["metodo"] = copy.deepcopy(plantilla["agent"]["metodo"])
     cfg["command"] = copy.deepcopy(plantilla["command"])
     cfg.setdefault("$schema", plantilla["$schema"])
+# El plugin de avisos (plantillas/opencode-avisos.js): OpenCode no tiene cron, así que es él el
+# que mira `.metodo/avisos.log` mientras la TUI está abierta y le pasa los hitos al agente.
+avisos = f"file://{agentes}/plantillas/opencode-avisos.js"
+cfg["plugin"] = [x for x in (cfg.get("plugin") or []) if x != avisos] + [avisos]
 texto = json.dumps(cfg, indent=2, ensure_ascii=False)
 texto = (texto.replace("__MODELO__", grande).replace("__CHICO__", chico)
          .replace("__AGENTES__", agentes).replace("__PROMPT__", prompt))
@@ -167,7 +171,33 @@ entorno_de_corrida() {
   printf '%s\n' AUTONOMO_LOCAL=1 "SONDA_PLATAFORMA=${SONDA_PLATAFORMA:-$sonda}" "AGENTES=$AGENTES" \
     "MODELO=$GRANDE" ARQ_MOTOR=opencode "MODELO_ARQ=$GRANDE" "MODELO_ARQ_VUELTA=$GRANDE" \
     "ARQ_OPENCODE_CONFIG=$CONFIG" "OPENCODE_CONFIG=$CONFIG" "CONFIG_OC=$CONFIG" \
-    PYTHONDONTWRITEBYTECODE=1
+    PYTHONDONTWRITEBYTECODE=1 OPENCODE_ENABLE_EXA=0
+}
+
+# Los avisos. OpenCode no tiene cron ni nada que lo despierte: el agente sólo trabaja mientras
+# se le habla. Así que el que avisa es la corrida: cada hito va a `.metodo/avisos.log` (el agente
+# lo lee para contar «qué pasó desde la última vez») y, en macOS, a una notificación del sistema.
+# METODO_AVISAR=0 apaga las notificaciones; el archivo se escribe siempre.
+avisar() {  # <paso> <texto>
+  printf '%s  %s: %s\n' "$(date '+%Y-%m-%d %H:%M')" "$1" "$2" >> .metodo/avisos.log
+  [ "${METODO_AVISAR:-1}" != 0 ] && command -v osascript >/dev/null 2>&1 || return 0
+  local t; t="$(printf '%s' "$2" | tr -d '"\\' | cut -c1-200)"
+  osascript -e "display notification \"$t\" with title \"método · $1\" sound name \"Glass\"" \
+    >/dev/null 2>&1 || true
+}
+
+# Copia la salida al log tal cual y avisa en los hitos: etapa que arranca, etapa completa, todo
+# verde, y el PRIMER rojo de cada etapa (los siguientes suelen ser el mismo contado de nuevo).
+filtrar_hitos() {  # <paso> <log>
+  local l rojo=0
+  while IFS= read -r l || [ -n "$l" ]; do
+    printf '%s\n' "$l" >> "$2"
+    case "$l" in
+      "══════ ETAPA "*) rojo=0; avisar "$1" "${l#══════ }" ;;
+      "✓ etapa "*|"══ Todas"*|"✓ G0"*|"✓ plan"*) avisar "$1" "$l" ;;
+      "✗ "*) [ "$rojo" = 0 ] && avisar "$1" "$l"; rojo=1 ;;
+    esac
+  done
 }
 
 en_fondo() {  # <paso> <guion bash>
@@ -184,7 +214,10 @@ en_fondo() {  # <paso> <guion bash>
     echo "  guion: $guion"
     return 0
   fi
-  ( exec env "${vars[@]}" bash -c "$guion" ) > ".metodo/$paso.log" 2>&1 < /dev/null &
+  ( env "${vars[@]}" bash -c "$guion" < /dev/null 2>&1 | filtrar_hitos "$paso" ".metodo/$paso.log"
+    rc="${PIPESTATUS[0]}"
+    if [ "$rc" = 0 ]; then avisar "$paso" "terminó bien"; else avisar "$paso" "terminó con error (código $rc): metodo estado"; fi
+  ) > /dev/null 2>&1 &
   echo $! > ".metodo/$paso.pid"
   echo "· $paso lanzado en segundo plano (pid $!). Log: .metodo/$paso.log"
 }
@@ -200,6 +233,7 @@ estado() {
     echo "── tareas"; bash "$AGENTES/scripts/estado.sh" 2>/dev/null | head -40
   fi
   [ -f .metodo/planificar.log ] || [ -f .metodo/correr.log ] || echo "· todavía no se lanzó nada"
+  if [ -f .metodo/avisos.log ]; then echo "── últimos avisos"; tail -8 .metodo/avisos.log; fi
 }
 
 case "${1:-abrir}" in
@@ -212,7 +246,11 @@ case "${1:-abrir}" in
       echo "· en seco: abriría OpenCode con el agente metodo ($GRANDE), config $CONFIG"; exit 0
     fi
     calentar_grande
-    exec env OPENCODE_CONFIG="$CONFIG" AGENTES="$AGENTES" opencode --agent metodo "$@" ;;
+    # La búsqueda web (Exa, la que trae OpenCode, sin clave) sólo en la conversación: sirve para
+    # investigar antes de escribir el encargo. Las corridas no la heredan: un ejecutor que busca en
+    # la web está fuera del alcance de su tarea.
+    exec env OPENCODE_CONFIG="$CONFIG" AGENTES="$AGENTES" OPENCODE_ENABLE_EXA="${OPENCODE_ENABLE_EXA:-1}" \
+      opencode --agent metodo "$@" ;;
   planificar)
     credencial_presente || exit 1
     armar_si_falta

@@ -190,5 +190,108 @@ class TestLaPuertaConColabHive(unittest.TestCase):
         self.assertIn("no es un proveedor conocido", r.stderr)
 
 
+
+class TestLosAvisosDeLaCorrida(unittest.TestCase):
+    """OpenCode no tiene cron: la corrida deja sus hitos en `.metodo/avisos.log` y el plugin
+    `plantillas/opencode-avisos.js` se los pasa al agente. Se prueba el camino real de
+    `en_fondo` con un método falso cuyo `planificar.sh` imprime hitos y sale con 3."""
+
+    def setUp(self):
+        import shutil
+        self.tmp = tempfile.TemporaryDirectory(prefix="prueba-metodo-avisos-")
+        t = pathlib.Path(self.tmp.name)
+        self.agentes = t / "metodo-falso"
+        (self.agentes / "scripts").mkdir(parents=True)
+        shutil.copytree(RAIZ / "plantillas", self.agentes / "plantillas")
+        shutil.copy(METODO, self.agentes / "scripts" / "metodo")
+        shutil.copy(RAIZ / "AGENTS.md", self.agentes / "AGENTS.md")
+        (self.agentes / "scripts" / "planificar.sh").write_text(
+            "env | grep -E '^OPENCODE_ENABLE_EXA=' \n"
+            "printf '%s\\n' '══════ ETAPA 1/2: T01' ruido '✗ gate rojo en T01' '✗ el mismo rojo' "
+            "'✓ etapa 1 completa'\nprintf 'sin salto final'\nexit 3\n")
+        self.dir = t / "proyecto"; self.dir.mkdir()
+        (self.dir / "OBJETIVO.md").write_text("# x\n")
+        clave = t / "nv"; clave.write_text("x")
+        self.env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "METODO_CACHE": str(t / "c"),
+                    "METODO_CLAVE": str(clave), "METODO_AVISAR": "0", "OPENCODE_ENABLE_EXA": "1",
+                    "GIT_AUTHOR_NAME": "p", "GIT_AUTHOR_EMAIL": "p@l",
+                    "GIT_COMMITTER_NAME": "p", "GIT_COMMITTER_EMAIL": "p@l"}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def planificar_y_esperar(self):
+        import time
+        r = subprocess.run(["bash", str(self.agentes / "scripts" / "metodo"), "planificar"],
+                           cwd=self.dir, env=self.env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(0, r.returncode, r.stderr)
+        avisos = self.dir / ".metodo" / "avisos.log"
+        for _ in range(100):
+            if avisos.exists() and "terminó" in avisos.read_text():
+                return avisos.read_text()
+            time.sleep(0.2)
+        self.fail("la corrida no dejó el aviso de fin")
+
+    def test_cada_hito_un_aviso_el_primer_rojo_solo_y_el_fin_con_su_codigo(self):
+        avisos = self.planificar_y_esperar()
+        lineas = [l.split("  ", 1)[1] for l in avisos.splitlines()]
+        self.assertEqual(["planificar: ETAPA 1/2: T01", "planificar: ✗ gate rojo en T01",
+                          "planificar: ✓ etapa 1 completa",
+                          "planificar: terminó con error (código 3): metodo estado"], lineas)
+
+    def test_el_log_queda_entero_aunque_la_ultima_linea_no_tenga_salto(self):
+        self.planificar_y_esperar()
+        log = (self.dir / ".metodo" / "planificar.log").read_text()
+        self.assertIn("ruido\n", log)
+        self.assertTrue(log.rstrip("\n").endswith("sin salto final"), log[-80:])
+
+    def test_la_corrida_no_hereda_la_busqueda_web(self):
+        self.planificar_y_esperar()
+        self.assertIn("OPENCODE_ENABLE_EXA=0", (self.dir / ".metodo" / "planificar.log").read_text())
+
+    def test_la_config_carga_el_plugin_de_avisos(self):
+        r = subprocess.run(["bash", str(self.agentes / "scripts" / "metodo"), "config"],
+                           cwd=self.dir, env=self.env, capture_output=True, text=True, timeout=120)
+        d = json.loads(pathlib.Path(r.stdout.strip()).read_text())
+        self.assertEqual([f"file://{self.agentes.resolve()}/plantillas/opencode-avisos.js"], d["plugin"])
+
+    @unittest.skipUnless(__import__("shutil").which("node"), "sin node")
+    def test_el_plugin_pasa_las_lineas_nuevas_al_agente_solo_con_la_sesion_quieta(self):
+        """Con un cliente falso: lo que ya estaba al abrir no se avisa; una línea nueva va al
+        cartel enseguida y al agente recién cuando la sesión queda quieta."""
+        (self.dir / ".metodo").mkdir()
+        (self.dir / ".metodo" / "avisos.log").write_text("vieja: ya estaba\n")
+        # Node toma un `.js` suelto como CommonJS; OpenCode (Bun) lo carga como módulo. Se copian
+        # los mismos bytes a un `.mjs` para que node lea lo que lee OpenCode.
+        plugin = self.dir / "avisos.mjs"
+        plugin.write_bytes((RAIZ / "plantillas" / "opencode-avisos.js").read_bytes())
+        js = self.dir / "prueba.mjs"
+        js.write_text(f"""
+import fs from "node:fs"
+import {{ AvisosDelMetodo }} from "{plugin}"
+const toasts = [], prompts = []
+const client = {{ tui: {{ showToast: async (o) => toasts.push(o.body.message) }},
+                 session: {{ promptAsync: async (o) => prompts.push([o.path.id, o.body.agent, o.body.parts[0].text]) }} }}
+const h = await AvisosDelMetodo({{ client, directory: "{self.dir}" }})
+await h["chat.message"]({{ sessionID: "s1" }})
+fs.appendFileSync("{self.dir}/.metodo/avisos.log", "nueva: ✗ rojo en T02\\n")
+await new Promise(r => setTimeout(r, 6500))
+const antes = prompts.length
+await h.event({{ event: {{ type: "session.idle", properties: {{ sessionID: "s1" }} }} }})
+console.log(JSON.stringify({{ toasts, antes, prompts }}))
+await h.dispose()
+""")
+        r = subprocess.run(["node", str(js)], env={**os.environ, "METODO_AVISOS_SEG": "5"},
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, r.returncode, r.stderr)
+        d = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(["nueva: ✗ rojo en T02"], d["toasts"], "lo viejo no se avisa")
+        self.assertEqual(0, d["antes"], "con la sesión ocupada no se le habla al agente")
+        self.assertEqual(1, len(d["prompts"]))
+        sid, agente, texto = d["prompts"][0]
+        self.assertEqual(("s1", "metodo"), (sid, agente))
+        self.assertIn("nueva: ✗ rojo en T02", texto)
+        self.assertIn("no lo escribió el usuario", texto)
+
 if __name__ == "__main__":
     unittest.main()

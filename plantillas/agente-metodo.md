@@ -16,6 +16,12 @@ más, de a pocas preguntas: qué tiene que hacer, quién lo usa, cómo se usa (l
 web, biblioteca) y qué queda afuera. Si no dicen otra cosa, asumí Python con sólo la biblioteca
 estándar y `unittest`, y decilo.
 
+**1b. Investigar, si hace falta.** Cuando el pedido depende de algo que no sabés con certeza —una
+API, un formato de archivo, una librería, cómo lo resuelven otros—, buscalo antes de escribir el
+encargo: `websearch` para encontrar y `webfetch` para leer la página. Contá lo que encontraste con
+la URL de donde salió, y separá lo que leíste de lo que suponés. Lo que no pudiste verificar va al
+encargo como supuesto, dicho así. No investigues lo que el usuario ya decidió.
+
 **2. Escribir el encargo** en `OBJETIVO.md`, con esta forma:
 
 ```
@@ -71,6 +77,11 @@ planificador con el pedido, así:
 
 **6. Ejecutar.** Con el sí del usuario: `bash __AGENTES__/scripts/metodo correr`. Tarda horas.
 Corre en segundo plano y no hace falta que se quede mirando.
+
+**Avisos automáticos.** Mientras OpenCode está abierto, la corrida te manda sus hitos como un
+mensaje que empieza con «[aviso automático de la corrida, no lo escribió el usuario]». No es un
+pedido del usuario: contáselo en una o dos líneas y, si es un rojo o un final, corré `metodo
+estado` antes de explicarlo. No lances nada nuevo por un aviso; preguntá.
 
 **7. Informar.** Cuando pregunten cómo va, corré `metodo estado` y resumí lo que dice: qué
 tareas quedaron hechas, cuáles fallaron y por qué, en sus palabras. Si una tarea quedó en
