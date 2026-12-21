@@ -188,6 +188,34 @@ class TestAutorArquitecto(unittest.TestCase):
                             "la referencia llegó al tronco")
         self.assertFalse((self.d / "src" / "servicios" / "s1.py").exists())
 
+    # El arquitecto real del 2026-12-21: la primera sesión termina en texto, sin escribir nada;
+    # con `--continue` (la MISMA sesión) escribe.
+    OPENCODE_SE_CALLA = r'''#!/usr/bin/env bash
+echo "$*" >> "$OPENCODE_LLAMADO"
+[ "$1" = agent ] && exit 0
+if [ "$1" = run ] && [ "$2" = "--continue" ]; then
+  CASO=valido exec bash "$CLAUDE_FALSO" -p "${@: -1}"
+fi
+[ "$1" = run ] && echo "Ahora voy a escribir el test."
+exit 0
+'''
+
+    def test_una_sesion_que_termina_sin_escribir_se_sigue_y_no_se_rehace(self):
+        """Nemotron y Qwen en T05 (2026-12-21): leían todo, anunciaban el test y la sesión de
+        `opencode run` se cerraba. Se le dice «seguí» en su sesión, que ya leyó todo."""
+        (self.bin / "opencode").write_text(self.OPENCODE_SE_CALLA)
+        r, salida = self.correr(CASO="valido", ARQ_MOTOR="opencode")
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        llamadas = [l for l in self.opencode.read_text().splitlines() if l.startswith("run ")]
+        self.assertEqual(2, len(llamadas), llamadas)
+        self.assertTrue(llamadas[1].startswith("run --continue --agent build"), llamadas[1])
+
+    def test_el_par_sin_seguimientos_sigue_rechazando(self):
+        (self.bin / "opencode").write_text(self.OPENCODE_SE_CALLA)
+        r, salida = self.correr(CASO="valido", ARQ_MOTOR="opencode", SEGUIMIENTOS_ARQ=0)
+        self.assertNotIn("aceptado y copiado", salida)
+        self.assertNotIn("run --continue", self.opencode.read_text())
+
     def test_motor_claude(self):
         """[C2] ARQ_MOTOR=claude: `claude -p` con Opus por omisión, en modo acceptEdits."""
         r, salida = self.correr(CASO="valido", ARQ_MOTOR="claude")

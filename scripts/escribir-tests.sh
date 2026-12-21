@@ -691,6 +691,27 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
         con_limite "${LIMITE_ARQ:-1800}" \
           env ${ARQ_OPENCODE_CONFIG:+OPENCODE_CONFIG="$ARQ_OPENCODE_CONFIG"} opencode run --agent build \
           --model "$MODELO_ARQ" "$PEDIDO_DEL_AGENTE" 2>&1 < /dev/null
+        rc_arq=$?
+        # LA MISMA SESIÓN, NO UNA NUEVA. Con `opencode run`, una respuesta que es sólo texto
+        # cierra la sesión: el modelo anuncia «ahora escribo el test» y el turno se termina.
+        # Medido el 2026-12-21 en T05 con dos modelos (Nemotron 120B y Qwen 35B), cinco
+        # intentos: leían todo y terminaban sin escribir, y cada reintento volvía a leer todo
+        # de cero. Si salió bien y el archivo no declara el grupo, se le dice «seguí» en SU
+        # sesión (`--continue`; las sesiones viven en XDG_DATA_HOME, una por worktree), que ya
+        # tiene leído lo que necesita. No con un IMPOSIBLE declarado, ni después de un corte.
+        seguir=0
+        while [ "$rc_arq" = 0 ] && [ "$seguir" -lt "${SEGUIMIENTOS_ARQ:-2}" ] \
+              && ! declara_grupo "$wt/$PROYECTO" "$wt/$PROYECTO/$ruta" "$clase" \
+              && ! grep -qE '^ *IMPOSIBLE:' "$log" 2>/dev/null; do
+          seguir=$((seguir+1))
+          echo "  ↻ seguimiento $seguir: la sesión terminó sin escribir $ruta; sigue la MISMA sesión"
+          con_limite "${LIMITE_SEGUIMIENTO_ARQ:-900}" \
+            env ${ARQ_OPENCODE_CONFIG:+OPENCODE_CONFIG="$ARQ_OPENCODE_CONFIG"} opencode run --continue \
+            --agent build --model "$MODELO_ARQ" \
+            "Seguí con la tarea $id: tu sesión terminó y $ruta todavía no existe o no declara $clase. No vuelvas a leer lo que ya leíste. Escribilo AHORA con la herramienta write (una primera versión que verifique el contrato), después la referencia, y corré la suite como dice el pedido." 2>&1 < /dev/null
+          rc_arq=$?
+        done
+        exit "$rc_arq"
       else
         # Las herramientas de `ta-tarea.sh` y además la suite del proyecto, que el pedido manda
         # correr: con sólo `Bash(python3:*)` el modo no interactivo le negaría ese comando.
