@@ -364,10 +364,19 @@ exit 0
         self.assertIn("kimi-k3.1-pro", texto)
         self.assertNotIn("minimax", texto)
 
+    def test_si_minimax_y_kimi_no_responden_objeta_qwen(self):
+        """2026-12-22: MiniMax no devolvió nada, Kimi se cortó y el G0 de clasificados quedó sin
+        objeciones. Qwen, de respaldo, va último: el orden medido no cambia."""
+        r, modelos = self.objetar("qwen/qwen4-35b-a3b")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(["minimaxai/minimax-m3.1-flash", "moonshotai/kimi-k3.1-pro",
+                          "qwen/qwen4-35b-a3b"], modelos)
+        self.assertIn("qwen4-35b-a3b", (self.p / "OBJECIONES-G0.md").read_text())
+
     def test_si_ninguno_responde_no_hay_objeciones(self):
         r, modelos = self.objetar("")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-        self.assertEqual(2, len(modelos))
+        self.assertEqual(3, len(modelos), "los tres de _modelos.sh, y ninguno contestó")
         self.assertIn("⊘ el objetor no corrió", r.stdout)
         self.assertFalse((self.p / "OBJECIONES-G0.md").exists())
 

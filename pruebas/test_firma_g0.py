@@ -95,6 +95,14 @@ class TestElCierreLeeLaFirma(unittest.TestCase):
         self.assertIn("NO está aprobado", sal)
         self.assertIn("SIGUE", sal)
 
+    def test_un_borrador_con_el_plan_cambiado_no_se_llama_firma_anterior(self):
+        """2026-12-22: con la línea en «borrador» y el plan recién escrito, el cierre decía «la
+        línea de firma es de un plan anterior». No había firma: decía algo falso."""
+        sal = self.correr("**Estado del gate G0:** borrador | aprobado por <quién> el <fecha>",
+                          cambiar_despues=True)
+        self.assertNotIn("plan anterior", sal)
+        self.assertIn("NO está aprobado", sal)
+
     def test_sin_linea_de_firma_tampoco_esta_aprobado(self):
         sal = self.correr("sin firma")
         self.assertIn("NO está aprobado", sal)

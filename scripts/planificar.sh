@@ -871,7 +871,10 @@ fi
 # Límite, dicho: lo que alguien commitea a mano DESPUÉS de firmar no se ve acá. No se compara
 # contra el commit de la firma porque el método mismo commitea en PLAN.md y tareas/ («TNN:
 # hecha»), y esa comparación daría la firma por vencida después de cada corrida.
-if [ -n "$firma" ]; then
+# Sólo se mira si la línea APRUEBA: un «borrador» no es una firma, y decir «la firma es de un
+# plan anterior» sobre él era otro mensaje falso (2026-12-22, clasificados).
+case "$firma" in ""|*borrador*) aprueba=0 ;; *) aprueba=1 ;; esac
+if [ "$aprueba" = 1 ]; then
   if ! cambios_sin_firmar="$(git -C "$BASE" status --porcelain --untracked-files=all -- PLAN.md tareas 2>&1)"; then
     echo "⊘ G0: no pude ver si el plan cambió desde la firma (git: $(printf '%s' "$cambios_sin_firmar" | head -1 | cut -c1-100))."
     firma=""

@@ -21,7 +21,8 @@
 #   reemplazan. Códigos: 0 hubo objeciones · 2 ningún modelo devolvió nada.
 set -uo pipefail
 AQUI="$(cd "$(dirname "$0")" && pwd)"
-MODELOS="${OBJETOR_MODELOS:-minimaxai/minimax-m3.1-flash moonshotai/kimi-k3.1-pro}"
+. "$AQUI/_modelos.sh"
+MODELOS="${OBJETOR_MODELOS:-$MODELOS_NVIDIA_OBJETOR}"
 CHAT="${OBJETOR_NVIDIA_CHAT:-python3 -I \"$AQUI/nvidia_chat.py\"}"   # se corre con bash -c
 # Un límite que no es un número no es un límite: `alarm` de perl lo leería como 0, sin plazo.
 LIMITE="${LIMITE_LLAMADA_OBJETOR:-1800}"
