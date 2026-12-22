@@ -38,6 +38,7 @@ import os
 import pathlib
 import subprocess
 import re
+import textwrap
 import sys
 import unicodedata
 
@@ -109,6 +110,69 @@ def nodos_internos_del_test(arbol):
     return internos
 
 
+def accesos_a_claves_que_arma_el_test(arbol):
+    """Los accesos `x["k"]` / `x.get("k")` cuya clave armó el CÓDIGO que el test genera y corre.
+
+    Medido el 2026-12-22 en T01 de clasificados-v2 (genericidad en Python): para probar que
+    el aviso sobrevive un reinicio, el test escribe un script, lo corre en un proceso nuevo
+    —`subprocess.run([sys.executable, "-c", script])`— y ese script imprime
+    `json.dumps({'nuevo_id': nuevo['id'], 'lista': [...]})`. Después el test lee
+    `datos["nuevo_id"]` y `datos["lista"]`. Esas dos claves las puso el test en su propio
+    script: la implementación no las conoce ni tiene por qué. El chequeo las acusó como
+    contrato inventado y rechazó un test correcto.
+
+    Se reconocen por FORMA, y la forma es angosta a propósito (G2 de Qwen sobre la primera
+    versión, que eximía de más):
+      · una constante de texto de la MISMA función que es código Python válido (con
+        `textwrap.dedent`, porque un script entre triples comillas viene con sangría);
+      · adentro, un dict literal que es ARGUMENTO de una llamada —`print(...)`,
+        `json.dumps(...)`—: lo que el script arma y emite. Un JSON esperado suelto o un dict
+        que el script compara son contrato y no cuentan;
+      · de ese dict, las claves que el script INVENTA: `"lista": nuevo["lista"]` reenvía una
+        clave del producto y sigue siendo contrato;
+      · se eximen sólo los accesos de esa función; las claves de un dict literal del test
+        se siguen mirando.
+    Lo que no se reconoce —un script armado con `"\n".join`, un f-string— sigue acusándose:
+    falla hacia el rojo, que es el lado que se ve.
+    """
+    eximidos = set()
+    for f in ast.walk(arbol):
+        if not isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        propias = set()
+        for n in ast.walk(f):
+            if not (isinstance(n, ast.Constant) and isinstance(n.value, str)):
+                continue
+            try:
+                sub = ast.parse(textwrap.dedent(n.value))
+            except Exception:
+                continue
+            for m in ast.walk(sub):
+                if not isinstance(m, ast.Call):
+                    continue
+                for d in list(m.args) + [k.value for k in m.keywords]:
+                    if not isinstance(d, ast.Dict):
+                        continue
+                    for k, v in zip(d.keys, d.values):
+                        if not (isinstance(k, ast.Constant) and isinstance(k.value, str)):
+                            continue
+                        reenvia = (isinstance(v, ast.Subscript)
+                                   and isinstance(v.slice, ast.Constant)
+                                   and v.slice.value == k.value)
+                        if not reenvia:
+                            propias.add(k.value)
+        if not propias:
+            continue
+        for n in ast.walk(f):
+            if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) \
+                    and n.slice.value in propias:
+                eximidos.add(id(n))
+            if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "get" and n.args \
+                    and isinstance(n.args[0], ast.Constant) and n.args[0].value in propias:
+                eximidos.add(id(n))
+    return eximidos
+
+
 def sin_tildes(texto):
     """El texto sin marcas diacríticas: «título» se lee como `titulo`.
 
@@ -127,7 +191,7 @@ def claves_que_obliga(texto):
     except SyntaxError:
         return set()
     claves = set()
-    internos = nodos_internos_del_test(arbol)
+    internos = nodos_internos_del_test(arbol) | accesos_a_claves_que_arma_el_test(arbol)
     for n in ast.walk(arbol):
         if id(n) in internos:
             continue

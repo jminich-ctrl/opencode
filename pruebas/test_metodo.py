@@ -21718,6 +21718,94 @@ class TestUnTestNoPuedeObligarUnContratoQueElEnunciadoNoDeclara(unittest.TestCas
         r = self.correr_chequeo(d)
         self.assertEqual(r.returncode, 0, f"acusó un dict de ida y vuelta:\n{r.stdout}")
 
+    CONTRATO_GUARDAR = "def guardar(aviso: dict) -> dict:\n    \"\"\"Guarda con `titulo` e `id`.\"\"\""
+
+    def script_hijo(self, emite, extra=""):
+        """Un test que corre un script en un proceso nuevo y lee la clave `nuevo_id` del JSON
+        que el script imprime. `emite` es lo que el script le pasa a `json.dumps`."""
+        return ("import json, subprocess, sys, textwrap\n"
+                "def test_reinicio():\n"
+                "    script = textwrap.dedent(\"\"\"\n"
+                "        from src.datos.avisos import guardar\n"
+                "        nuevo = guardar({'titulo': 'x'})\n"
+                f"        print(json.dumps({emite}))\n"
+                "        \"\"\")\n"
+                "    r = subprocess.run([sys.executable, '-c', script], capture_output=True, text=True)\n"
+                "    datos = json.loads(r.stdout)\n"
+                "    assert datos['nuevo_id'] > 0\n" + extra)
+
+    def chequeo_de(self, test):
+        return self.correr_chequeo(self.proyecto(self.CONTRATO_GUARDAR, test))
+
+    def test_las_claves_que_arma_el_script_del_test_no_son_contrato(self):
+        """clasificados-v2, T01: el test corre un script (con sangría, entre triples comillas)
+        en un proceso nuevo que imprime `json.dumps({'nuevo_id': nuevo['id']})` y lee
+        `datos['nuevo_id']`. La clave la armó el test; el chequeo la acusó y rechazó un test
+        correcto."""
+        r = self.chequeo_de(self.script_hijo("{'nuevo_id': nuevo['id']}"))
+        self.assertEqual(r.returncode, 0, f"acusó una clave que armó el propio test:\n{r.stdout}")
+
+    def test_tambien_con_un_script_de_una_linea(self):
+        r = self.chequeo_de(
+            "import json, subprocess, sys\n"
+            "def test_reinicio():\n"
+            "    r = subprocess.run([sys.executable, '-c', \"import json; print(json.dumps({'nuevo_id': 1}))\"],"
+            " capture_output=True, text=True)\n"
+            "    assert json.loads(r.stdout)['nuevo_id'] == 1\n")
+        self.assertEqual(r.returncode, 0, f"{r.stdout}")
+
+    def test_una_clave_que_el_script_del_test_no_arma_sigue_siendo_contrato(self):
+        """El par: el script imprime lo que devuelve la implementación, así que `nuevo_id` la
+        tiene que poner la implementación, y el enunciado no la declara."""
+        r = self.chequeo_de(self.script_hijo("{'otra': 1, **nuevo}"))
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+        self.assertIn("nuevo_id", r.stdout)
+
+    def test_una_clave_que_el_script_reenvia_del_producto_sigue_siendo_contrato(self):
+        """G2 de Qwen: `{'nuevo_id': nuevo['nuevo_id']}` reenvía una clave que el producto
+        tiene que dar; armar el dict no la vuelve del test."""
+        r = self.chequeo_de(self.script_hijo("{'nuevo_id': nuevo['nuevo_id']}"))
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+        self.assertIn("nuevo_id", r.stdout)
+
+    def test_el_script_de_un_test_no_exime_la_clave_en_otro_test(self):
+        """G2 de Qwen: la exención es de la función que arma el script, no del archivo."""
+        r = self.chequeo_de(self.script_hijo(
+            "{'nuevo_id': nuevo['id']}",
+            "def test_otro():\n    assert guardar({})['nuevo_id'] == 1\n"))
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+        self.assertIn("nuevo_id", r.stdout)
+
+    def test_un_dict_literal_del_test_no_se_exime_por_el_script(self):
+        """G2 de Qwen: en la misma función, el dict que el test espera de la implementación
+        sigue siendo contrato aunque el script use la misma clave."""
+        r = self.chequeo_de(self.script_hijo(
+            "{'nuevo_id': nuevo['id']}").replace(
+            "    datos = json.loads(r.stdout)\n",
+            "    datos = json.loads(r.stdout)\n    assert guardar({}) == {'nuevo_id': 1}\n"))
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+
+    def test_un_json_esperado_embebido_no_es_un_script(self):
+        """G2 de Qwen: un texto con un dict suelto parsea como Python, pero no lo emite nadie:
+        es el contrato escrito como JSON."""
+        r = self.chequeo_de(
+            "import json\n"
+            "def test_alta():\n"
+            "    esperado = \"\"\"\n{'nuevo_id': 1}\n\"\"\"\n"
+            "    assert guardar({})['nuevo_id'] == 1\n")
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+
+    def test_un_dict_que_el_script_compara_es_contrato(self):
+        """G2 de Qwen: un script validador que afirma `datos == {...}` declara lo que el
+        producto tiene que dar."""
+        r = self.chequeo_de(
+            "import subprocess, sys\n"
+            "def test_cli():\n"
+            "    script = \"import json\\nd = json.loads(input())\\nassert d == {'nuevo_id': 1}\\n\"\n"
+            "    subprocess.run([sys.executable, '-c', script])\n"
+            "    assert guardar({})['nuevo_id'] == 1\n")
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+
     def test_un_dict_solo_comparado_sigue_siendo_contrato(self):
         """El par: el mismo dict, sin pasarlo a la implementación, es la salida que se exige."""
         d = self.proyecto("def leer(ruta: str) -> dict:\n    \"\"\"Lee.\"\"\"",
