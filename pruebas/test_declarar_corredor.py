@@ -114,7 +114,7 @@ class TestElMismoVerificadorParaStacksDistintos(_Proyecto):
         self.node(); self.commitear()
         r = self.verificar()
         self.assertEqual(0, r.returncode, r.stdout + r.stderr)
-        self.assertRegex(r.stdout, r"✓ corredor verificado: 16 chequeos")
+        self.assertRegex(r.stdout, r"✓ corredor verificado: 16 chequeos.*el mismo veredicto 3 veces")
         self.assertIn("tests=tests/*.test.js", r.stdout)
 
     def test_la_evidencia_muestra_el_error_y_no_solo_la_cola(self):
@@ -228,6 +228,17 @@ class TestUnCorredorRotoSeRechazaPorSuMotivo(_Proyecto):
         sal = self.roto('  local sel="${1:-}"', '  return 0\n  local sel="${1:-}"')
         self.assertIn("con la suite vacía no corrió nada", sal)
         self.assertIn("con la muestra que falla, la suite es roja", sal)
+
+    def test_un_corredor_inestable_no_se_acepta(self):
+        """pass^k: verde las dos primeras veces y rojo la tercera, con el mismo test. Mirado una
+        sola vez pasa el contrato; repetido, no."""
+        cont = pathlib.Path(self.tmp.name) / "veces"
+        sal = self.roto('  echo "$salida"\n',
+                        '  echo "$salida"\n'
+                        f'  if [ "$g" = MuestraQuePasa ]; then n=$(( $(cat {cont} 2>/dev/null || echo 0) + 1 )); '
+                        f'echo $n > {cont}; [ $n -ge 3 ] && return 1; fi\n')
+        self.assertIn("repetición 2 de 3: el grupo que pasa sigue verde", sal)
+        self.assertIn("el corredor no repite su veredicto", sal)
 
     def test_un_archivo_inexistente_no_es_rojo(self):
         sal = self.roto('[ -f "$f" ] || return 9', '[ -f "$f" ] || return 1')

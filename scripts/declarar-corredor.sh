@@ -184,6 +184,20 @@ verificar() {
   sed "s/__MODULO_AUSENTE__/${modulo_ausente}/g" "$BASE/$muestra_s" > "$C/$s_rel"
   esperar 1 "un archivo de test que no puede cargar el código que prueba es rojo" "$s_rel"
   esperar 1 "y su grupo también es rojo, no «un grupo que no existe»" "$s_rel::MuestraSinCodigo"
+  # El mismo veredicto k veces (pass^k). Un corredor que da verde una vez y rojo la siguiente
+  # con el mismo test —un puerto que queda tomado, un orden que cambia, una caché— pasa el
+  # contrato si se mira una sola vez, y después la línea base y el gate deciden al azar. Se
+  # repiten los tres grupos discriminantes; los chequeos del contrato se cuentan una vez.
+  local k=2 kmax="${REPETICIONES_CORREDOR:-3}" chequeos_contrato
+  chequeos_contrato="$CHEQUEOS"
+  while [ "$fallos" = 0 ] && [ "$k" -le "$kmax" ]; do
+    esperar 0 "repetición $k de $kmax: el grupo que pasa sigue verde" "$p_rel::MuestraQuePasa"
+    esperar 1 "repetición $k de $kmax: el que falla sigue rojo" "$f_rel::MuestraQueFalla"
+    esperar 1 "repetición $k de $kmax: el que no carga su código sigue rojo" "$s_rel::MuestraSinCodigo"
+    [ "$fallos" = 0 ] || echo "  ✗ el corredor no repite su veredicto: el mismo test dio otra cosa en la repetición $k. Es inestable, y un verde suyo no dice nada; buscá qué estado queda entre corridas (archivos, puertos, caché, orden)."
+    k=$((k + 1))
+  done
+  CHEQUEOS="$chequeos_contrato"
   rm -f "$C/$s_rel"
   CHEQUEOS=$((CHEQUEOS + 4))   # --fallas nombra la falla y no la que pasa; el agrupador encuentra el grupo y no uno inexistente
   sal="$(cd "$C" && con_limite "$TOPE_CORRIDA" bash "$CS" --fallas 2>/dev/null)"
@@ -202,7 +216,7 @@ verificar() {
   ! grep -qE -- "$reg_n" "$C/$p_rel" 2>/dev/null \
     || { echo "  ✗ el agrupador «${agrupador}» encuentra un grupo que no existe"; fallos=1; }
   rm -rf "$C"
-  [ "$fallos" = 0 ] && echo "  ✓ corredor verificado: $CHEQUEOS chequeos del contrato con un par discriminante de nombres al azar"
+  [ "$fallos" = 0 ] && echo "  ✓ corredor verificado: $CHEQUEOS chequeos del contrato con un par discriminante de nombres al azar, y el mismo veredicto ${REPETICIONES_CORREDOR:-3} veces"
   return "$fallos"
 }
 
