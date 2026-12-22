@@ -854,6 +854,15 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
     FUERA="$(printf '%s' "$_resto" | grep . || true)"
   fi
   paso alcance
+  # El .gitignore que se commitea con el test no puede esconder lo que la tarea entrega: el
+  # ejecutor tampoco podría entregarlo (ver `entregables_escondidos`).
+  ESCONDIDOS="$(printf '%s\n%s\n' "$ruta" "$RUTAS_OK" | entregables_escondidos)"
+  if [ -n "$ESCONDIDOS" ]; then
+    malo "el .gitignore esconde archivos que esta tarea entrega: git no los commitearía, y el ejecutor tampoco podría entregarlos" \
+         "$(printf '%s\n' "$ESCONDIDOS" | head -3 | tr '\n' ';')"
+    printf '%s\n' "$ESCONDIDOS" | sed 's/^/     → /'
+    echo "     Acotá el patrón a lo que querías ignorar (p. ej. «/datos/» en la raíz, no «datos/» en cualquier lado)."
+  fi
   if [ -n "$FUERA" ]; then
     # CREADO o MODIFICADO, y no es un detalle de presentación: decide QUIÉN es el acusado.
     #

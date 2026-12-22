@@ -3086,6 +3086,26 @@ PYFIN
 # archivos sin extensión (`.gitignore`, `Makefile`): el patrón anterior los perdía.
 # Límite: la lista se separa con comas. «Makefile y Dockerfile» da sólo `Makefile`, porque
 # un archivo sin extensión se reconoce por ser la primera palabra de su elemento.
+# Las rutas (una por línea, por stdin) que el .gitignore del directorio actual esconde: git no
+# las commitearía. Un archivo ignorado no sale en el diff —el alcance no lo ve— y sigue en el
+# disco, así que los tests lo importan igual. Medido el 2026-12-22 en clasificados-v2 (T01): el
+# arquitecto agregó `datos/` para la carpeta de datos y escondió `src/datos/avisos.py`; el
+# validador tomó el `.gitignore` como toda la implementación, lo revirtió, y acusó al test de
+# «pasar con el código de antes». Un directorio declarado cuenta si lo nuevo que cae adentro
+# queda ignorado (un __pycache__ adentro no lo esconde). Sale «<ruta> (lo esconde <archivo>:<línea>:<patrón>)». Es la misma regla que el
+# paso 2 de plantillas/gate.sh, que no carga este archivo.
+entregables_escondidos() {
+  local r linea sonda
+  while IFS= read -r r; do
+    [ -n "$r" ] || continue
+    # Un directorio con archivos seguidos no figura como ignorado aunque todo lo NUEVO que caiga
+    # adentro sí lo esté: se pregunta por un archivo nuevo de prueba en él.
+    sonda="$r"; case "$r" in */) sonda="${r}sonda_del_metodo" ;; esac
+    linea="$(git check-ignore -v -- "$sonda" 2>/dev/null)" || continue
+    printf '%s (lo esconde %s)\n' "$r" "${linea%%$'\t'*}"
+  done
+}
+
 rutas_de_la_lista() {
   awk 'NR == 1' | tr ',' '\n' | tr -d '`"*[]' \
     | awk '{ for (i = 1; i <= NF; i++) { t = $i; sub(/^[^A-Za-z0-9_.\/-]+/, "", t); sub(/[^A-Za-z0-9_.\/-]+$/, "", t); sub(/[.;:]+$/, "", t)

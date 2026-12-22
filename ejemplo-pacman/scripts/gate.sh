@@ -827,6 +827,32 @@ else
         echo "     y el defecto es del plan. Un archivo que un test necesita lo crea el test."
       fi
     else verde "todo dentro del alcance declarado"; fi
+    # Y que lo que la tarea entrega no lo esconda el .gitignore. Un archivo ignorado no sale en
+    # el diff —así que el alcance de arriba no lo ve— y tampoco se commitea, pero sigue en el
+    # disco y los tests lo importan: el gate daba verde y la integración llegaba sin él.
+    # Medido el 2026-12-22 en clasificados-v2 (T01): `datos/` para la carpeta de datos
+    # escondía también `src/datos/avisos.py`. Sólo se miran las rutas que existen (y, si
+    # ninguna existe, la declarada): una variante con $CODIGO/ que no es la real no acusa. Un
+    # directorio declarado cuenta si lo nuevo que cae adentro queda ignorado, no por un __pycache__.
+    ESCONDIDOS=""
+    while read -r permitido; do
+      [ -n "$permitido" ] || continue
+      cands="$permitido"
+      [ -n "${CODIGO:-}" ] && [ "$CODIGO" != "." ] && cands="$permitido $CODIGO/$permitido"
+      existe=""; for c in $cands; do [ -e "$c" ] && existe="$existe $c"; done
+      for c in ${existe:-$permitido}; do
+        # Un directorio con archivos seguidos no figura como ignorado aunque todo lo NUEVO que
+        # caiga adentro sí lo esté: se pregunta por un archivo nuevo de prueba en él.
+        sonda="$c"; case "$c" in */) sonda="${c}sonda_del_metodo" ;; esac
+        linea="$(git check-ignore -v -- "$sonda" 2>/dev/null)" || continue
+        ESCONDIDOS="$ESCONDIDOS     → $c (lo esconde ${linea%%$'\t'*})"$'\n'
+      done
+    done <<< "$PERMITIDOS"
+    if [ -n "$ESCONDIDOS" ]; then
+      rojo "el .gitignore esconde archivos que $TAREA entrega: git no los commitearía y la integración llegaría sin ellos"
+      printf '%s' "$ESCONDIDOS"
+      echo "     Acotá el patrón a lo que querías ignorar (p. ej. «/datos/» en la raíz, no «datos/» en cualquier lado)."
+    fi
   fi
 fi
 
