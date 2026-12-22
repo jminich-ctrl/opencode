@@ -8,6 +8,7 @@ verificar sin un modelo: la config que se genera, el esqueleto y los rechazos de
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -127,6 +128,37 @@ class TestLaPuertaConversacional(unittest.TestCase):
         self.assertEqual(0, r.returncode, r.stderr)
         self.assertIn(f"bash {RAIZ}/scripts/metodo planificar",
                       (self.cache / "agente-metodo.md").read_text())
+
+    def copia_del_metodo(self, git_es_archivo):
+        """Lo mínimo del método para `metodo config`, en otra carpeta, con su `.git`."""
+        copia = pathlib.Path(self.tmp.name) / "copia"
+        for f in ("scripts/metodo", "scripts/_modelos.sh", "plantillas/opencode-metodo.json",
+                  "plantillas/agente-metodo.md"):
+            (copia / f).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(RAIZ / f, copia / f)
+        if git_es_archivo:
+            (copia / ".git").write_text("gitdir: /en/otro/lado\n")
+        else:
+            (copia / ".git").mkdir()
+        home = pathlib.Path(self.tmp.name) / "home"
+        env = {k: v for k, v in os.environ.items() if k != "METODO_CACHE"}
+        r = subprocess.run(["bash", str(copia / "scripts" / "metodo"), "config", "grande"],
+                           cwd=self.dir, env={**env, "HOME": str(home)}, capture_output=True,
+                           text=True, timeout=120)
+        self.assertEqual(0, r.returncode, r.stderr)
+        return home, pathlib.Path(r.stdout.strip())
+
+    def test_una_copia_del_metodo_no_pisa_el_cache_del_metodo_instalado(self):
+        """2026-12-22: una planificación lanzada desde un worktree congelado reescribió
+        ~/.cache/metodo/ con sus rutas y el OpenCode del usuario quedó usando la copia."""
+        home, config = self.copia_del_metodo(git_es_archivo=True)
+        self.assertIn(str(home / ".cache" / "metodo" / "copias"), str(config))
+        self.assertFalse((home / ".cache" / "metodo" / "agente-metodo.md").exists())
+
+    def test_el_metodo_instalado_sigue_usando_su_cache_de_siempre(self):
+        """El par: con `.git` carpeta (el repo principal) la ruta no cambia."""
+        home, config = self.copia_del_metodo(git_es_archivo=False)
+        self.assertEqual(home / ".cache" / "metodo" / "opencode-nvidia.json", config)
 
     def test_el_esqueleto_no_pisa_lo_que_ya_existe(self):
         (self.dir / "AGENTS.md").write_text("mías\n")

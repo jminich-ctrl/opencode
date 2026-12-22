@@ -40,6 +40,13 @@ AGENTES="$(cd "$(dirname "$(python3 -c 'import os, sys; print(os.path.realpath(s
 export AGENTES
 PROVEEDOR="${METODO_PROVEEDOR:-nvidia}"
 CACHE="${METODO_CACHE:-$HOME/.cache/metodo}"
+# Una COPIA del método —un worktree enlazado, donde `.git` es un archivo y no una carpeta— genera
+# en su propio caché. Medido el 2026-12-22: una planificación lanzada desde un worktree congelado
+# reescribió ~/.cache/metodo/agente-metodo.md y opencode-nvidia.json con las rutas de la copia, y
+# el OpenCode del usuario quedó corriendo un método que no es el suyo.
+if [ -z "${METODO_CACHE:-}" ] && [ -f "$AGENTES/.git" ]; then
+  CACHE="$HOME/.cache/metodo/copias/$(printf '%s' "$AGENTES" | cksum | cut -d' ' -f1)"
+fi
 OC_GLOBAL="${METODO_OC_GLOBAL:-$HOME/.config/opencode/opencode.json}"
 ENV_COLABHIVE="${METODO_ENV_COLABHIVE:-$HOME/.config/colabhive/env}"
 CLAVE_NVIDIA="${METODO_CLAVE:-$HOME/.config/nvidia/api_key}"
