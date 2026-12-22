@@ -168,7 +168,27 @@ Lo que la verificación encontró la última vez:
 $previo"
   fi
   log="$BASE/.metodo/corredor.log"; mkdir -p "$BASE/.metodo"
-  ( cd "$BASE" && con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} "$pedido" 2>&1 ) >> "$log" 2>&1
+  # Una sesión que termina SIN escribir el corredor se sigue en la MISMA sesión (`--continue`), no
+  # se gasta un intento entero en volver a leer. Medido el 2026-12-22 (clasificados, Super VL):
+  # dos de tres intentos se fueron buscando los scripts del método fuera del proyecto y
+  # terminaron sin tocar nada. Es el mismo arreglo que el arquitecto de tests tiene desde el
+  # 2026-12-21 (escribir-tests.sh), que acá faltaba. Cada intento con sus propias sesiones, para
+  # que `--continue` siga la suya y no otra que esté abierta.
+  (
+    cd "$BASE" || exit 2
+    export XDG_DATA_HOME="$BASE/.metodo/opencode-corredor-$intento"; mkdir -p "$XDG_DATA_HOME"
+    con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} "$pedido" 2>&1 < /dev/null
+    rc_ag=$?
+    seguir=0
+    while [ "$rc_ag" = 0 ] && [ "$seguir" -lt "${SEGUIMIENTOS_CORREDOR:-2}" ] \
+          && git diff --quiet -- "$CS" 2>/dev/null; do
+      seguir=$((seguir+1))
+      echo "  ↻ seguimiento $seguir: la sesión terminó sin tocar $CS; sigue la MISMA sesión" >&3
+      con_limite "${LIMITE_SEGUIMIENTO_CORREDOR:-600}" opencode run --continue --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} \
+        "Tu sesión terminó y ${CS} sigue sin las funciones declaradas. No vuelvas a leer lo que ya leíste ni busques nada fuera de este proyecto: lo que necesitás está acá. Escribí AHORA correr_suite, fallas y forma en ${CS}, y las dos muestras en scripts/corredor/, con edit o write." 2>&1 < /dev/null
+      rc_ag=$?
+    done
+  ) 3>&1 >> "$log" 2>&1
   # Lo que tocó fuera de lo permitido se deshace, y se dice.
   fuera=""
   while IFS= read -r f; do

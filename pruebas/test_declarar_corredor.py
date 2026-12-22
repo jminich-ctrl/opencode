@@ -266,6 +266,31 @@ class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
         self.assertIn("✗ el corredor no quedó declarado en 3 intentos", r.stdout)
         self.assertEqual("", self.git("status", "--porcelain"), "nada a medias")
 
+    def callado_hasta_que_lo_siguen(self):
+        """Un arquitecto que, como Super VL el 2026-12-22, termina la primera sesión sin escribir
+        y escribe cuando se le sigue la MISMA sesión."""
+        self.opencode_falso('case " $* " in *" --continue "*) ;; *) exit 0 ;; esac\n'
+                            f"cp {self.fix}/correr-suite.sh scripts/correr-suite.sh\n"
+                            f"cp {self.fix}/pasa.js scripts/corredor/muestra-pasa.js\n"
+                            f"cp {self.fix}/falla.js scripts/corredor/muestra-falla.js\n")
+
+    def test_una_sesion_que_termina_sin_escribir_se_sigue_y_no_gasta_un_intento(self):
+        self.callado_hasta_que_lo_siguen()
+        r = self.declarar()
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn("↻ seguimiento 1", r.stdout)
+        self.assertNotIn("intento 2/", r.stdout)
+        self.assertEqual(2, len(self.contador.read_text().splitlines()), "una sesión y un seguimiento")
+        self.assertIn("Corredor de tests declarado (arquitecto)", self.git("log", "-1", "--format=%s"))
+
+    def test_el_par_sin_seguimientos_gasta_los_tres_intentos(self):
+        self.callado_hasta_que_lo_siguen()
+        self.env["SEGUIMIENTOS_CORREDOR"] = "0"
+        r = self.declarar()
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertNotIn("↻ seguimiento", r.stdout)
+        self.assertEqual(3, len(self.contador.read_text().splitlines()))
+
     def test_el_pedido_no_da_por_hecho_que_el_agente_tiene_bash(self):
         """Medido el 2026-12-21: el agente arquitecto no tiene bash y el pedido le decía
         «comprobalo con bash» y «corré vos mismo»: 16 llamadas inválidas en tres intentos y
