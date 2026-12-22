@@ -935,6 +935,7 @@ for linea in texto.splitlines():
 #
 # Es barato detectarlo acá: es la tabla del plan contra `git ls-files`. Lo caro es que lo
 # descubra un agente a los veinte minutos y lo informe mal.
+ARCHIVOS_DEL_ESQUELETO = {".gitignore", "PLAN.md", "FORMA.md", "AGENTS.md"}
 try:
     _trackeados = set(subprocess.run(
         ["git", "ls-files"], capture_output=True, text=True, cwd=str(RAIZ),
@@ -950,6 +951,13 @@ else:
     # tareas que tocan AdsList.jsx después de que T08 lo creara — un falso rojo que habría
     # frenado el plan entero, justo la clase de defecto que este chequeo vino a evitar.
     _de_tareas_hechas = set()
+    # Y los archivos del proyecto que arma el MÉTODO (`armar_si_falta` en scripts/metodo): no
+    # son código de ninguna tarea, y una que agrega una línea a `.gitignore` es el caso normal.
+    # El 2026-12-22 (clasificados) el objetor pidió ignorar el archivo de datos, T01 sumó
+    # `.gitignore`, este chequeo dijo «su código ya está commiteado» y el planificador, haciendo
+    # caso al «o la tarea se marca hecha», la marcó hecha sin código: punto muerto. La lista la
+    # cruza con el esqueleto real `test_validar_esqueleto.py`.
+    _de_tareas_hechas.update(ARCHIVOS_DEL_ESQUELETO)
     for _t, _d in tareas.items():
         if _d.get("hecha"):
             _de_tareas_hechas.update(a.strip() for a in str(_d.get("archivos", "")).split(","))
@@ -975,7 +983,8 @@ else:
                 f"{tid} está pendiente pero su código ya está commiteado: "
                 f"{', '.join(ya)}. Tests-first no puede cerrar así —no hay implementación "
                 f"que revertir—. O se borra el archivo y se reconstruye, o la tarea se "
-                f"marca hecha")
+                f"marca hecha, pero SÓLO si ese archivo ya ES su trabajo terminado: si la "
+                f"tarea todavía tiene que escribirlo, marcarla hecha hace que no corra nunca")
 
 # ── El gate humano G3 tiene que estar ESCRITO en el plan, con preguntas cerradas.
 #
