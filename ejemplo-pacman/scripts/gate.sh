@@ -328,7 +328,19 @@ archivos_de_la_tarea() {
   # por eso, y este lector no depende de que el paso 0 haya corrido. Es `awk` y no `head -1`
   # porque `head` cierra el pipe y con `pipefail` la función volvería con el rc de un `sed`
   # muerto por SIGPIPE: el arreglo no puede traer su propio modo de falla.
-  campo_archivos | awk 'NR == 1' | tr ',' '\n' | grep -oE '[A-Za-z0-9_./-]+(\.[A-Za-z0-9]+|/)' | sort -u
+  # Un archivo sin extensión también es un archivo. El patrón anterior pedía `.ext` o `/` al
+  # final y se comía `.gitignore`, `Makefile` o `Dockerfile`: medido el 2026-12-22 en
+  # clasificados-v2, T01 declaraba `src/datos/avisos.py, .gitignore` y el alcance rechazaba
+  # `.gitignore` como «no le corresponde». Se acepta una palabra si tiene `/`, si termina en
+  # `.ext`, si empieza con punto, o si es la primera de su elemento de la lista; una
+  # palabra pegada a un paréntesis («(nuevo)») no tiene forma de ruta y queda afuera. Es el
+  # MISMO programa que `rutas_de_la_lista` de `_comun.sh`, que usa el arquitecto: lo cruza
+  # pruebas/test_rutas_sin_extension.py.
+  campo_archivos | awk 'NR == 1' | tr ',' '\n' | tr -d '`"*[]' \
+    | awk '{ for (i = 1; i <= NF; i++) { t = $i; sub(/[.;:]+$/, "", t)
+               if (t !~ /^[A-Za-z0-9_.\/-]+$/) continue
+               if (t ~ /\// || t ~ /[A-Za-z0-9_-]\.[A-Za-z0-9]+$/ || t ~ /^\.[A-Za-z0-9_]/ \
+                   || (i == 1 && t ~ /^[A-Za-z0-9_]/)) print t } }' | sort -u
 }
 
 # Las líneas del campo, crudas: el único lector, que usan `archivos_de_la_tarea` y el rojo de

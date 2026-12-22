@@ -809,9 +809,12 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
   # a mano queda vieja en cuanto el plan crece.
   # Las rutas declaradas, tal cual: archivos y directorios. El patrón es genérico porque
   # una lista de extensiones escrita a mano envejece con el primer stack nuevo.
+  # El mismo lector que el gate (`rutas_de_la_lista`, en _comun.sh): antes había un patrón
+  # propio que perdía `.gitignore` y cualquier archivo sin extensión. El punto se escapa: sin
+  # eso `.gitignore` permitía también `xgitignore`.
   RUTAS_OK="$(sed -n 's/^\*\*Archivos que podés tocar:\*\* *//p' "tareas/$(basename "$archivo")" \
-              | tr ',' '\n' | grep -oE '[A-Za-z0-9_./-]+(\.[A-Za-z0-9]+|/)' | sort -u)"
-  PERMITIDOS="$(echo "$RUTAS_OK" | sed 's#/$#/.*#; s#^#^#; s#$#$#' | tr '\n' '|' | sed 's/|$//')"
+              | rutas_de_la_lista)"
+  PERMITIDOS="$(echo "$RUTAS_OK" | grep . | sed 's#[.]#\\.#g; s#/$#/.*#; s#^#^#; s#$#$#' | tr '\n' '|' | sed 's/|$//')"
   # Lo que el agente tocó = lo que difiere ahora MENOS lo que ya difería antes de que corra.
   TOCADOS="$( { git diff --name-only --relative HEAD 2>/dev/null; git ls-files --others --exclude-standard; } \
               | sort -u | comm -23 - "$wt/.sucio-antes" 2>/dev/null \

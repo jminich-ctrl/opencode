@@ -2892,3 +2892,16 @@ PYFIN
   git -C "$RAIZ" worktree remove --force "$RAIZ/../trabajo-$id" 2>/dev/null
   git -C "$RAIZ" branch -D "$rama" >/dev/null 2>&1
 }
+
+# Las rutas que declara un campo «Archivos que podés tocar» (el texto después de los dos
+# puntos, por stdin), una por línea. Es el MISMO programa que `archivos_de_la_tarea` de
+# `plantillas/gate.sh`: el gate juzga al ejecutor y `escribir-tests.sh` al arquitecto con la
+# misma lista, y la conducta de los dos la cruza pruebas/test_rutas_sin_extension.py. Acepta
+# archivos sin extensión (`.gitignore`, `Makefile`): el patrón anterior los perdía.
+rutas_de_la_lista() {
+  awk 'NR == 1' | tr ',' '\n' | tr -d '`"*[]' \
+    | awk '{ for (i = 1; i <= NF; i++) { t = $i; sub(/[.;:]+$/, "", t)
+               if (t !~ /^[A-Za-z0-9_.\/-]+$/) continue
+               if (t ~ /\// || t ~ /[A-Za-z0-9_-]\.[A-Za-z0-9]+$/ || t ~ /^\.[A-Za-z0-9_]/ \
+                   || (i == 1 && t ~ /^[A-Za-z0-9_]/)) print t } }' | sort -u
+}
