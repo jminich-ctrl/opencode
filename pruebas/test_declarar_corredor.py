@@ -313,6 +313,23 @@ class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
         self.assertIn("✗ el corredor no quedó declarado en 3 intentos", r.stdout)
         self.assertEqual("", self.git("status", "--porcelain"), "nada a medias")
 
+    def test_un_corte_de_la_plataforma_no_se_cuenta_como_corredor_mal_declarado(self):
+        """Medido el 2026-12-22 en clasificados-v2: NVIDIA rechazó los tres intentos con «input
+        rejected by content safety screening» y el declarador informó tres veces «falta
+        muestra-sin-codigo» y se lo pasó al arquitecto como lo que tenía que arreglar."""
+        pedidos = pathlib.Path(self.tmp.name) / "pedidos.txt"
+        self.opencode_falso(f'printf "%s" "$*" >> {pedidos}\n'
+                            "printf '\\033[91m\\033[1mError: \\033[0minput rejected by content safety screening\\n'\n"
+                            "exit 1\n")
+        r = self.declarar()
+        self.assertEqual(2, r.returncode, r.stdout)
+        self.assertEqual(3, r.stdout.count("⊘ la plataforma cortó el intento"), r.stdout)
+        self.assertIn("input rejected by content safety screening", r.stdout)
+        self.assertIn("no pude declarar el corredor: la plataforma cortó los 3 intentos", r.stdout)
+        # Lo que la verificación diga después de un corte no se imprime como veredicto del
+        # intento: el arquitecto no trabajó. Sin el arreglo salía tres veces «no está declarado».
+        self.assertNotIn("no está declarado", r.stdout, "no se acusa al arquitecto")
+
     def callado_hasta_que_lo_siguen(self):
         """Un arquitecto que, como Super VL el 2026-12-22, termina la primera sesión sin escribir
         y escribe cuando se le sigue la MISMA sesión."""

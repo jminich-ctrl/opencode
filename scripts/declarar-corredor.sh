@@ -175,6 +175,7 @@ previo="$salida"
 # contaba como «ya estaba» en el 2 y sobrevivía a la limpieza final: medido el 2026-12-21, con
 # el arquitecto real quedaron sueltos scripts/corredor/ y un cargador en tests/.
 antes_sin_seguir="$(git ls-files --others --exclude-standard | sort)"
+cortes=0
 for intento in $(seq 1 "$INTENTOS"); do
   echo "  ▶ intento $intento/$INTENTOS · $AGENTE declara el corredor para el stack del encargo"
   pedido="Tu única tarea: declarar el corredor de tests de este proyecto para el stack que fija ${ENCARGO} (leelo: «Decisiones cerradas» dice lenguaje y cómo se usa; si no dice cómo se prueba, elegí el corredor que ya venga con ese lenguaje, sin instalar nada).
@@ -197,6 +198,7 @@ $previo"
   # abierta. «No escribió» es el CONTENIDO igual al de antes (hash), no «git diff vacío»: un
   # archivo ya agregado al índice da diff vacío aunque haya cambiado (G2, Qwen, 2026-12-22).
   ses="$(mktemp -d "${TMPDIR:-/tmp}/corredor-sesion.XXXXXX")"
+  ya_en_log="$(wc -l < "$log" 2>/dev/null | tr -d ' ')"; ya_en_log="${ya_en_log:-0}"
   (
     cd "$BASE" || exit 2
     huella() { cat -- "$CS" 2>/dev/null | git hash-object --stdin; }
@@ -210,13 +212,25 @@ $previo"
       seguir=$((seguir+1))
       echo "  ↻ seguimiento $seguir: la sesión terminó sin tocar $CS; sigue la MISMA sesión" | tee /dev/fd/3
       con_limite "${LIMITE_SEGUIMIENTO_CORREDOR:-600}" opencode run --continue --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} \
-        "Tu sesión terminó y ${CS} sigue sin las funciones declaradas. No vuelvas a leer lo que ya leíste ni busques nada fuera de este proyecto: lo que necesitás está acá. Escribí AHORA correr_suite, fallas y forma en ${CS}, y las dos muestras en scripts/corredor/, con edit o write." 2>&1 < /dev/null
+        "Tu sesión terminó y ${CS} sigue sin las funciones declaradas. No vuelvas a leer lo que ya leíste ni busques nada fuera de este proyecto: lo que necesitás está acá. Escribí AHORA correr_suite, fallas y forma en ${CS}, y las tres muestras en scripts/corredor/, con edit o write." 2>&1 < /dev/null
       rc_ag=$?
     done
     exit "$rc_ag"
   ) 3>&1 >> "$log" 2>&1
   rm -rf -- "$ses"
-  # Lo que tocó fuera de lo permitido se deshace, y se dice.
+  # Si la PLATAFORMA cortó el intento, el agente no llegó a trabajar y lo que la verificación
+  # encuentre después no es suyo. Medido el 2026-12-22 en clasificados-v2: NVIDIA contestó
+  # «input rejected by content safety screening» a los tres intentos, y el declarador informó
+  # tres veces «falta scripts/corredor/muestra-sin-codigo» —cierto en la letra, falso en el
+  # sujeto—, y además se lo pasaba al arquitecto como lo que tenía que arreglar. El detector es
+  # el mismo de las tareas (`error_del_agente`, _comun.sh), sobre la parte del log de ESTE intento.
+  corte=""
+  if [ -s "$log" ]; then
+    tramo="$(mktemp "${TMPDIR:-/tmp}/corredor-tramo.XXXXXX")"
+    tail -n +"$((ya_en_log + 1))" "$log" > "$tramo"
+    corte="$(error_del_agente "$tramo")" || corte=""
+    rm -f -- "$tramo"
+  fi
   fuera=""
   while IFS= read -r f; do
     [ -n "$f" ] || continue
@@ -250,13 +264,24 @@ $previo"
     testigo "$salida"
     exit 0
   fi
+  if [ -n "$corte" ]; then
+    echo "  ⊘ la plataforma cortó el intento $intento: $corte. El agente no llegó a trabajar: no es un defecto del corredor."
+    cortes=$((cortes + 1))
+    continue
+  fi
   printf '%s\n' "$salida"
   previo="$salida"
 done
-echo "  ✗ el corredor no quedó declarado en $INTENTOS intentos. Log: .metodo/corredor.log"
+if [ "$cortes" = "$INTENTOS" ]; then
+  echo "  ⊘ no pude declarar el corredor: la plataforma cortó los $INTENTOS intentos (último: $corte). Log: .metodo/corredor.log"
+  rc_final=2
+else
+  echo "  ✗ el corredor no quedó declarado en $INTENTOS intentos. Log: .metodo/corredor.log"
+  rc_final=1
+fi
 # Se deja el árbol como estaba: un corredor a medio declarar no se le pasa al planificador.
 git checkout -q -- "$CS" 2>/dev/null
 while IFS= read -r f; do
   [ -n "$f" ] && ! printf '%s\n' "$antes_sin_seguir" | grep -qxF -- "$f" && rm -f -- "$f"
 done < <(git ls-files --others --exclude-standard -- scripts/corredor tests)
-exit 1
+exit "$rc_final"
