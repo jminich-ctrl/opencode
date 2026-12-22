@@ -9282,6 +9282,7 @@ class TestElGateNoCastigaNadaQueElAgenteNoHayaLeido(unittest.TestCase):
         # un rojo sin clasificar es un rojo que nadie decidió si el agente puede evitar.
         "rompiste tests que andaban": "tests que andaban",
         "los tests que el arquitecto actualizó para": "actualizó para tu tarea",
+        "el .gitignore esconde archivos que": "escondas con el .gitignore",
     }
 
     def rojos_del_gate(self):
@@ -12213,12 +12214,16 @@ class TestElRepoGuardaLaEntradaYNoSoloLaSalida(unittest.TestCase):
         c = codigo_de(SCRIPTS / "_comun.sh")
         i = c.index("conservar_pedido_suelto()")
         suelto = c[i:c.index("\n}", i)]
-        self.assertIn('fallidos-$id', suelto,
+        # Desde el 2026-12-22 el destino lo decide UNA función (`carpeta_fallidos`, la evidencia
+        # por proyecto): los dos tienen que pedírselo a ella, y ella arma `fallidos-<id>`.
+        self.assertIn('carpeta_fallidos "$id"', suelto,
                       "el pedido del arquitecto va a otro directorio que el de los demás: el "
                       "índice mira un solo lugar y la mitad no estaría ahí")
         j = c.index("conservar_intento()")
-        self.assertIn('fallidos-$id', c[j:c.index("\n}", j)],
+        self.assertIn('carpeta_fallidos "$id"', c[j:c.index("\n}", j)],
                       "los dos conservadores tienen que coincidir en el destino")
+        k = c.index("carpeta_fallidos()")
+        self.assertIn('fallidos-$1', c[k:c.index("\n}", k)])
 
 
 

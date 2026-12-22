@@ -47,7 +47,7 @@ for id in "$@"; do
 
   # El motivo real, de los transcripts conservados. Sin esto el arquitecto replanifica a
   # ciegas, que es el mismo error que cometíamos con los reintentos.
-  FALLIDOS="$(carpeta_fallidos "$id")"
+  FALLIDOS="$(carpeta_fallidos_para_leer "$id")"
   # SÓLO el último transcript, y SÓLO de la fase que falló. La primera versión juntaba
   # todos los ✗ de todos los logs conservados, incluidos los de hace horas y los que ya no
   # aplicaban: el arquitecto se enganchó con un «ruta absoluta clavada» obsoleto y derivó

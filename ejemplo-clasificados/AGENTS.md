@@ -87,6 +87,11 @@ Esto se suma al `AGENTS.md` de la raíz del repo. Donde diga algo distinto, mand
     `DEFECTO-DEL-METODO: <qué y dónde, en una línea>`. No es `IMPOSIBLE` —tu tarea puede seguir—
     ni una excusa para no hacerla: queda registrado para quien mantiene el método.
 
+18. **No escondas con el .gitignore lo que tu tarea entrega.** Un patrón suelto como `datos/`
+    ignora también `src/datos/`: lo ignorado no se commitea y la integración llega sin tu
+    archivo, aunque los tests pasen en tu árbol. Anclá el patrón a lo que querías ignorar
+    (`/datos/`). El gate lo da en rojo nombrando la línea.
+
 ## Dependencias permitidas
 
 La regla general del método es «nada fuera de la biblioteca estándar». Acá no alcanza: el

@@ -102,6 +102,29 @@ class TestLaEvidenciaEsDeSuProyecto(unittest.TestCase):
         ids = [l.split(" ", 1) for l in _bash(self.a, "fallidos_del_proyecto").stdout.splitlines()]
         self.assertIn(("T01", vieja), [(i, pathlib.Path(d).resolve()) for i, d in ids])
 
+    def leer(self, proyecto):
+        return pathlib.Path(_bash(proyecto, "carpeta_fallidos_para_leer T01").stdout.strip()).resolve()
+
+    def test_para_leer_sin_carpeta_propia_se_usa_la_vieja(self):
+        """La transición: un proyecto de antes de las marcas tiene su evidencia en la vieja."""
+        vieja = self.casa / "fallidos-T01"
+        vieja.mkdir()
+        (vieja / "intento-20261201T000000Z.log").write_text("de antes\n")
+        self.assertEqual(vieja, self.leer(self.a))
+
+    def test_para_leer_con_carpeta_propia_se_usa_la_propia(self):
+        """El par: en cuanto el proyecto escribió la suya, la vieja (de dueño incierto) no se lee."""
+        vieja = self.casa / "fallidos-T01"
+        vieja.mkdir()
+        (vieja / "intento-20261201T000000Z.log").write_text("de antes\n")
+        da = self.veredicto(self.a, "uno")
+        self.assertNotEqual(vieja, da)
+        self.assertEqual(da, self.leer(self.a))
+
+    def test_para_leer_la_de_otro_nunca(self):
+        self.veredicto(self.a, "uno")
+        self.assertNotEqual((self.casa / "fallidos-T01").resolve(), self.leer(self.b))
+
     def test_la_cosecha_del_metodo_no_se_lleva_la_de_un_proyecto_vecino(self):
         metodo = self.casa / "metodo"
         (metodo / "scripts").mkdir(parents=True)

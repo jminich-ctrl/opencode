@@ -1308,6 +1308,18 @@ carpeta_fallidos() {  # <id> → la ruta, sin crearla
   printf '%s' "$base"
 }
 
+# Para LEER la evidencia de <id> (replanificar, el relevo): la carpeta propia si ya existe; si
+# no, la vieja sin marca, que es lo que había antes de las marcas. Escribir va siempre a la propia
+# (`carpeta_fallidos`), así que desde el primer intento fallido con el método nuevo se lee la
+# propia; la vieja, de la que no se sabe el dueño, sólo en la transición. Medido el 2026-12-22: sin
+# esto, 14 tests del replanificador —que simulan la carpeta de siempre— no encontraban el motivo.
+carpeta_fallidos_para_leer() {  # <id>
+  local propia base="$RAIZ/../fallidos-$1"
+  propia="$(carpeta_fallidos "$1")"
+  if [ -d "$propia" ] || [ ! -d "$base" ] || [ -f "$base/.proyecto" ]; then printf '%s' "$propia"
+  else printf '%s' "$base"; fi
+}
+
 crear_fallidos() {  # <carpeta> → la crea y, si es nueva o está vacía, la marca como de este proyecto
   mkdir -p "$1" 2>/dev/null || return 1
   [ -f "$1/.proyecto" ] && return 0
@@ -3009,7 +3021,7 @@ escribir_ficha() {
   mkdir -p "$dir" 2>/dev/null || { echo "  ⊘ no pude crear $dir: la tarea $id queda sin ficha de cierre"; return 0; }
   f="$dir/$id.md"
   completo="$(git -C "$RAIZ" rev-parse --verify -q "$sha^{commit}" 2>/dev/null)" \
-    || { echo "  ⊘ «$sha» no es un commit: la tarea $id queda sin ficha de cierre"; return 0; }
+    || { echo "  ⊘ «${sha}» no es un commit: la tarea $id queda sin ficha de cierre"; return 0; }
   # Un merge se revierte con -m 1 y sus cambios son los de su segundo padre; un commit suelto
   # (un fast-forward, aunque integrar.sh usa --no-ff) se revierte sin -m y es él mismo.
   padres="$(git -C "$RAIZ" rev-list --parents -n 1 "$completo" | wc -w | tr -d ' ')"
