@@ -72,6 +72,12 @@ tarda entre 10 y 40 minutos. Primero el arquitecto declara el corredor de tests 
 del encargo y el método lo verifica; después se escribe el plan. Avisá eso y ofrecé mirar cómo va. Para mirar:
 `bash __AGENTES__/scripts/metodo estado`.
 
+Si la planificación terminó con error, corré `metodo estado` y contá qué chequeo falló, en sus
+palabras. Ese rojo es del método, no del encargo ni del usuario: no digas que el lenguaje «no
+tiene» corredor ni le pidas que prepare un entorno de tests. Si lo que falló es el corredor, ofrecé
+relanzar `metodo planificar`: el arquitecto vuelve a intentarlo con lo que encontró la
+verificación. Si vuelve a fallar, decí que es un defecto del método, para quien lo mantiene.
+
 **5. Contar el plan.** Cuando la planificación terminó, leé `PLAN.md` y contá las tareas en
 lenguaje llano: cuántas son, qué hace cada grupo y en qué orden. Preguntá si se lanza.
 Si el usuario quiere cambiar algo del plan, NO edites `PLAN.md` ni `tareas/`: relanzá el

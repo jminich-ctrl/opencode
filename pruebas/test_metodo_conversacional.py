@@ -83,6 +83,15 @@ class TestLaPuertaConversacional(unittest.TestCase):
         self.assertNotIn("__AGENTES__", cuerpo, "OpenCode no reemplaza nada adentro del prompt")
         self.assertIn(f"bash {RAIZ}/scripts/metodo planificar", cuerpo)
 
+    def test_el_prompt_dice_que_un_rojo_de_la_planificacion_es_del_metodo(self):
+        """Arkanoid, 2026-12-22: el corredor no se declaró y el agente le dijo al usuario que
+        «para HTML/JS no hay» corredor y le preguntó si tenía «un entorno de tests listo». El
+        rojo era del método: lo que corresponde es contar el chequeo y ofrecer relanzar."""
+        cuerpo = (RAIZ / "plantillas" / "agente-metodo.md").read_text()
+        self.assertIn("Si la planificación terminó con error", cuerpo)
+        self.assertIn("Ese rojo es del método, no del encargo ni del usuario", cuerpo)
+        self.assertIn("ofrecé\nrelanzar `metodo planificar`", cuerpo)
+
     def test_planificar_sin_encargo_arma_el_esqueleto_y_pide_el_encargo(self):
         r = correr(["planificar"], self.dir, **self.env)
         self.assertNotEqual(0, r.returncode)
