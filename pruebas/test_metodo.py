@@ -1136,6 +1136,46 @@ class TestUnPermisoDenegadoNoEsUnCorteDePlataforma(unittest.TestCase):
                       "que decide si espera a que la plataforma se estabilice o si va a "
                       "arreglar la config")
 
+    # El tramo real de mi-proyecto, T01 (2026-12-22): el arquitecto no tiene bash, lo llamó hasta
+    # que opencode cortó por bucle, y el corte se informaba como un permiso cualquiera.
+    BUCLE = ("\033[91m\033[1m✗ Invalid Tool\033[0m\nThe arguments provided to the tool are invalid: "
+             "Model tried to call unavailable tool 'bash'. Available tools: edit, glob, grep, "
+             "invalid, read, task, write.\n\n"
+             "\033[93m\033[1m! \033[0mpermission requested: doom_loop (invalid); auto-rejecting\n")
+
+    def test_un_bucle_del_agente_se_nombra_como_bucle_y_con_la_herramienta(self):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-bucle-"))
+        self.addCleanup(tirar_dir, d)
+        log = d / ".tarea.log"
+        log.write_text(f"=== T01\n> arquitecto\n{self.BUCLE}{self.CANAL}The user rejected permission "
+                       "to use this specific tool call.\n=== gate ===\nx\n=== rc=1\n=== fin T01 · hoy\n")
+        salida = self.error(log)
+        self.assertTrue(salida.startswith("permiso denegado por el arnés (NO es la plataforma)"),
+                        f"los consumidores cuentan por ese prefijo: {salida!r}")
+        self.assertIn("bucle del agente: llamó una y otra vez a «bash», una herramienta que no tiene", salida)
+
+    def test_un_bucle_con_una_herramienta_que_existe_dice_cual_repitio(self):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-bucle-"))
+        self.addCleanup(tirar_dir, d)
+        log = d / ".tarea.log"
+        log.write_text("=== T01\n> arquitecto\n! permission requested: doom_loop (read); auto-rejecting\n"
+                       f"{self.CANAL}The user rejected permission to use this specific tool call.\n"
+                       "=== gate ===\nx\n=== rc=1\n=== fin T01 · hoy\n")
+        self.assertIn("repitió la misma llamada a «read» con los mismos argumentos", self.error(log))
+
+    def test_un_permiso_que_no_es_bucle_no_se_llama_bucle(self):
+        """El par: un bucle viejo seguido de otro permiso rechazado es ese otro permiso."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-bucle-"))
+        self.addCleanup(tirar_dir, d)
+        log = d / ".tarea.log"
+        log.write_text("=== T01\n> arquitecto\n! permission requested: doom_loop (read); auto-rejecting\n"
+                       "! permission requested: external_directory (/otro/*); auto-rejecting\n"
+                       f"{self.CANAL}The user rejected permission to use this specific tool call.\n"
+                       "=== gate ===\nx\n=== rc=1\n=== fin T01 · hoy\n")
+        salida = self.error(log)
+        self.assertIn("permiso denegado por el arnés", salida)
+        self.assertNotIn("bucle", salida)
+
     def test_no_se_queda_CALLADO(self):
         """La corrección fácil era devolver vacío para que no contara como corte. Sería el
         mismo defecto que esta función tiene documentado dos veces: lo que calla envejece, y

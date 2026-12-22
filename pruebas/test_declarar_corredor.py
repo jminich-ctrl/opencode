@@ -478,6 +478,21 @@ class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
         self.assertIn("no vuelvas a pedirlo", segundo)
         self.assertNotIn("no leas ni escribas fuera de este proyecto; lo que", segundo)
 
+    def test_un_bucle_del_agente_recibe_el_consejo_del_bucle(self):
+        """mi-proyecto, 2026-12-22: el arquitecto llamó a `bash`, que no tiene, hasta que opencode
+        cortó por bucle. «No vuelvas a pedirlo» no le dice qué pidió; el bucle sí."""
+        pedidos = pathlib.Path(self.tmp.name) / "pedidos.txt"
+        self.opencode_falso(f'printf "%s\\n---\\n" "$*" >> {pedidos}\n'
+                            "printf \"Model tried to call unavailable tool 'bash'. Available tools: edit, read.\\n\"\n"
+                            "printf '! permission requested: doom_loop (invalid); auto-rejecting\\n'\n"
+                            "printf '\\033[91m\\033[1mError: \\033[0mThe user rejected permission to use this specific tool call.\\n'\n"
+                            "exit 1\n")
+        r = self.declarar()
+        self.assertNotIn("la plataforma cortó", r.stdout)
+        segundo = pedidos.read_text().split("---")[1]
+        self.assertIn("llamó una y otra vez a «bash», una herramienta que no tiene", segundo)
+        self.assertIn("No repitas una llamada que ya falló igual", segundo)
+
     def test_el_primer_intento_sin_log_no_ensucia_la_salida(self):
         """El `wc -l < log` del primer intento, con el log todavía inexistente, imprimía la ruta
         del script del método; el arquitecto la leyó en planificar.log y salió a buscarla."""

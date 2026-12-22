@@ -334,6 +334,7 @@ $previo"
     echo "  ✗ el intento $intento terminó porque el arnés rechazó un permiso que pidió el agente${afuera:+ ($afuera)}: no es la plataforma."
     case "$afuera" in
       external_directory*) consejo="no leas ni escribas fuera de este proyecto; lo que necesitás está acá" ;;
+      doom_loop*) consejo="${corte#*bucle del agente: }. No repitas una llamada que ya falló igual: si la herramienta no existe, no va a aparecer; hacelo con las que tenés" ;;
       *) consejo="no vuelvas a pedirlo: hacé la tarea con las herramientas que tenés" ;;
     esac
     previo="$salida

@@ -519,6 +519,24 @@ error_del_agente() {
         # arreglar —nosotros, en la config de permisos—.
         case "$canal" in
           *"rejected permission"*|*"rejected the request"*|*"permission to use"*|*"Permission denied by"*)
+            # El permiso puede ser el `doom_loop` de opencode: tres llamadas idénticas seguidas
+            # a la misma herramienta y pide permiso para seguir, que `opencode run` rechaza.
+            # Medido el 2026-12-22 en mi-proyecto (T01): el arquitecto llamó a `bash`, que no
+            # tiene, hasta el corte, y se informaba como un permiso más. El prefijo se queda
+            # —es lo que cuentan los consumidores: nuestro, no de la plataforma— y se nombra
+            # la causa. Mira el ÚLTIMO pedido: uno anterior de bucle no explica este corte.
+            local ultimo herr
+            ultimo="$(printf '%s\n' "$limpio" | sed -n 's/.*permission requested: \([a-z_]*\) (\([^)]*\)).*/\1 \2/p' | tail -1)"
+            case "$ultimo" in
+              "doom_loop "*)
+                herr="$(printf '%s\n' "$limpio" | sed -n "s/.*tried to call unavailable tool '\([^']*\)'.*/\1/p" | tail -1)"
+                if [ "${ultimo#doom_loop }" = invalid ] && [ -n "$herr" ]; then
+                  printf 'permiso denegado por el arnés (NO es la plataforma): bucle del agente: llamó una y otra vez a «%s», una herramienta que no tiene (doom_loop)\n' "$herr"
+                else
+                  printf 'permiso denegado por el arnés (NO es la plataforma): bucle del agente: repitió la misma llamada a «%s» con los mismos argumentos (doom_loop)\n' "${ultimo#doom_loop }"
+                fi | cut -c1-200
+                return 0 ;;
+            esac
             printf 'permiso denegado por el arnés (NO es la plataforma): %s\n' "$canal" | cut -c1-200
             return 0
             ;;
