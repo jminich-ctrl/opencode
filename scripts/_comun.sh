@@ -2708,9 +2708,11 @@ plataforma_responde_la_corrida() {
 # La clave va en un archivo de cabecera con permisos 600, nunca en la línea de comandos.
 modelos_nvidia_responden() {
   local clave="${NVIDIA_CLAVE:-$HOME/.config/nvidia/api_key}" base="${NVIDIA_BASE_URL:-https://integrate.api.nvidia.com/v1}"
-  local lista m papeles caidos=0 probados=0 codigo cab
+  local lista m papeles caidos=0 probados=0 codigo t res i=0 pids="" f
+  # Sin el valor en el mensaje: si alguien puso la clave misma en NVIDIA_CLAVE (en vez de la
+  # ruta), imprimirla la mandaría al log (G2 de Qwen, 2026-12-22).
   if [ ! -r "$clave" ]; then
-    echo "  ⊘ no encuentro la clave de NVIDIA ($clave): no sondeo sus modelos" >&2; return 0
+    echo "  ⊘ no encuentro el archivo de la clave de NVIDIA (NVIDIA_CLAVE o ~/.config/nvidia/api_key): no sondeo sus modelos" >&2; return 0
   fi
   lista="$( { modelos_de_la_corrida completo
               [ -n "${MODELO:-}" ] && echo "$MODELO planificador"
@@ -2720,26 +2722,22 @@ modelos_nvidia_responden() {
   if [ -z "$lista" ]; then
     echo "  ⊘ la corrida no usa modelos de NVIDIA: no hay nada que sondear" >&2; return 0
   fi
-  cab="$(umask 077; mktemp "${TMPDIR:-/tmp}/sonda-nvidia.XXXXXX")" || return 0
-  printf 'Authorization: Bearer %s\nContent-Type: application/json\n' "$(tr -d ' \n\r' < "$clave")" > "$cab"
   # En PARALELO y con tope largo. Medido el 2026-12-22: Qwen contestó 200 a un pedido de un
   # token en 92 y 119 s —la cola de NVIDIA, no una caída—, y un tope de 60 s lo daba por caído.
   # Lento no es caído: un 200 que tarda se informa con su tiempo y no frena.
-  local res i=0 t pids=""
-  res="$(mktemp -d "${TMPDIR:-/tmp}/sonda-nvidia-res.XXXXXX")" || { rm -f -- "$cab"; return 0; }
+  res="$(mktemp -d "${TMPDIR:-/tmp}/sonda-nvidia.XXXXXX")" || return 0
   while read -r m papeles; do
     [ -n "$m" ] || continue
     i=$((i+1))
     printf '%s %s\n' "$m" "$papeles" > "$res/$i.modelo"
-    curl -s -m "${TOPE_SONDA_NVIDIA:-300}" -o /dev/null -w '%{http_code} %{time_total}' -H @"$cab" \
-      -d "{\"model\":\"${m#nvidia/}\",\"messages\":[{\"role\":\"user\",\"content\":\"ok\"}],\"max_tokens\":1}" \
-      "$base/chat/completions" > "$res/$i.res" 2>/dev/null &
+    ( _pedido_nvidia "$m" "$clave" "$base" > "$res/$i.res" ) &
     pids="$pids $!"
   done <<<"$lista"
   # Sólo los PIDs propios: un `wait` pelado espera también los procesos de fondo de quien llama.
   # shellcheck disable=SC2086
-  wait $pids
+  [ -n "$pids" ] && wait $pids
   for f in "$res"/*.modelo; do
+    [ -f "$f" ] || continue
     read -r m papeles < "$f"
     # Sin salto de línea al final (es el -w de curl): `read` carga los valores y devuelve 1.
     codigo=""; t=""; read -r codigo t < "${f%.modelo}.res" 2>/dev/null || :
@@ -2747,22 +2745,42 @@ modelos_nvidia_responden() {
     probados=$((probados+1))
     case "$codigo" in
       200|429)
-        if [ "${t%%.*}" -gt "${LENTO_SONDA_NVIDIA:-60}" ] 2>/dev/null; then
+        if [ "$codigo" = 429 ]; then
+          echo "  ✓ responde el modelo de ${papeles//,/, } (${m#nvidia/}), limitado ahora mismo (HTTP 429)"
+        elif [ "${t%%.*}" -gt "${LENTO_SONDA_NVIDIA:-60}" ] 2>/dev/null; then
           echo "  ✓ responde el modelo de ${papeles//,/, } (${m#nvidia/}), pero tarda ${t%%.*} s en un pedido mínimo: la cola de NVIDIA está cargada y los agentes pueden cortarse por tiempo"
         else
           echo "  ✓ responde el modelo de ${papeles//,/, } (${m#nvidia/})"
         fi ;;
+      401|403)
+        echo "✗ NVIDIA rechaza la clave para ${m#nvidia/} (HTTP $codigo): no es el modelo, es la clave (~/.config/nvidia/api_key)" >&2
+        caidos=$((caidos+1)) ;;
       *) echo "✗ NO responde el modelo de ${papeles//,/, } (${m#nvidia/}): HTTP ${codigo:-sin respuesta}${t:+ en ${t%%.*} s}" >&2
          caidos=$((caidos+1)) ;;
     esac
   done
   rm -rf -- "$res"
-  rm -f -- "$cab"
   if [ "$caidos" -gt 0 ]; then
     echo "✗ $caidos de $probados modelos de NVIDIA de esta corrida no responden: no se lanza." >&2
     return 1
   fi
   return 0
+}
+
+# Un pedido de un token a un modelo de NVIDIA → «<código> <segundos>». La clave va a curl por un
+# pipe (`<(…)`), nunca a un archivo: un archivo con la clave sobrevivía a un Ctrl-C durante la
+# espera (G2 de Qwen, 2026-12-22), y en la línea de comandos se vería en `ps`. Un 5xx se
+# reintenta UNA vez: un tropiezo de la API no es un modelo caído y frenaría la corrida entera.
+_pedido_nvidia() {
+  local m="$1" clave="$2" base="$3" r n=1
+  while :; do
+    r="$(curl -s -m "${TOPE_SONDA_NVIDIA:-300}" -o /dev/null -w '%{http_code} %{time_total}' \
+           -H @<(printf 'Authorization: Bearer %s\nContent-Type: application/json\n' "$(tr -d ' \n\r' < "$clave")") \
+           -d "{\"model\":\"${m#nvidia/}\",\"messages\":[{\"role\":\"user\",\"content\":\"ok\"}],\"max_tokens\":1}" \
+           "$base/chat/completions" 2>/dev/null)"
+    case "${r%% *}" in 5??) [ "$n" -lt 2 ] && { n=$((n+1)); sleep "${PAUSA_SONDA_NVIDIA:-5}"; continue; } ;; esac
+    printf '%s' "$r"; return 0
+  done
 }
 
 # Los PIDs del ÁRBOL: el proceso y todos sus descendientes.

@@ -38,6 +38,8 @@ class _Servidor(http.server.BaseHTTPRequestHandler):
         with type(self).candado:
             type(self).a_la_vez -= 1
         codigo = type(self).codigos.get(cuerpo["model"], 200)
+        if isinstance(codigo, list):  # una secuencia: un código por pedido, el último se repite
+            codigo = codigo.pop(0) if len(codigo) > 1 else codigo[0]
         self.send_response(codigo)
         self.end_headers()
         self.wfile.write(b"{}")
@@ -52,6 +54,7 @@ class TestLaSondaDeNvidia(unittest.TestCase):
         t = pathlib.Path(self.tmp.name)
         self.clave = t / "api_key"
         self.clave.write_text(CLAVE + "\n")
+        (t / "tmp").mkdir()
         self.config = t / "opencode.json"
         self.config.write_text(json.dumps({"agent": {
             "build": {"model": "nvidia/vendedor/chico"},
@@ -65,7 +68,8 @@ class TestLaSondaDeNvidia(unittest.TestCase):
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.env = {**os.environ, "NVIDIA_CLAVE": str(self.clave), "CONFIG_OC": str(self.config),
                     "NVIDIA_BASE_URL": f"http://127.0.0.1:{self.srv.server_port}/v1",
-                    "SONDA_NVIDIA": "1", "SONDA_PLATAFORMA": "0",
+                    "SONDA_NVIDIA": "1", "SONDA_PLATAFORMA": "0", "PAUSA_SONDA_NVIDIA": "0",
+                    "TMPDIR": str(pathlib.Path(self.tmp.name) / "tmp"),
                     "MODELO": "nvidia/otro/planificador", "MODELO_ARQ": "nvidia/otro/planificador"}
 
     def tearDown(self):
@@ -122,6 +126,38 @@ class TestLaSondaDeNvidia(unittest.TestCase):
         self.assertTrue(_Servidor.pedidos)
         self.assertTrue(all(a == f"Bearer {CLAVE}" for _, a in _Servidor.pedidos))
         self.assertNotIn(CLAVE, r.stdout + r.stderr)
+
+    def test_una_clave_rechazada_se_dice_como_clave_y_no_como_modelo_caido(self):
+        _Servidor.codigos = {"vendedor/chico": 401}
+        r = self.sondear()
+        self.assertEqual(1, r.returncode)
+        self.assertIn("NVIDIA rechaza la clave para vendedor/chico (HTTP 401): no es el modelo", r.stderr)
+
+    def test_un_tropiezo_de_la_api_se_reintenta_una_vez(self):
+        """G2 de Qwen: un 503 suelto frenaba la corrida entera."""
+        _Servidor.codigos = {"vendedor/chico": [503, 200]}
+        r = self.sondear()
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertEqual(2, [m for m, _ in _Servidor.pedidos].count("vendedor/chico"))
+
+    def test_un_modelo_que_sigue_caido_despues_del_reintento_frena(self):
+        """El par: el reintento es uno, no hasta que dé verde."""
+        _Servidor.codigos = {"vendedor/chico": [503, 503, 200]}
+        r = self.sondear()
+        self.assertEqual(1, r.returncode, r.stdout + r.stderr)
+        self.assertIn("HTTP 503", r.stderr)
+
+    def test_la_clave_no_queda_en_disco_si_se_corta_la_sonda(self):
+        """G2 de Qwen: con un Ctrl-C durante la espera, el archivo de cabecera con la clave
+        quedaba en TMPDIR. Ahora la clave no pasa por ningún archivo."""
+        _Servidor.demora = 4
+        p = subprocess.Popen(["bash", "-c", f'. "{COMUN}" >/dev/null 2>&1; plataforma_responde_la_corrida'],
+                             env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(2)
+        p.kill(); p.wait()
+        restos = [f for f in pathlib.Path(self.env["TMPDIR"]).rglob("*")
+                  if f.is_file() and CLAVE in f.read_text(errors="ignore")]
+        self.assertEqual([], restos)
 
     def test_sin_la_sonda_prendida_no_se_pregunta_nada(self):
         """El par: sin SONDA_NVIDIA (ensayos, tests, otros proveedores) no sale ningún pedido."""
