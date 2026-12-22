@@ -62,6 +62,19 @@ class TestLaPuertaConversacional(unittest.TestCase):
         self.assertIn("minimaxai/minimax-m3.1-flash", d["provider"]["nvidia"]["models"])
         self.assertIn("nvidia/nemotron-3.5-lightning-30b-a3b", d["provider"]["nvidia"]["models"])
 
+    def test_los_modelos_por_omision_salen_del_mismo_lugar_que_los_del_arquitecto(self):
+        """2026-12-21: `metodo` y `escribir-tests.sh` tenían cada uno su modelo por omisión, y el del
+        arquitecto quedó en uno que NVIDIA retiró. Los dos leen `scripts/_modelos.sh`: cambiar el
+        de ahí cambia el de `metodo` (par: sin el cambio, el de siempre)."""
+        r = correr(["config", "grande"], self.dir, **self.env,
+                   MODELO_NVIDIA_GRANDE="nvidia/vendedor/modelo-de-prueba")
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertIn('"model": "nvidia/vendedor/modelo-de-prueba"',
+                      pathlib.Path(r.stdout.strip()).read_text())
+        r = correr(["config", "grande"], self.dir, **self.env)
+        self.assertNotIn("modelo-de-prueba", pathlib.Path(r.stdout.strip()).read_text())
+        self.assertIn("_modelos.sh", (RAIZ / "scripts" / "escribir-tests.sh").read_text())
+
     def test_el_prompt_generado_nombra_el_comando_con_su_ruta_real(self):
         ruta, texto = self.config()
         prompt = json.loads(texto)["agent"]["metodo"]["prompt"]

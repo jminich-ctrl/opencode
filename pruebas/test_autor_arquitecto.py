@@ -13,6 +13,15 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_metodo as tm  # noqa: E402  — el andamio compartido, no sus clases
 
+def modelo_por_omision(nombre):
+    """El modelo que declara scripts/_modelos.sh, leído por bash: el test no copia el nombre."""
+    import subprocess
+    r = subprocess.run(["bash", "-c", f'. "{tm.SCRIPTS}/_modelos.sh"; printf %s "${nombre}"'],
+                       capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"})
+    assert r.stdout.startswith("nvidia/"), r
+    return r.stdout
+
+
 REFERENCIA = ("from src.datos.d1 import leer1\n\n\n"
               "def calcular1() -> int:\n    return leer1() * 10\n")
 TEST_BUENO = ("import unittest\nfrom src.servicios.s1 import calcular1\n\n\n"
@@ -171,13 +180,14 @@ class TestAutorArquitecto(unittest.TestCase):
 
         Premisa cambiada y declarada (veto U4 de la revisión G0 de Jose, 2026-12-12): el
         arquitecto por omisión es Nemotron 3 Ultra por opencode, no `claude -p` con Opus. Lo de
-        `claude -p` pasó a `test_motor_claude`."""
+        `claude -p` pasó a `test_motor_claude`. Y el 2026-12-21 NVIDIA retiró Ultra (404): el
+        de por omisión es el grande que declara `_modelos.sh`, el mismo que usa `metodo`."""
         r, salida = self.correr(CASO="valido")
         self.assertIn("aceptado y copiado", salida, salida[-2500:])
         texto = self.args.read_text()
         cwd, opcion, pedido = texto.split("\n", 2)
         self.assertTrue(cwd.endswith("tests-T01b"), f"no corrió en el worktree de la tarea: {cwd}")
-        self.assertIn("run --agent build --model nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+        self.assertIn(f"run --agent build --model {modelo_por_omision('MODELO_NVIDIA_GRANDE')}",
                       self.opencode.read_text())
         self.assertIn("## Decisiones del arquitecto", pedido)
         self.assertIn("bash scripts/correr-suite.sh tests/test_s1.py::TestS1", pedido)
@@ -516,12 +526,14 @@ exit 0
 
     def test_la_vuelta_por_mutantes_la_hace_minimax_por_omision(self):
         """Banco de la vuelta por mutantes (2026-12-15): MiniMax resolvió 3 de 3 y Ultra 0 de 3.
-        La vuelta usa `MODELO_ARQ_VUELTA`, MiniMax por omisión; la primera pasada sigue con Ultra."""
+        La vuelta usa `MODELO_ARQ_VUELTA`, MiniMax por omisión; la primera pasada sigue con el
+        grande (era Ultra hasta que NVIDIA lo retiró, 2026-12-21)."""
+        grande = modelo_por_omision("MODELO_NVIDIA_GRANDE")
         primera, vuelta, salida = self._modelos_de_la_vuelta()
-        self.assertIn("--model nvidia/nvidia/nemotron-3-ultra-550b-a55b", primera)
+        self.assertIn(f"--model {grande}", primera)
         self.assertNotIn("minimax", primera)
         self.assertIn("--model nvidia/minimaxai/minimax-m3.1-flash", vuelta)
-        self.assertNotIn("nemotron-3-ultra", vuelta)
+        self.assertNotIn(grande, vuelta)
         self.assertIn("minimax-m3.1-flash", salida)
 
     def test_la_vuelta_que_no_llego_al_modelo_pasa_al_respaldo(self):

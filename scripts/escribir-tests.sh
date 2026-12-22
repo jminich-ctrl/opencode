@@ -62,13 +62,14 @@ case "$AUTOR_TESTS" in
   arquitecto|chico) ;;
   *) echo "✗ AUTOR_TESTS=$AUTOR_TESTS: vale «arquitecto» o «chico»" >&2; exit 1 ;;
 esac
-# Por omisión, Nemotron 3 Ultra por NVIDIA (opencode), como dice METODO.md y como se midió en la
-# tanda 5. Era `claude -p` con Opus: un cambio de costo y de proveedor que el G0 de la
+# Por omisión, el modelo grande de NVIDIA (opencode) que declara `_modelos.sh`, el mismo de
+# `metodo`. Era Nemotron 3 Ultra (tanda 5) hasta que NVIDIA lo retiró (404, 2026-12-21). Antes era `claude -p` con Opus: un cambio de costo y de proveedor que el G0 de la
 # unificación cerró sin que lo viera una persona, y que la revisión de Jose vetó (U4,
 # 2026-12-12). Opus sigue disponible con ARQ_MOTOR=claude.
 ARQ_MOTOR="${ARQ_MOTOR:-opencode}"
+. "$AQUI/_modelos.sh"
 if [ "$ARQ_MOTOR" = claude ]; then MODELO_ARQ="${MODELO_ARQ:-claude-opus-5-5}"
-else MODELO_ARQ="${MODELO_ARQ:-nvidia/nvidia/nemotron-3-ultra-550b-a55b}"; fi
+else MODELO_ARQ="${MODELO_ARQ:-$MODELO_NVIDIA_GRANDE}"; fi
 # La vuelta por mutantes (REESCRIBIR_TESTS=1) la hace otro modelo: en el banco del 2026-12-15
 # (experimentos/preregistro-banco-vuelta-mutantes.md) MiniMax M3.1 flash resolvió 3 de 3 casos
 # y Ultra 0 de 3. MiniMax corre por NVIDIA, así que con ARQ_MOTOR=claude la vuelta no cambia.
@@ -83,14 +84,14 @@ case "${ORACULO_ESTADOS:-}" in
   *) echo "✗ ORACULO_ESTADOS=«${ORACULO_ESTADOS}» no es un valor conocido (vacío o 1)" >&2; exit 1 ;;
 esac
 if [ "$ARQ_MOTOR" = claude ]; then MODELO_ARQ_VUELTA="$MODELO_ARQ"
-else MODELO_ARQ_VUELTA="${MODELO_ARQ_VUELTA:-nvidia/minimaxai/minimax-m3.1-flash}"; fi
+else MODELO_ARQ_VUELTA="${MODELO_ARQ_VUELTA:-$MODELO_NVIDIA_VUELTA}"; fi
 # Y un respaldo para cuando la vuelta no llega al modelo. Tanda 15, ola 1: MiniMax no respondió
 # en las dos vueltas de U1 (`Too Many Requests` en el log de opencode, nada escrito) y U2 gastó
 # cinco horas entre cortes por tiempo y 504 sobre el mismo modelo. Super VL es el segundo del
 # banco (2 de 3). Un intento que la plataforma cortó o que no respondió pasa al otro modelo; una
 # falla del modelo, no.
 if [ "$ARQ_MOTOR" = claude ]; then MODELO_ARQ_VUELTA_RESPALDO="$MODELO_ARQ_VUELTA"
-else MODELO_ARQ_VUELTA_RESPALDO="${MODELO_ARQ_VUELTA_RESPALDO:-nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b}"; fi
+else MODELO_ARQ_VUELTA_RESPALDO="${MODELO_ARQ_VUELTA_RESPALDO:-$MODELO_NVIDIA_GRANDE}"; fi
 turnar_modelo_de_la_vuelta() {
   [ "$VUELTA" = 1 ] && [ "$MODELO_ARQ_VUELTA_RESPALDO" != "$MODELO_ARQ_VUELTA" ] || return 0
   if [ "$MODELO_ARQ" = "$MODELO_ARQ_VUELTA" ]; then MODELO_ARQ="$MODELO_ARQ_VUELTA_RESPALDO"

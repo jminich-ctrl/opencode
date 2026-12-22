@@ -858,6 +858,32 @@ fi
 # la firma puesta (2026-12-21, auditoría del juez: un estado informado sin mirarlo). La firma la
 # pone una persona —o quien hace su papel—; acá sólo se lee.
 firma="$(sed -n 's/^\*\*Estado del gate G0:\*\* *//p' "$BASE/PLAN.md" 2>/dev/null | head -1)"
+# Dos líneas de firma son dos estados: no se elige la primera (G2, Qwen, 2026-12-21).
+n_firmas="$(grep -c '^\*\*Estado del gate G0:\*\*' "$BASE/PLAN.md" 2>/dev/null)"
+if [ "${n_firmas:-0}" -gt 1 ] && [ -n "$firma" ]; then
+  echo "⊘ G0: PLAN.md tiene $n_firmas líneas «Estado del gate G0»; no elijo una: dejá una sola."
+  firma=""
+fi
+# Y una firma vale para lo que se firmó: si el plan o las tareas tienen cambios sin commitear
+# —lo que deja una vuelta con INSTRUCCION—, la firma es de OTRO plan. Medido el 2026-12-21: el
+# planificador agregó T06 y el cierre dijo «✓ G0 … aprobado» con la firma del plan anterior.
+# Si git no contesta, no se sabe: falla cerrado, con su motivo (G2: un 2>/dev/null que aprobaba).
+# Límite, dicho: lo que alguien commitea a mano DESPUÉS de firmar no se ve acá. No se compara
+# contra el commit de la firma porque el método mismo commitea en PLAN.md y tareas/ («TNN:
+# hecha»), y esa comparación daría la firma por vencida después de cada corrida.
+if [ -n "$firma" ]; then
+  if ! cambios_sin_firmar="$(git -C "$BASE" status --porcelain --untracked-files=all -- PLAN.md tareas 2>&1)"; then
+    echo "⊘ G0: no pude ver si el plan cambió desde la firma (git: $(printf '%s' "$cambios_sin_firmar" | head -1 | cut -c1-100))."
+    firma=""
+  elif [ -n "$cambios_sin_firmar" ]; then
+    echo "⊘ G0: la línea de firma es de un plan anterior; este cambió y no se firmó:"
+    printf '%s\n' "$cambios_sin_firmar" | head -10 | sed 's/^/     /'
+    n_cambios="$(printf '%s\n' "$cambios_sin_firmar" | wc -l | tr -d ' ')"
+    [ "$n_cambios" -gt 10 ] && echo "     … y $((n_cambios - 10)) más"
+    echo "  Si la firma ya es de ESTE plan, commiteala junto con él: lo que no está commiteado no se da por firmado."
+    firma=""
+  fi
+fi
 case "$firma" in
   ""|*borrador*)
     echo "G0: el plan está escrito y valida, en ${duracion}s y $vuelta vuelta(s). NO está aprobado." ;;

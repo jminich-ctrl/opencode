@@ -72,9 +72,11 @@ preparar_config() {
   mkdir -p "$CACHE"; chmod 700 "$CACHE" 2>/dev/null
   CONFIG="$CACHE/opencode-$PROVEEDOR.json"
   local salida
-  salida="$(umask 077; python3 - "$PROVEEDOR" "$AGENTES" "$CACHE" "$CONFIG" "$OC_GLOBAL" \
+  . "$AGENTES/scripts/_modelos.sh"
+  salida="$(umask 077; MODELO_NVIDIA_GRANDE="$MODELO_NVIDIA_GRANDE" MODELO_NVIDIA_CHICO="$MODELO_NVIDIA_CHICO" \
+    python3 - "$PROVEEDOR" "$AGENTES" "$CACHE" "$CONFIG" "$OC_GLOBAL" \
     "${METODO_MODELO_GRANDE:-}" "${METODO_MODELO_CHICO:-}" <<'PY'
-import copy, json, sys
+import copy, json, os, sys
 proveedor, agentes, cache, destino, global_oc, grande, chico = sys.argv[1:8]
 plantilla = json.load(open(f"{agentes}/plantillas/opencode-metodo.json", encoding="utf-8"))
 prompt = f"{cache}/agente-metodo.md"
@@ -82,8 +84,9 @@ prompt = f"{cache}/agente-metodo.md"
 texto_p = open(f"{agentes}/plantillas/agente-metodo.md", encoding="utf-8").read()
 open(prompt, "w", encoding="utf-8").write(texto_p.replace("__AGENTES__", agentes))
 if proveedor == "nvidia":
-    grande = grande or "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b"
-    chico = chico or "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b"
+    # Los de por omisión vienen de scripts/_modelos.sh, el mismo lugar que lee el arquitecto.
+    grande = grande or os.environ["MODELO_NVIDIA_GRANDE"]
+    chico = chico or os.environ["MODELO_NVIDIA_CHICO"]
     cfg = plantilla
     # Un modelo pedido con METODO_MODELO_GRANDE/CHICO que la plantilla no lista se agrega al
     # proveedor: OpenCode no corre un modelo que su proveedor no declara, y el override servía
