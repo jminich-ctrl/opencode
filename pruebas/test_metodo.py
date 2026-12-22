@@ -21806,6 +21806,55 @@ class TestUnTestNoPuedeObligarUnContratoQueElEnunciadoNoDeclara(unittest.TestCas
             "    assert guardar({})['nuevo_id'] == 1\n")
         self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
 
+    def test_un_dict_que_el_script_compara_dentro_de_un_dumps_es_contrato(self):
+        """Segundo G2 de Qwen: `assert json.dumps(x) == json.dumps({...})` pasa el dict a una
+        llamada, pero lo compara: es lo que el producto tiene que dar."""
+        r = self.chequeo_de(self.script_hijo("{'otra': 1}").replace(
+            "        print(json.dumps({'otra': 1}))\n",
+            "        assert json.dumps(nuevo) == json.dumps({'nuevo_id': 1})\n"))
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+        self.assertIn("nuevo_id", r.stdout)
+
+    def test_una_plantilla_que_nadie_corre_no_es_un_script(self):
+        """Segundo G2 de Qwen: un texto que parsea como Python y sólo se compara no lo corre
+        nadie; la clave que el test lee sigue siendo contrato."""
+        r = self.chequeo_de(
+            "import json\n"
+            "def test_plantilla():\n"
+            "    esperado = \"print(json.dumps({'nuevo_id': 1}))\"\n"
+            "    datos = json.loads(guardar({}))\n"
+            "    assert datos['nuevo_id'] == 1\n")
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+
+    def test_un_helper_anidado_no_presta_su_script(self):
+        """Segundo G2 de Qwen: el script de una función anidada es de su alcance."""
+        r = self.chequeo_de(
+            "import json, subprocess, sys\n"
+            "def test_api():\n"
+            "    def helper():\n"
+            "        subprocess.run([sys.executable, '-c', \"import json; print(json.dumps({'nuevo_id': 0}))\"])\n"
+            "    helper()\n"
+            "    datos = json.loads(guardar({}))\n"
+            "    assert datos['nuevo_id'] == 1\n")
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+
+    def test_solo_se_exime_lo_que_salio_del_json_del_script(self):
+        """Segundo G2 de Qwen: la misma clave leída de otra cosa —lo que devuelve la
+        implementación— sigue siendo contrato."""
+        r = self.chequeo_de(self.script_hijo(
+            "{'nuevo_id': nuevo['id']}").replace(
+            "    assert datos['nuevo_id'] > 0\n",
+            "    assert datos['nuevo_id'] > guardar({})['nuevo_id']\n"))
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+
+    def test_reenviar_con_get_o_un_metodo_encima_sigue_siendo_contrato(self):
+        """Segundo G2 de Qwen: `nuevo.get('nuevo_id')` y `nuevo['nuevo_id'].real` reenvían la
+        clave del producto igual que `nuevo['nuevo_id']`."""
+        for valor in ("nuevo.get('nuevo_id')", "nuevo['nuevo_id'].real"):
+            with self.subTest(valor=valor):
+                r = self.chequeo_de(self.script_hijo("{'nuevo_id': %s}" % valor))
+                self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+
     def test_un_dict_solo_comparado_sigue_siendo_contrato(self):
         """El par: el mismo dict, sin pasarlo a la implementación, es la salida que se exige."""
         d = self.proyecto("def leer(ruta: str) -> dict:\n    \"\"\"Lee.\"\"\"",

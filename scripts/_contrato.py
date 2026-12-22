@@ -132,6 +132,10 @@ def accesos_a_claves_que_arma_el_test(arbol):
         clave del producto y sigue siendo contrato;
       · se eximen sólo los accesos de esa función; las claves de un dict literal del test
         se siguen mirando.
+    Segundo G2 de Qwen: el emisor es `print`/`dumps`/`dump`/`write` fuera de un `assert` o una
+    comparación; la función tiene que correr algo (`subprocess`, `exec`) y el docstring no
+    cuenta; una función anidada es otro alcance; se exime sólo el acceso sobre lo que salió de
+    `json.loads`; y reenvía también `nuevo.get("k")` o `nuevo["k"].strip()`.
     Lo que no se reconoce —un script armado con `"\n".join`, un f-string— sigue acusándose:
     falla hacia el rojo, que es el lado que se ve.
     """
@@ -139,38 +143,84 @@ def accesos_a_claves_que_arma_el_test(arbol):
     for f in ast.walk(arbol):
         if not isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
+        propios = list(_nodos_de_la_funcion(f))
+        # El script tiene que CORRER: una plantilla que se compara no es un script del test.
+        if not any(isinstance(n, ast.Call) and _nombre(n.func) in _QUE_CORREN for n in propios):
+            continue
+        doc = f.body[0].value if f.body and isinstance(f.body[0], ast.Expr) else None
         propias = set()
-        for n in ast.walk(f):
-            if not (isinstance(n, ast.Constant) and isinstance(n.value, str)):
+        for n in propios:
+            if n is doc or not (isinstance(n, ast.Constant) and isinstance(n.value, str)):
                 continue
             try:
                 sub = ast.parse(textwrap.dedent(n.value))
             except Exception:
                 continue
+            comparado = {id(x) for m in ast.walk(sub) if isinstance(m, (ast.Compare, ast.Assert))
+                         for x in ast.walk(m)}
             for m in ast.walk(sub):
-                if not isinstance(m, ast.Call):
+                if not (isinstance(m, ast.Call) and _nombre(m.func) in _QUE_EMITEN) \
+                        or id(m) in comparado:
                     continue
                 for d in list(m.args) + [k.value for k in m.keywords]:
                     if not isinstance(d, ast.Dict):
                         continue
                     for k, v in zip(d.keys, d.values):
-                        if not (isinstance(k, ast.Constant) and isinstance(k.value, str)):
-                            continue
-                        reenvia = (isinstance(v, ast.Subscript)
-                                   and isinstance(v.slice, ast.Constant)
-                                   and v.slice.value == k.value)
-                        if not reenvia:
+                        if isinstance(k, ast.Constant) and isinstance(k.value, str) \
+                                and k.value not in _claves_leidas(v):
                             propias.add(k.value)
         if not propias:
             continue
-        for n in ast.walk(f):
+        # Sólo lo que salió del JSON que el script imprimió: `json.loads(...)` o el nombre
+        # que lo recibe. Una fila de un fixture con la misma clave sigue siendo contrato.
+        del_json = {t.id for n in propios if isinstance(n, ast.Assign)
+                    and isinstance(n.value, ast.Call) and _nombre(n.value.func) == "loads"
+                    for t in n.targets if isinstance(t, ast.Name)}
+
+        def viene_del_json(x):
+            return (isinstance(x, ast.Name) and x.id in del_json) or \
+                   (isinstance(x, ast.Call) and _nombre(x.func) == "loads")
+        for n in propios:
             if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) \
-                    and n.slice.value in propias:
+                    and n.slice.value in propias and viene_del_json(n.value):
                 eximidos.add(id(n))
             if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "get" and n.args \
-                    and isinstance(n.args[0], ast.Constant) and n.args[0].value in propias:
+                    and isinstance(n.args[0], ast.Constant) and n.args[0].value in propias \
+                    and viene_del_json(n.func.value):
                 eximidos.add(id(n))
     return eximidos
+
+
+_QUE_CORREN = {"run", "Popen", "check_output", "check_call", "call", "exec"}
+_QUE_EMITEN = {"print", "dumps", "dump", "write"}
+
+
+def _nombre(func):
+    return getattr(func, "id", None) or getattr(func, "attr", "")
+
+
+def _nodos_de_la_funcion(f):
+    """Los nodos de `f` sin bajar a funciones, lambdas ni clases anidadas: cada una es su
+    propio alcance (G2 de Qwen: un helper anidado no presta su script al padre)."""
+    pendientes = list(ast.iter_child_nodes(f))
+    while pendientes:
+        n = pendientes.pop()
+        yield n
+        if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            pendientes.extend(ast.iter_child_nodes(n))
+
+
+def _claves_leidas(v):
+    """Las claves que el valor lee de otro dict —`x["k"]`, `x.get("k")`—: si el script arma
+    `{"k": nuevo["k"].strip()}`, la clave `k` la reenvía del producto, no la inventa."""
+    leidas = set()
+    for x in ast.walk(v):
+        if isinstance(x, ast.Subscript) and isinstance(x.slice, ast.Constant):
+            leidas.add(x.slice.value)
+        if isinstance(x, ast.Call) and getattr(x.func, "attr", "") == "get" and x.args \
+                and isinstance(x.args[0], ast.Constant):
+            leidas.add(x.args[0].value)
+    return leidas
 
 
 def sin_tildes(texto):
