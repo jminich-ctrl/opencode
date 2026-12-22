@@ -141,8 +141,11 @@ for id in "${CANDIDATAS[@]}"; do
   FALLAS_AHORA="$(fallas_del_tronco || true)"
   NUEVAS_FALLAS="$(comm -13 <(echo "$FALLAS_BASE") <(echo "$FALLAS_AHORA") | grep . || true)"
   if [ -z "$NUEVAS_FALLAS" ]; then
-    if [ -z "$FALLAS_AHORA" ]; then echo "  ✓ tronco verde después de $id"
-    else echo "  ✓ $id no agregó fallas nuevas (las de la línea base siguen)"; fi
+    if [ -z "$FALLAS_AHORA" ]; then testigo="✓ tronco verde después de $id"
+    else testigo="✓ $id no agregó fallas nuevas (las de la línea base siguen)"; fi
+    echo "  $testigo"
+    # Antes de limpiar: marcar_hecha_y_limpiar se lleva el worktree, y con él el log del gate.
+    escribir_ficha "$id" HEAD "$log" "${testigo#✓ }"
     marcar_hecha_y_limpiar "$id" "$rama"
     integradas+=("$id")
   else

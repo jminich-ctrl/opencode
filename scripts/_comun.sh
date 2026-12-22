@@ -2987,6 +2987,41 @@ segmento_de() {
 # NO llama a conservar_intento, y es correcto: esto corre cuando la tarea YA cerró verde y
 # está integrada, así que su código vive en un commit. Lo que hay que conservar es el intento
 # que el gate RECHAZÓ, y de eso se ocupan los otros cuatro sitios.
+# La ficha de cierre de una tarea integrada: por qué se hizo, qué se hizo, a qué afecta, la
+# salida REAL de la verificación y cómo revertirla. La pidió la bitácora de Adolfo (21/12) y se
+# había perdido: el merge dejaba sólo «Integrar T04», y para saber qué tocó o cómo deshacerlo
+# había que reconstruirlo con git. Va a `.metodo/fichas/<id>.md`, que no se versiona: la arma
+# el método, y lo generado no se commitea.
+#
+#   escribir_ficha <id> <commit del merge> <log de la tarea> <testigo del tronco>
+escribir_ficha() {
+  local id="$1" sha="$2" log="$3" testigo="${4:-}" archivo dir f
+  archivo="$(ls "$BASE/tareas/${id}"-*.md 2>/dev/null | head -1)"
+  dir="$BASE/.metodo/fichas"; mkdir -p "$dir" 2>/dev/null || return 0
+  f="$dir/$id.md"
+  {
+    printf '# Ficha de cierre — %s\n\n' "$( [ -n "$archivo" ] && head -1 "$archivo" | sed 's/^# *//' || echo "$id")"
+    printf 'Integrada el %s en el commit `%s`.\n\n' "$(date '+%Y-%m-%d %H:%M')" "$(git -C "$RAIZ" rev-parse --short "$sha" 2>/dev/null)"
+    printf '## Por qué\n\n'
+    if [ -n "$archivo" ] && grep -q '^## Objetivo' "$archivo"; then
+      awk '/^## Objetivo/ { e = 1; next } e && /^## / { exit } e' "$archivo" | sed '/./,$!d' | head -20
+    else
+      echo "⊘ la tarea no tiene sección «## Objetivo»."
+    fi
+    printf '\n## Qué se hizo\n\n'
+    git -C "$RAIZ" log --format='- %s' "$sha^1..$sha^2" 2>/dev/null
+    printf '\n## Afecta a\n\n'
+    git -C "$RAIZ" diff --name-status "$sha^1" "$sha" 2>/dev/null | sed 's/^/- /'
+    printf '\n## Verificación (salida real)\n\n'
+    printf 'Gate de la tarea: %s.\n\n```\n' "$(veredicto "$log" 2>/dev/null || true)"
+    if [ -f "$log" ]; then parte_del_gate "$log" | sed "s/$(printf '\033')\[[0-9;]*m//g" | tail -25
+    else echo "⊘ no encontré el log de la tarea ($log)"; fi
+    printf '```\n\nTronco después del merge: %s\n' "${testigo:-⊘ sin dato}"
+    printf '\n## Cómo revertir\n\n```\ngit revert -m 1 %s\n```\n' "$(git -C "$RAIZ" rev-parse "$sha" 2>/dev/null)"
+  } > "$f" 2>/dev/null
+  echo "  · ficha de cierre: ${f#"$BASE"/}"
+}
+
 marcar_hecha_y_limpiar() {
   local id="$1" rama="$2" archivo
   archivo="$(ls "$BASE/tareas/${id}"-*.md 2>/dev/null | head -1)"
