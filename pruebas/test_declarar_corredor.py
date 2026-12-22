@@ -117,6 +117,37 @@ class TestElMismoVerificadorParaStacksDistintos(_Proyecto):
         self.assertRegex(r.stdout, r"✓ corredor verificado: 16 chequeos")
         self.assertIn("tests=tests/*.test.js", r.stdout)
 
+    def test_la_evidencia_muestra_el_error_y_no_solo_la_cola(self):
+        """Arkanoid, 2026-12-22: las muestras de Node usaban `import` sin «type: module». Cada
+        corrida decía «SyntaxError: Cannot use import statement» en la línea 7 de 35 y la
+        evidencia eran las 4 últimas (contadores en cero). El arquitecto, sin bash, no lo vio."""
+        self.node()
+        (self.dir / "scripts" / "corredor" / "muestra-pasa.js").write_text(
+            "import { describe, it } from 'node:test';\nimport assert from 'node:assert';\n"
+            "describe('MuestraQuePasa', () => { it('uno', () => { assert.strictEqual(1, 1) }) })\n")
+        self.commitear()
+        r = self.verificar()
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("Cannot use import statement", r.stdout)
+
+    def test_un_patron_de_tests_que_casa_con_las_muestras_no_se_acepta(self):
+        """Arkanoid: «tests=tests/test_*.js scripts/corredor/*.js». La suite del proyecto
+        correría muestra-falla para siempre; el verificador sólo avisaba con un ⊘."""
+        self.node(NODE_FUNCIONES.replace("echo 'tests=tests/*.test.js'",
+                                         "echo 'tests=tests/*.test.js scripts/corredor/*.js'"))
+        self.commitear()
+        r = self.verificar()
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("casa con la muestra scripts/corredor/muestra-", r.stdout)
+
+    def test_un_segundo_patron_que_no_casa_con_las_muestras_sigue_aceptandose(self):
+        """El par: un segundo patrón que no toca scripts/corredor/ es sólo el ⊘ de siempre."""
+        self.node(NODE_FUNCIONES.replace("echo 'tests=tests/*.test.js'",
+                                         "echo 'tests=tests/*.test.js otros/*.test.js'"))
+        self.commitear()
+        r = self.verificar()
+        self.assertEqual(0, r.returncode, r.stdout)
+
     def test_la_plantilla_de_python_tambien_se_acepta(self):
         shutil.copy(RAIZ / "plantillas" / "correr-suite.sh", self.dir / "scripts" / "correr-suite.sh")
         (self.dir / "tests" / "__init__.py").write_text("")
@@ -345,6 +376,30 @@ class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
         # Lo que la verificación diga después de un corte no se imprime como veredicto del
         # intento: el arquitecto no trabajó. Sin el arreglo salía tres veces «no está declarado».
         self.assertNotIn("no está declarado", r.stdout, "no se acusa al arquitecto")
+
+    def test_un_permiso_que_el_arnes_rechaza_es_del_agente_y_se_le_dice(self):
+        """Arkanoid, 2026-12-22: el agente pidió leer /…/metodo-agentes, opencode lo rechazó y
+        terminó la sesión, y el declarador informó «la plataforma cortó el intento 1 … el agente
+        no llegó a trabajar». Lo pidió el agente: el siguiente intento tiene que saberlo."""
+        pedidos = pathlib.Path(self.tmp.name) / "pedidos.txt"
+        self.opencode_falso(f'printf "%s\\n---\\n" "$*" >> {pedidos}\n'
+                            "printf '\\033[93m\\033[1m! \\033[0mpermission requested: external_directory (/otro/lado/*); auto-rejecting\\n'\n"
+                            "printf '\\033[91m\\033[1mError: \\033[0mThe user rejected permission to use this specific tool call.\\n'\n"
+                            "exit 1\n")
+        r = self.declarar()
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertNotIn("la plataforma cortó", r.stdout)
+        self.assertIn("el arnés rechazó un permiso que pidió el agente (external_directory /otro/lado/*)", r.stdout)
+        self.assertIn("pediste un permiso que el arnés rechaza", pedidos.read_text().split("---")[1])
+
+    def test_el_primer_intento_sin_log_no_ensucia_la_salida(self):
+        """El `wc -l < log` del primer intento, con el log todavía inexistente, imprimía la ruta
+        del script del método; el arquitecto la leyó en planificar.log y salió a buscarla."""
+        self.opencode_falso("exit 0\n")
+        self.env["SEGUIMIENTOS_CORREDOR"] = "0"
+        r = self.declarar()
+        self.assertNotIn("No such file", r.stdout + r.stderr)
+        self.assertNotIn(str(DECLARAR), r.stdout + r.stderr)
 
     def callado_hasta_que_lo_siguen(self):
         """Un arquitecto que, como Super VL el 2026-12-22, termina la primera sesión sin escribir

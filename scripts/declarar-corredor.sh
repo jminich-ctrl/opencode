@@ -37,6 +37,19 @@ INTENTOS="${INTENTOS_CORREDOR:-3}"
 TOPE_CORRIDA="${TOPE_CORREDOR:-180}"
 CS="scripts/correr-suite.sh"
 
+# Las líneas de una salida que EXPLICAN su código: errores y fallas primero (hasta 4), y después
+# la cola. Medido el 2026-12-22 en arkanoid: las muestras de Node usaban `import` sin
+# «type: module», cada corrida decía «SyntaxError: Cannot use import statement» en la línea 7 de
+# 35, y la evidencia eran las 4 últimas —«# cancelled 0 … # duration_ms»—. El arquitecto no tiene
+# bash: lo que no está en la evidencia no lo ve, y repitió el mismo rojo tres intentos.
+EXPLICA='[Ee]rror|[Ee]xception|Traceback|not ok|FAIL|[Ff]ailed|panic|[Cc]annot|[Nn]o such|[Nn]ot found|✗'
+evidencia() {
+  local todo clave
+  todo="$(cat)"
+  clave="$(printf '%s\n' "$todo" | grep -E -- "$EXPLICA" | head -4)"
+  { [ -n "$clave" ] && printf '%s\n' "$clave"; printf '%s\n' "$todo" | tail -2; } | awk 'NF && !visto[$0]++'
+}
+
 # ── la verificación ────────────────────────────────────────────────────────────────────────
 # Imprime un ✗ por cada parte del contrato que no se cumple y devuelve 1; 0 si se cumple entero;
 # 2 si no pudo ni empezar. Corre en una copia: las muestras nunca tocan el proyecto.
@@ -83,6 +96,22 @@ verificar() {
       fallos=1
     fi
   fi
+  # Un patrón de tests que casa con las MUESTRAS hace que la suite del proyecto corra
+  # muestra-falla para siempre: toda línea base roja, y toda tarea juzgada contra eso. Medido el
+  # 2026-12-22 en arkanoid (HTML/JS, Super VL): «tests=tests/test_*.js scripts/corredor/*.js»,
+  # y el verificador sólo avisaba con un ⊘ que el segundo patrón no tenía muestra.
+  if [ "$fallos" = 0 ]; then
+    local m casa
+    for m in $muestra_p $muestra_f $muestra_s; do
+      for g in $tests_glob; do
+        casa="$(cd "$BASE" && for x in $g; do [ "$x" = "$m" ] && echo si; done)"
+        if [ -n "$casa" ]; then
+          echo "  ✗ el patrón de tests «${g}» casa con la muestra ${m}: la suite del proyecto correría las muestras —muestra-falla da rojo siempre— y toda línea base quedaría roja. Las muestras no son tests del proyecto: sacá scripts/corredor/ de «tests=»; el método las copia con otro nombre, siguiendo tu patrón."
+          fallos=1; break 2
+        fi
+      done
+    done
+  fi
   [ "$fallos" = 0 ] || return 1
   pat="${tests_glob%% *}"
   case "$pat" in *'*'*) ;; *) echo "  ✗ el patrón «${pat}» no tiene comodín: no puedo nombrar una muestra"; return 1 ;; esac
@@ -112,7 +141,7 @@ verificar() {
     local r; r="$(cd "$C" && con_limite "$TOPE_CORRIDA" bash "$CS" "$@" 2>&1)"; local c=$?
     case "|$quiero|" in *"|$c|"*) return 0 ;; esac
     echo "  ✗ $que: \`correr-suite.sh $*\` salió $c, el contrato pide $quiero"
-    printf '%s\n' "$r" | tail -4 | sed 's/^/       │ /'
+    printf '%s\n' "$r" | evidencia | sed 's/^/       │ /'
     # Qué pide el contrato para ese código, en términos del contrato y no de un stack. El
     # arquitecto real repitió tres veces el mismo rojo con sólo «salió 1, el contrato pide 2|3»
     # y sin poder correr nada (su agente no tiene bash): le faltaba saber QUÉ significa el 2.
@@ -197,7 +226,7 @@ for intento in $(seq 1 "$INTENTOS"); do
 1. En ${CS}, escribí para este stack las TRES funciones correr_suite, fallas y forma (marcadas «DECLARAR» o «ADAPTAR»; si forma no existe, agregala con esa forma: imprime «tests=<patrón glob>» y «agrupador=<regex grep -E con {GRUPO}>»: el agrupador se aplica al CÓDIGO FUENTE del archivo de test, no a la salida del corredor, y va sin comillas alrededor). Lo demás del archivo no se toca. Leé sus comentarios: ahí está el contrato de códigos.
 2. Escribí tres muestras en scripts/corredor/: muestra-pasa.<ext> con un grupo llamado exactamente MuestraQuePasa que tiene un test que pasa; muestra-falla.<ext> con un grupo MuestraQueFalla cuyo test falla; y muestra-sin-codigo.<ext> con un grupo MuestraSinCodigo que carga, como cargan los tests reales al código del producto, un módulo llamado literalmente __MODULO_AUSENTE__ (el método lo reemplaza por un nombre que no existe), en la cabecera del archivo y antes de declarar el grupo, donde los tests reales cargan el producto. Es el estado de todo test antes de que exista su implementación, y tiene que dar ROJO (1), por archivo y por grupo: un archivo de test que no puede cargar lo que prueba falló, no es «un grupo que no existe». Las dos primeras muestras no usan el código del producto. El método las copia con otros nombres, siguiendo tu patrón «tests=», y te juzga con ellas.
 3. Si los tests de este stack necesitan cómo cargar el código del producto (por ejemplo funciones que viven dentro de un HTML), dejá ese cargador como archivo de soporte dentro de tests/, con un nombre que NO case con tu patrón de tests, y nombralo en una línea «nota=» que imprima forma. Las notas las lee el planificador.
-Sólo podés usar lo que ya está instalado en esta máquina. No instales dependencias. No toques ningún otro archivo. La verificación la corre el método, no vos: si tenés bash podés probar antes (bash ${CS} --forma, y bash ${CS} con una copia de cada muestra en tests/, que borrás después); si no lo tenés, no lo busques ni lo intentes —el método te devuelve lo que encontró, chequeo por chequeo—. Para cambiar el archivo usá edit con un trozo copiado tal cual de lo que leíste, o reescribilo entero con write."
+Sólo podés usar lo que ya está instalado en esta máquina. No instales dependencias. No toques ningún otro archivo. Los scripts del método que nombran los comentarios (declarar-corredor.sh) NO están en este proyecto ni te hacen falta: no los busques afuera, el arnés rechaza leer fuera de este directorio y tu sesión termina ahí. La verificación la corre el método, no vos: si tenés bash podés probar antes (bash ${CS} --forma, y bash ${CS} con una copia de cada muestra en tests/, que borrás después); si no lo tenés, no lo busques ni lo intentes —el método te devuelve lo que encontró, chequeo por chequeo—. Para cambiar el archivo usá edit con un trozo copiado tal cual de lo que leíste, o reescribilo entero con write."
   if [ -n "$previo" ]; then
     pedido="$pedido
 Lo que la verificación encontró la última vez:
@@ -213,7 +242,7 @@ $previo"
   # abierta. «No escribió» es el CONTENIDO igual al de antes (hash), no «git diff vacío»: un
   # archivo ya agregado al índice da diff vacío aunque haya cambiado (G2, Qwen, 2026-12-22).
   ses="$(mktemp -d "${TMPDIR:-/tmp}/corredor-sesion.XXXXXX")"
-  ya_en_log="$(wc -l < "$log" 2>/dev/null | tr -d ' ')"; ya_en_log="${ya_en_log:-0}"
+  ya_en_log=0; [ -f "$log" ] && ya_en_log="$(wc -l < "$log" | tr -d ' ')"
   (
     cd "$BASE" || exit 2
     huella() { cat -- "$CS" 2>/dev/null | git hash-object --stdin; }
@@ -239,11 +268,13 @@ $previo"
   # tres veces «falta scripts/corredor/muestra-sin-codigo» —cierto en la letra, falso en el
   # sujeto—, y además se lo pasaba al arquitecto como lo que tenía que arreglar. El detector es
   # el mismo de las tareas (`error_del_agente`, _comun.sh), sobre la parte del log de ESTE intento.
-  corte=""
+  corte=""; pedido_rechazado=""
   if [ -s "$log" ]; then
     tramo="$(mktemp "${TMPDIR:-/tmp}/corredor-tramo.XXXXXX")"
     tail -n +"$((ya_en_log + 1))" "$log" > "$tramo"
     corte="$(error_del_agente "$tramo")" || corte=""
+    pedido_rechazado="$(sed 's/\x1b\[[0-9;]*m//g' "$tramo" \
+              | sed -n 's/.*permission requested: \([a-z_]*\) (\(.*\)).*/\1 \2/p' | head -1)"
     rm -f -- "$tramo"
   fi
   fuera=""
@@ -279,6 +310,18 @@ $previo"
     testigo "$salida"
     exit 0
   fi
+  # Un permiso que el arnés rechaza NO es un corte de la plataforma: lo pidió el agente, casi
+  # siempre para leer fuera del proyecto, y la sesión terminó por eso. Medido el 2026-12-22 en
+  # arkanoid: «external_directory (/…/metodo-agentes/*); auto-rejecting» y el declarador
+  # informó «la plataforma cortó el intento 1 … el agente no llegó a trabajar». Es un intento
+  # del agente, y el siguiente tiene que saber qué lo terminó.
+  case "$corte" in "permiso denegado por el arnés"*)
+    afuera="$pedido_rechazado"
+    echo "  ✗ el intento $intento terminó porque el arnés rechazó un permiso que pidió el agente${afuera:+ ($afuera)}: no es la plataforma."
+    previo="$salida
+  ✗ tu sesión anterior terminó porque pediste un permiso que el arnés rechaza${afuera:+ ($afuera)}: no leas ni escribas fuera de este proyecto; lo que necesitás está acá."
+    corte=""; continue ;;
+  esac
   if [ -n "$corte" ]; then
     echo "  ⊘ la plataforma cortó el intento $intento: $corte. El agente no llegó a trabajar: no es un defecto del corredor."
     cortes=$((cortes + 1))
