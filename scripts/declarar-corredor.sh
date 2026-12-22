@@ -227,13 +227,61 @@ testigo() {  # <salida de verificar>
 
 cd "$BASE" || exit 2
 echo "── corredor de tests"
+
+# Lo que deja un intento del arquitecto: scripts/ y tests/ como estaban antes del primero. El
+# chequeo de abajo exige que estén limpios antes de lanzarlo, así que volver a HEAD no se lleva
+# nada de nadie; lo sin seguir se borra sólo si no estaba antes (antes_sin_seguir).
+deshacer_intentos() {
+  local f
+  # De a un archivo: `git checkout -- scripts tests` aborta ENTERO si uno de los dos no tiene
+  # nada seguido (un tests/ vacío), y entonces no restaura ni el corredor. Lo encontró su test.
+  while IFS= read -r f; do
+    [ -n "$f" ] && git checkout -q -- "$f" 2>/dev/null
+  done < <(git diff --name-only HEAD -- scripts tests 2>/dev/null)
+  while IFS= read -r f; do
+    [ -n "$f" ] && ! printf '%s\n' "${antes_sin_seguir:-}" | grep -qxF -- "$f" && rm -f -- "$f"
+  done < <(git ls-files --others --exclude-standard -- scripts tests)
+}
+# La marca de un declarador en curso. Medido el 2026-12-22 en arkanoid: el declarador murió a
+# mitad de un intento (lo maté yo) con el corredor a medio escribir, y desde ahí cada
+# `metodo planificar` decía «hay cambios sin commitear en scripts/ o tests/: no lanzo al
+# arquitecto encima» y el agente del método le preguntaba a la persona qué hacer con un archivo
+# que ella nunca tocó. Con la marca, la próxima vez se sabe de quién son esos cambios.
+MARCA="$BASE/.metodo/corredor.en-curso"; ANTES="$BASE/.metodo/corredor.antes"
+if [ -f "$MARCA" ]; then
+  pid_previo="$(sed -n 's/^pid=//p' "$MARCA")"; head_previo="$(sed -n 's/^head=//p' "$MARCA")"
+  if [ -n "$pid_previo" ] && ps -o command= -p "$pid_previo" 2>/dev/null | grep -q declarar-corredor; then
+    echo "  ✗ hay otro declarador del corredor corriendo en este proyecto (pid $pid_previo): esperá a que termine"; exit 2
+  fi
+  sucio="$(git status --porcelain -- scripts tests 2>/dev/null)"
+  if [ -n "$sucio" ] && [ "$head_previo" = "$(git rev-parse HEAD 2>/dev/null)" ]; then
+    antes_sin_seguir="$(cat "$ANTES" 2>/dev/null)"
+    deshacer_intentos
+    echo "  ⊘ deshice lo que dejó un intento anterior del arquitecto que se cortó sin terminar (pid $pid_previo):"
+    printf '%s\n' "$sucio" | sed 's/^/       /'
+  elif [ -n "$sucio" ]; then
+    echo "  ⊘ un intento anterior se cortó, pero desde entonces hubo commits: no deshago nada a ciegas"
+  fi
+  rm -f -- "$MARCA" "$ANTES"
+fi
+
 salida="$(verificar)"; rc=$?
 if [ "$rc" = 0 ]; then testigo "$salida"; exit 0; fi
 [ "$rc" = 2 ] && { printf '%s\n' "$salida"; exit 2; }
 if [ "${SOLO_VERIFICAR:-0}" = 1 ]; then printf '%s\n' "$salida"; exit 1; fi
 [ -s "$ENCARGO" ] || { echo "  ✗ no hay $ENCARGO: el stack lo dice el encargo"; exit 1; }
 if [ -n "$(git status --porcelain -- scripts tests 2>/dev/null)" ]; then
-  echo "  ✗ hay cambios sin commitear en scripts/ o tests/: no lanzo al arquitecto encima"; exit 1
+  echo "  ✗ hay cambios sin commitear en scripts/ o tests/: no lanzo al arquitecto encima"
+  git status --porcelain -- scripts tests 2>/dev/null | sed 's/^/       /'
+  # Sin marca no se sabe de quién son, y no se tocan. Pero el caso común es uno solo: un
+  # intento del arquitecto que se cortó antes de que existiera la marca, o con la Mac apagada.
+  if git status --porcelain -- scripts tests 2>/dev/null | grep -qE "^.. ($CS|scripts/corredor/)"; then
+    echo "     Si son de un intento anterior del arquitecto que se cortó (el corredor a medio escribir),"
+    echo "     no son de nadie y se descartan así; si los escribiste vos, commitealos:"
+    git diff --name-only HEAD -- scripts tests 2>/dev/null | sed 's/^/       git checkout -- /'
+    git ls-files --others --exclude-standard -- scripts tests 2>/dev/null | sed 's/^/       rm -- /'
+  fi
+  exit 1
 fi
 # Antes de gastar intentos: ¿responden los modelos? Con NVIDIA no había ninguna sonda, y un
 # modelo caído se veía como tres intentos fallidos del arquitecto (inventario del 2026-12-22).
@@ -247,6 +295,20 @@ previo="$salida"
 # contaba como «ya estaba» en el 2 y sobrevivía a la limpieza final: medido el 2026-12-21, con
 # el arquitecto real quedaron sueltos scripts/corredor/ y un cargador en tests/.
 antes_sin_seguir="$(git ls-files --others --exclude-standard | sort)"
+mkdir -p "$BASE/.metodo"
+printf 'pid=%s\nhead=%s\n' "$$" "$(git rev-parse HEAD 2>/dev/null)" > "$MARCA"
+printf '%s\n' "$antes_sin_seguir" > "$ANTES"
+# Si lo cortan (Ctrl-C, kill, se cierra la terminal), deshace como al final. Un SIGKILL o la
+# Mac apagada no pasan por acá: para eso queda la marca, que la próxima corrida lee arriba.
+TERMINO=0
+al_salir() {
+  [ "$TERMINO" = 1 ] || deshacer_intentos
+  rm -f -- "$MARCA" "$ANTES"
+}
+trap al_salir EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 cortes=0
 for intento in $(seq 1 "$INTENTOS"); do
   echo "  ▶ intento $intento/$INTENTOS · $AGENTE declara el corredor para el stack del encargo"
@@ -308,7 +370,7 @@ $previo"
   fuera=""
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    case "$f" in "$CS"|scripts/corredor/*|tests/*) continue ;; esac
+    case "$f" in "$CS"|scripts/corredor/*|tests/*|.metodo/corredor.en-curso|.metodo/corredor.antes) continue ;; esac
     fuera="$fuera $f"
     if git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then git checkout -q -- "$f"
     elif ! printf '%s\n' "$antes_sin_seguir" | grep -qxF -- "$f"; then rm -rf -- "$f"; fi
@@ -335,6 +397,7 @@ $previo"
              commit -qm "Corredor de tests declarado (arquitecto)" -- "${declarados[@]}" \
         || { echo "  ✗ el corredor se verificó pero no pude commitearlo"; exit 1; }
     fi
+    TERMINO=1
     testigo "$salida"
     exit 0
   fi
@@ -371,8 +434,6 @@ else
   rc_final=1
 fi
 # Se deja el árbol como estaba: un corredor a medio declarar no se le pasa al planificador.
-git checkout -q -- "$CS" 2>/dev/null
-while IFS= read -r f; do
-  [ -n "$f" ] && ! printf '%s\n' "$antes_sin_seguir" | grep -qxF -- "$f" && rm -f -- "$f"
-done < <(git ls-files --others --exclude-standard -- scripts/corredor tests)
+deshacer_intentos
+TERMINO=1
 exit "$rc_final"

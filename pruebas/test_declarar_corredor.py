@@ -11,6 +11,8 @@ import os
 import pathlib
 import re
 import shutil
+import time
+import signal
 import subprocess
 import tempfile
 import unittest
@@ -503,6 +505,102 @@ class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
         segundo = pedidos.read_text().split("---")[1]
         self.assertIn("llamó una y otra vez a «bash», una herramienta que no tiene", segundo)
         self.assertIn("No repitas una llamada que ya falló igual", segundo)
+
+    def marca(self, pid, head=None):
+        (self.dir / ".metodo").mkdir(exist_ok=True)
+        head = head or self.git("rev-parse", "HEAD").strip()
+        (self.dir / ".metodo" / "corredor.en-curso").write_text(f"pid={pid}\nhead={head}\n")
+        (self.dir / ".metodo" / "corredor.antes").write_text("")
+
+    def a_medio_escribir(self):
+        with (self.dir / "scripts" / "correr-suite.sh").open("a") as f:
+            f.write("# a medio escribir por el arquitecto\n")
+        (self.dir / "scripts" / "corredor" / "muestra-pasa.js").write_text(NODE_PASA)
+
+    def test_un_declarador_cortado_deshace_lo_del_arquitecto(self):
+        """arkanoid, 2026-12-22: el declarador murió a mitad de un intento y dejó el corredor a
+        medio escribir; desde ahí cada planificación se negaba por «cambios sin commitear»."""
+        listo = pathlib.Path(self.tmp.name) / "listo"
+        self.opencode_falso("echo '# a medio escribir' >> scripts/correr-suite.sh\n"
+                            f"echo x > scripts/corredor/muestra-pasa.js\ntouch {listo}\nsleep 60\n")
+        p = subprocess.Popen(["bash", str(DECLARAR)], cwd=self.dir, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True,
+                             env={**self.env, "PATH": f"{self.bin}:{os.environ['PATH']}"})
+        for _ in range(300):
+            if listo.exists():
+                break
+            time.sleep(0.2)
+        self.assertTrue(listo.exists(), "el arquitecto falso no llegó a escribir")
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(timeout=60)
+        self.assertEqual("", self.git("status", "--porcelain", "--", "scripts", "tests"))
+        self.assertFalse((self.dir / ".metodo" / "corredor.en-curso").exists())
+
+    def test_un_sigkill_a_mitad_de_intento_lo_resuelve_la_corrida_siguiente(self):
+        """De punta a punta: sin trap posible, la marca que dejó el propio declarador basta."""
+        listo = pathlib.Path(self.tmp.name) / "listo"
+        # En el SEGUNDO intento: entre el primero y el segundo corre la limpieza de lo que el
+        # agente tocó fuera de su alcance, y la marca tiene que sobrevivirla.
+        self.opencode_falso(f"if [ \"$(wc -l < {self.contador})\" -ge 2 ] && [ ! -e {listo} ]; then "
+                            f"echo '# a medio' >> scripts/correr-suite.sh; touch {listo}; sleep 60; fi\n")
+        p = subprocess.Popen(["bash", str(DECLARAR)], cwd=self.dir, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True,
+                             env={**self.env, "PATH": f"{self.bin}:{os.environ['PATH']}",
+                                  "SEGUIMIENTOS_CORREDOR": "0"})
+        for _ in range(300):
+            if listo.exists():
+                break
+            time.sleep(0.2)
+        os.killpg(p.pid, signal.SIGKILL)
+        p.wait(timeout=30)
+        self.assertIn("scripts/correr-suite.sh", self.git("status", "--porcelain"), "el SIGKILL deja el resto")
+        r = self.declarar()
+        self.assertIn("deshice lo que dejó un intento anterior del arquitecto", r.stdout)
+        self.assertNotIn("hay cambios sin commitear", r.stdout)
+
+    def test_lo_que_dejo_un_intento_muerto_se_deshace_la_vez_siguiente(self):
+        """Un SIGKILL o la Mac apagada no pasan por el trap: queda la marca, y con el mismo commit
+        los cambios de scripts/ y tests/ son del arquitecto, no de la persona."""
+        self.opencode_falso("exit 0\n")
+        self.marca(999999)
+        self.a_medio_escribir()
+        r = self.declarar()
+        self.assertIn("deshice lo que dejó un intento anterior del arquitecto que se cortó", r.stdout)
+        self.assertNotIn("hay cambios sin commitear", r.stdout)
+        self.assertTrue(self.contador.exists(), "siguió y lanzó al arquitecto")
+        self.assertEqual("", self.git("status", "--porcelain", "--", "scripts", "tests"))
+
+    def test_con_commits_desde_el_corte_no_se_deshace_nada(self):
+        """El par: si hubo commits después, los cambios pueden ser de la persona."""
+        self.opencode_falso("exit 0\n")
+        self.marca(999999, head="0" * 40)
+        self.a_medio_escribir()
+        r = self.declarar()
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("no deshago nada a ciegas", r.stdout)
+        self.assertIn("hay cambios sin commitear", r.stdout)
+        self.assertIn("scripts/correr-suite.sh", self.git("status", "--porcelain"))
+
+    def test_sin_marca_no_toca_nada_y_dice_que_archivos_y_como_descartarlos(self):
+        self.opencode_falso("exit 0\n")
+        self.a_medio_escribir()
+        r = self.declarar()
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("M scripts/correr-suite.sh", r.stdout)
+        self.assertIn("git checkout -- scripts/correr-suite.sh", r.stdout)
+        self.assertIn("rm -- scripts/corredor/muestra-pasa.js", r.stdout)
+        self.assertFalse(self.contador.exists(), "no lanzó al arquitecto")
+        self.assertIn("scripts/correr-suite.sh", self.git("status", "--porcelain"))
+
+    def test_con_otro_declarador_vivo_no_se_pisa(self):
+        self.opencode_falso("exit 0\n")
+        vivo = subprocess.Popen(["bash", "-c", "exec -a declarar-corredor.sh sleep 30"])
+        self.addCleanup(vivo.kill)
+        time.sleep(0.3)
+        self.marca(vivo.pid)
+        r = self.declarar()
+        self.assertEqual(2, r.returncode, r.stdout)
+        self.assertIn(f"hay otro declarador del corredor corriendo en este proyecto (pid {vivo.pid})", r.stdout)
 
     def test_el_primer_intento_sin_log_no_ensucia_la_salida(self):
         """El `wc -l < log` del primer intento, con el log todavía inexistente, imprimía la ruta
