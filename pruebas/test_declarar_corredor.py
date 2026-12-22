@@ -130,6 +130,17 @@ class TestElMismoVerificadorParaStacksDistintos(_Proyecto):
         self.assertEqual(1, r.returncode, r.stdout)
         self.assertIn("Cannot use import statement", r.stdout)
 
+    def test_la_evidencia_tiene_tope_de_ancho(self):
+        """G2 de Qwen: un error de una sola línea enorme no va entero al pedido."""
+        self.node()
+        (self.dir / "scripts" / "corredor" / "muestra-pasa.js").write_text(
+            "throw new Error('x'.repeat(5000));\n" + NODE_PASA)
+        self.commitear()
+        r = self.verificar()
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("Error: xxx", r.stdout)
+        self.assertLess(max(len(l) for l in r.stdout.splitlines()), 600)
+
     def test_un_patron_de_tests_que_casa_con_las_muestras_no_se_acepta(self):
         """Arkanoid: «tests=tests/test_*.js scripts/corredor/*.js». La suite del proyecto
         correría muestra-falla para siempre; el verificador sólo avisaba con un ⊘."""
@@ -139,6 +150,27 @@ class TestElMismoVerificadorParaStacksDistintos(_Proyecto):
         r = self.verificar()
         self.assertEqual(1, r.returncode, r.stdout)
         self.assertIn("casa con la muestra scripts/corredor/muestra-", r.stdout)
+
+    def test_el_patron_con_punto_barra_tambien_casa_con_las_muestras(self):
+        """G2 de Qwen: «./scripts/corredor/*.js» expande con `./` y la comparación cruda no
+        casaba."""
+        self.node(NODE_FUNCIONES.replace("echo 'tests=tests/*.test.js'",
+                                         "echo 'tests=tests/*.test.js ./scripts//corredor/*.js'"))
+        self.commitear()
+        r = self.verificar()
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("casa con la muestra", r.stdout)
+
+    def test_el_patron_que_casa_con_las_muestras_se_dice_aunque_falle_otra_cosa(self):
+        """G2 de Qwen: con otro rojo antes, el del patrón se callaba y costaba un intento."""
+        self.node(NODE_FUNCIONES.replace("echo 'tests=tests/*.test.js'",
+                                         "echo 'tests=tests/*.test.js scripts/corredor/*.js'"))
+        (self.dir / "scripts" / "corredor" / "muestra-sin-codigo.js").unlink()
+        self.commitear()
+        r = self.verificar()
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("falta scripts/corredor/muestra-sin-codigo", r.stdout)
+        self.assertIn("casa con la muestra", r.stdout)
 
     def test_un_segundo_patron_que_no_casa_con_las_muestras_sigue_aceptandose(self):
         """El par: un segundo patrón que no toca scripts/corredor/ es sólo el ⊘ de siempre."""
@@ -391,6 +423,20 @@ class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
         self.assertNotIn("la plataforma cortó", r.stdout)
         self.assertIn("el arnés rechazó un permiso que pidió el agente (external_directory /otro/lado/*)", r.stdout)
         self.assertIn("pediste un permiso que el arnés rechaza", pedidos.read_text().split("---")[1])
+
+    def test_un_permiso_que_no_es_de_otro_directorio_no_recibe_el_consejo_de_no_salir(self):
+        """G2 de Qwen: si el permiso rechazado fue para correr algo, «no leas fuera del
+        proyecto» es el consejo equivocado."""
+        pedidos = pathlib.Path(self.tmp.name) / "pedidos.txt"
+        self.opencode_falso(f'printf "%s\\n---\\n" "$*" >> {pedidos}\n'
+                            "printf '! permission requested: bash (npm install); auto-rejecting\\n'\n"
+                            "printf '\\033[91m\\033[1mError: \\033[0mThe user rejected permission to use this specific tool call.\\n'\n"
+                            "exit 1\n")
+        r = self.declarar()
+        self.assertIn("(bash npm install)", r.stdout)
+        segundo = pedidos.read_text().split("---")[1]
+        self.assertIn("no vuelvas a pedirlo", segundo)
+        self.assertNotIn("no leas ni escribas fuera de este proyecto; lo que", segundo)
 
     def test_el_primer_intento_sin_log_no_ensucia_la_salida(self):
         """El `wc -l < log` del primer intento, con el log todavía inexistente, imprimía la ruta

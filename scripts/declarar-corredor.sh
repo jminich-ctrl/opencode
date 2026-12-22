@@ -47,7 +47,9 @@ evidencia() {
   local todo clave
   todo="$(cat)"
   clave="$(printf '%s\n' "$todo" | grep -E -- "$EXPLICA" | head -4)"
-  { [ -n "$clave" ] && printf '%s\n' "$clave"; printf '%s\n' "$todo" | tail -2; } | awk 'NF && !visto[$0]++'
+  # Con tope de ancho: un error con un bundle minificado en una línea no va entero al pedido.
+  { [ -n "$clave" ] && printf '%s\n' "$clave"; printf '%s\n' "$todo" | tail -2; } \
+    | awk 'NF && !visto[$0]++' | cut -c1-300
 }
 
 # ── la verificación ────────────────────────────────────────────────────────────────────────
@@ -100,18 +102,19 @@ verificar() {
   # muestra-falla para siempre: toda línea base roja, y toda tarea juzgada contra eso. Medido el
   # 2026-12-22 en arkanoid (HTML/JS, Super VL): «tests=tests/test_*.js scripts/corredor/*.js»,
   # y el verificador sólo avisaba con un ⊘ que el segundo patrón no tenía muestra.
-  if [ "$fallos" = 0 ]; then
-    local m casa
-    for m in $muestra_p $muestra_f $muestra_s; do
+  # Corre aunque otro chequeo ya haya fallado: si no, el arquitecto gasta un intento arreglando
+  # lo otro y recién en el siguiente se entera de éste (G2 de Qwen). Y con `./` o `//` en el
+  # patrón la ruta tiene que seguir casando.
+  local m casa
+  for m in $muestra_p $muestra_f $muestra_s; do
       for g in $tests_glob; do
-        casa="$(cd "$BASE" && for x in $g; do [ "$x" = "$m" ] && echo si; done)"
+        casa="$(cd "$BASE" && for x in $g; do x="$(printf '%s' "$x" | sed 's#//*#/#g; s#^\./##')"; [ "$x" = "$m" ] && echo si; done)"
         if [ -n "$casa" ]; then
           echo "  ✗ el patrón de tests «${g}» casa con la muestra ${m}: la suite del proyecto correría las muestras —muestra-falla da rojo siempre— y toda línea base quedaría roja. Las muestras no son tests del proyecto: sacá scripts/corredor/ de «tests=»; el método las copia con otro nombre, siguiendo tu patrón."
           fallos=1; break 2
         fi
       done
-    done
-  fi
+  done
   [ "$fallos" = 0 ] || return 1
   pat="${tests_glob%% *}"
   case "$pat" in *'*'*) ;; *) echo "  ✗ el patrón «${pat}» no tiene comodín: no puedo nombrar una muestra"; return 1 ;; esac
@@ -274,7 +277,7 @@ $previo"
     tail -n +"$((ya_en_log + 1))" "$log" > "$tramo"
     corte="$(error_del_agente "$tramo")" || corte=""
     pedido_rechazado="$(sed 's/\x1b\[[0-9;]*m//g' "$tramo" \
-              | sed -n 's/.*permission requested: \([a-z_]*\) (\(.*\)).*/\1 \2/p' | head -1)"
+              | sed -n 's/.*permission requested: \([A-Za-z_]*\) (\([^)]*\)).*/\1 \2/p' | head -1)"
     rm -f -- "$tramo"
   fi
   fuera=""
@@ -318,8 +321,12 @@ $previo"
   case "$corte" in "permiso denegado por el arnés"*)
     afuera="$pedido_rechazado"
     echo "  ✗ el intento $intento terminó porque el arnés rechazó un permiso que pidió el agente${afuera:+ ($afuera)}: no es la plataforma."
+    case "$afuera" in
+      external_directory*) consejo="no leas ni escribas fuera de este proyecto; lo que necesitás está acá" ;;
+      *) consejo="no vuelvas a pedirlo: hacé la tarea con las herramientas que tenés" ;;
+    esac
     previo="$salida
-  ✗ tu sesión anterior terminó porque pediste un permiso que el arnés rechaza${afuera:+ ($afuera)}: no leas ni escribas fuera de este proyecto; lo que necesitás está acá."
+  ✗ tu sesión anterior terminó porque pediste un permiso que el arnés rechaza${afuera:+ ($afuera)}: $consejo."
     corte=""; continue ;;
   esac
   if [ -n "$corte" ]; then
