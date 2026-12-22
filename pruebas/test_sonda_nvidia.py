@@ -24,11 +24,19 @@ class _Servidor(http.server.BaseHTTPRequestHandler):
     codigos = {}
     pedidos = []
     demora = 0
+    a_la_vez = 0
+    maximo = 0
+    candado = threading.Lock()
 
     def do_POST(self):
         cuerpo = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         type(self).pedidos.append((cuerpo["model"], self.headers.get("Authorization", "")))
+        with type(self).candado:
+            type(self).a_la_vez += 1
+            type(self).maximo = max(type(self).maximo, type(self).a_la_vez)
         time.sleep(type(self).demora)
+        with type(self).candado:
+            type(self).a_la_vez -= 1
         codigo = type(self).codigos.get(cuerpo["model"], 200)
         self.send_response(codigo)
         self.end_headers()
@@ -51,6 +59,8 @@ class TestLaSondaDeNvidia(unittest.TestCase):
         _Servidor.codigos = {}
         _Servidor.pedidos = []
         _Servidor.demora = 0
+        _Servidor.a_la_vez = 0
+        _Servidor.maximo = 0
         self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Servidor)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.env = {**os.environ, "NVIDIA_CLAVE": str(self.clave), "CONFIG_OC": str(self.config),
@@ -101,11 +111,11 @@ class TestLaSondaDeNvidia(unittest.TestCase):
         self.assertIn("HTTP sin respuesta", r.stderr)
 
     def test_los_modelos_se_sondean_en_paralelo(self):
-        """Tres modelos de 2 s cada uno tardan cerca de 2 s, no 6."""
+        """Los pedidos están abiertos A LA VEZ: el total es el del más lento, no la suma. Se
+        cuenta en el servidor y no con un reloj, que con la máquina cargada no prueba nada."""
         _Servidor.demora = 2
-        inicio = time.monotonic()
         self.assertEqual(0, self.sondear().returncode)
-        self.assertLess(time.monotonic() - inicio, 5)
+        self.assertGreaterEqual(_Servidor.maximo, 2)
 
     def test_la_clave_viaja_en_la_cabecera_y_no_se_muestra(self):
         r = self.sondear()
