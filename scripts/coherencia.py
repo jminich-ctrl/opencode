@@ -797,7 +797,14 @@ def main():
     carpeta_del_submodulo = {}
     for tid, texto in textos.items():
         for bloque in RE_BLOQUE.findall(texto):
-            for m in re.finditer(r"^\s*(?:async\s+)?def\s+([a-z_][a-z0-9_]*)", bloque, re.M):
+            # El `def` vale al principio de la línea, en un ítem de lista o entre comillas
+            # invertidas: «- `def guardar(aviso)` — …» es tan declaración como el bloque
+            # sangrado de la plantilla. Sólo se aceptaba el primero, y el 2026-12-22
+            # (clasificados) el planificador gastó 5 vueltas contra «no lo declara el contrato
+            # de ninguna tarea» con los tres `def` escritos en lista. Con el paréntesis, para que
+            # la prosa no se cuele.
+            for m in re.finditer(r"(?:^|[\s`])(?:async\s+)?def\s+([a-z_][a-z0-9_]*)\s*\(",
+                                 bloque, re.M):
                 provee.setdefault(m.group(1), []).append(tid)
             for m in re.finditer(r"^\s*([a-z_][a-z0-9_]*)\s*#.*APIRouter", bloque, re.M):
                 provee.setdefault(m.group(1), []).append(tid)
@@ -967,6 +974,17 @@ def main():
     for tid, texto in textos.items():
         pendiente[tid] = not tarea_esta_hecha(texto)
 
+    # Los módulos que cada tarea escribe, con puntos: `src/servicios/avisos.py` es
+    # `src.servicios.avisos`, y un `__init__.py` es su paquete.
+    modulos_de = {}
+    for tid, texto in textos.items():
+        m = re.search(r"^\*\*Archivos que podés tocar:\*\* *(.*)$", texto, re.M)
+        for ruta in re.findall(r"[A-Za-z0-9_./-]+\.py", m.group(1)) if m else []:
+            punteado = str(pathlib.PurePosixPath(ruta).with_suffix("")).strip("./").replace("/", ".")
+            if punteado.endswith(".__init__"):
+                punteado = punteado[: -len(".__init__")]
+            modulos_de.setdefault(tid, set()).add(punteado)
+
     for tid, texto in sorted(textos.items()):
         antes = _cierre(tid)
         for modulo, simbolo in imports_del_contrato(texto):
@@ -980,7 +998,15 @@ def main():
             def provee_en_ese_modulo(p):
                 carpetas = carpeta_del_submodulo.get((simbolo, p))
                 if carpetas is None:
-                    return True     # lo provee como símbolo real (un `def`), sin ruta que cruzar
+                    # Un `def` de su contrato: lo provee en SUS archivos, no en cualquier módulo.
+                    # Sin esto, dos `listar_avisos` —uno en servicios, otro en rutas— eran el
+                    # mismo, y una tarea que importa el suyo «dependía» de la otra (2026-12-22,
+                    # clasificados). Sin archivos declarados no hay contra qué cruzar: vale.
+                    mios = modulos_de.get(p)
+                    if not mios:
+                        return True
+                    return any(m == modulo or m.endswith("." + modulo) or modulo.endswith("." + m)
+                               for m in mios)
                 return any(la_carpeta_puede_ser_el_modulo(modulo, c) for c in carpetas)
 
             proveedores = [p for p in provee.get(simbolo, [])
