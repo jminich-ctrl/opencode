@@ -29,6 +29,9 @@ CORPUS = [
     ("src/a.py y src/b.py", ["src/a.py", "src/b.py"]),
     ("src/a.py (nuevo, vacío al principio)", ["src/a.py"]),
     ("`backend/app/main.py`.", ["backend/app/main.py"]),
+    # El envoltorio se recorta, como hacía el `grep -o` viejo (G2 de Qwen, 2026-12-22): sin
+    # eso la ruta pegada a un paréntesis o entre comillas latinas se perdía.
+    ("(src/foo.py), «Makefile», 'src/b.py'", ["src/foo.py", "Makefile", "src/b.py"]),
 ]
 
 

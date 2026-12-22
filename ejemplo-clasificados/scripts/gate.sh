@@ -344,7 +344,7 @@ archivos_de_la_tarea() {
   # MISMO programa que `rutas_de_la_lista` de `_comun.sh`, que usa el arquitecto: lo cruza
   # pruebas/test_rutas_sin_extension.py.
   campo_archivos | awk 'NR == 1' | tr ',' '\n' | tr -d '`"*[]' \
-    | awk '{ for (i = 1; i <= NF; i++) { t = $i; sub(/[.;:]+$/, "", t)
+    | awk '{ for (i = 1; i <= NF; i++) { t = $i; sub(/^[^A-Za-z0-9_.\/-]+/, "", t); sub(/[^A-Za-z0-9_.\/-]+$/, "", t); sub(/[.;:]+$/, "", t)
                if (t !~ /^[A-Za-z0-9_.\/-]+$/) continue
                if (t ~ /\// || t ~ /[A-Za-z0-9_-]\.[A-Za-z0-9]+$/ || t ~ /^\.[A-Za-z0-9_]/ \
                    || (i == 1 && t ~ /^[A-Za-z0-9_]/)) print t } }' | sort -u
