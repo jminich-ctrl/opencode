@@ -1163,6 +1163,28 @@ class TestUnPermisoDenegadoNoEsUnCorteDePlataforma(unittest.TestCase):
                        "=== gate ===\nx\n=== rc=1\n=== fin T01 · hoy\n")
         self.assertIn("repitió la misma llamada a «read» con los mismos argumentos", self.error(log))
 
+    def test_un_bucle_de_invalid_sin_la_herramienta_no_inventa_el_nombre(self):
+        """G2 de Qwen: `invalid` es la herramienta de opencode para lo que no existe; sin el nombre
+        de lo que pidió, decir «repitió la misma llamada a invalid» es un diagnóstico inventado."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-bucle-"))
+        self.addCleanup(tirar_dir, d)
+        log = d / ".tarea.log"
+        log.write_text("=== T01\n> arquitecto\n! permission requested: doom_loop (invalid); auto-rejecting\n"
+                       f"{self.CANAL}The user rejected permission to use this specific tool call.\n"
+                       "=== gate ===\nx\n=== rc=1\n=== fin T01 · hoy\n")
+        salida = self.error(log)
+        self.assertIn("llamó una y otra vez a una herramienta que no tiene", salida)
+        self.assertNotIn("«invalid»", salida)
+
+    def test_un_bucle_de_una_herramienta_con_mayusculas_se_reconoce(self):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-bucle-"))
+        self.addCleanup(tirar_dir, d)
+        log = d / ".tarea.log"
+        log.write_text("=== T01\n> arquitecto\n! permission requested: doom_loop (WebFetch2); auto-rejecting\n"
+                       f"{self.CANAL}The user rejected permission to use this specific tool call.\n"
+                       "=== gate ===\nx\n=== rc=1\n=== fin T01 · hoy\n")
+        self.assertIn("repitió la misma llamada a «WebFetch2»", self.error(log))
+
     def test_un_permiso_que_no_es_bucle_no_se_llama_bucle(self):
         """El par: un bucle viejo seguido de otro permiso rechazado es ese otro permiso."""
         d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-bucle-"))

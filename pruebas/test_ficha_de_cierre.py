@@ -88,6 +88,27 @@ class TestLaFichaDeCierre(unittest.TestCase):
         self.assertFalse((self.dir / "src" / "contar.py").exists())
         self.assertTrue((self.dir / "src" / "viejo.py").exists())
 
+    def test_un_commit_suelto_se_revierte_sin_m(self):
+        """G2 de Qwen: con un fast-forward no hay merge, y `revert -m 1` fallaría."""
+        (self.dir / "src" / "suelto.py").write_text("y = 1\n")
+        self.git("add", "-A"); self.git("commit", "-qm", "Un commit suelto")
+        f = self.ficha()
+        sha = self.git("rev-parse", "HEAD").strip()
+        self.assertIn(f"git revert {sha}", f)
+        self.assertNotIn("revert -m 1", f)
+        self.assertIn("- Un commit suelto", self.seccion(f, "Qué se hizo"))
+        self.assertIn("src/suelto.py", self.seccion(f, "Afecta a"))
+
+    def test_sin_veredicto_se_dice_y_no_queda_en_blanco(self):
+        self.log.write_text("el agente trabajó y el gate nunca cerró\n")
+        self.assertIn("Gate de la tarea: ⊘ sin veredicto", self.ficha())
+
+    def test_sin_archivo_de_tarea_no_culpa_a_la_seccion(self):
+        (self.dir / "tareas" / "T01-contar.md").unlink()
+        f = self.ficha()
+        self.assertIn("⊘ no encontré tareas/T01-*.md.", f)
+        self.assertNotIn("no tiene sección", f)
+
     def test_integrar_la_escribe_antes_de_limpiar_el_worktree(self):
         """Forma: marcar_hecha_y_limpiar se lleva el worktree y con él el log del gate."""
         s = (RAIZ / "scripts" / "integrar.sh").read_text()

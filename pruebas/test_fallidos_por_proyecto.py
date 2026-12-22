@@ -72,14 +72,35 @@ class TestLaEvidenciaEsDeSuProyecto(unittest.TestCase):
             filas = [l.split(" ", 1) for l in _bash(proyecto, "fallidos_del_proyecto").stdout.splitlines()]
             self.assertEqual([("T01", carpeta)], [(i, pathlib.Path(d).resolve()) for i, d in filas])
 
-    def test_una_carpeta_vieja_sin_marca_sigue_compartida_como_antes(self):
-        """El par: lo que ya estaba en disco no se adjudica a nadie, ni se esconde."""
+    def test_una_carpeta_vieja_sin_marca_no_recibe_mas_escrituras_de_nadie(self):
+        """Las de ~/fallidos-T01 de hoy: mezcladas, sin dueño. Seguir escribiéndoles era seguir
+        chocando (G2 de Qwen). Cada proyecto escribe en la suya; la vieja queda intacta."""
         vieja = self.casa / "fallidos-T01"
         vieja.mkdir()
         (vieja / "intento-20261201T000000Z.log").write_text("de antes\n")
-        self.assertEqual(vieja, self.veredicto(self.a, "uno"))
-        self.assertEqual(vieja, self.veredicto(self.b, "dos"))
-        self.assertFalse((vieja / ".proyecto").exists())
+        da = self.veredicto(self.a, "uno")
+        db = self.veredicto(self.b, "dos")
+        self.assertNotIn(vieja, (da, db))
+        self.assertNotEqual(da, db)
+        self.assertEqual(["intento-20261201T000000Z.log"], sorted(f.name for f in vieja.iterdir()))
+        self.assertEqual(["uno"], self.textos(da))
+
+    def test_un_ds_store_no_deja_la_carpeta_sin_dueño(self):
+        """Finder deja `.DS_Store` en una carpeta vacía: ya no está vacía y no se marcaba."""
+        nueva = self.casa / "fallidos-T01"
+        nueva.mkdir()
+        (nueva / ".DS_Store").write_text("x")
+        da = self.veredicto(self.a, "uno")
+        self.assertTrue((da / ".proyecto").exists())
+        self.assertEqual(str(self.a), (da / ".proyecto").read_text().strip())
+
+    def test_la_lista_historica_sigue_viendo_la_vieja(self):
+        """El par: no escribirle no es esconderla. estado y cosechar la siguen contando."""
+        vieja = self.casa / "fallidos-T01"
+        vieja.mkdir()
+        (vieja / "intento-20261201T000000Z.log").write_text("de antes\n")
+        ids = [l.split(" ", 1) for l in _bash(self.a, "fallidos_del_proyecto").stdout.splitlines()]
+        self.assertIn(("T01", vieja), [(i, pathlib.Path(d).resolve()) for i, d in ids])
 
     def test_la_cosecha_del_metodo_no_se_lleva_la_de_un_proyecto_vecino(self):
         metodo = self.casa / "metodo"

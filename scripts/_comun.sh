@@ -532,6 +532,10 @@ error_del_agente() {
                 herr="$(printf '%s\n' "$limpio" | sed -n "s/.*tried to call unavailable tool '\([^']*\)'.*/\1/p" | tail -1)"
                 if [ "${ultimo#doom_loop }" = invalid ] && [ -n "$herr" ]; then
                   printf 'permiso denegado por el arnés (NO es la plataforma): bucle del agente: llamó una y otra vez a «%s», una herramienta que no tiene (doom_loop)\n' "$herr"
+                elif [ "${ultimo#doom_loop }" = invalid ]; then
+                  # `invalid` es la herramienta que opencode usa para las llamadas que no existen,
+                  # no una que el agente pidió: nombrarla sería un diagnóstico inventado.
+                  printf 'permiso denegado por el arnés (NO es la plataforma): bucle del agente: llamó una y otra vez a una herramienta que no tiene (doom_loop)\n'
                 else
                   printf 'permiso denegado por el arnés (NO es la plataforma): bucle del agente: repitió la misma llamada a «%s» con los mismos argumentos (doom_loop)\n' "${ultimo#doom_loop }"
                 fi | cut -c1-200
@@ -1286,15 +1290,19 @@ tirar_base_del_worktree() {
 # el mismo ~/fallidos-T01, y `replanificar.sh` le pasa al arquitecto «el último transcript» de
 # esa carpeta: el de otro proyecto, si fue el último en fallar.
 #
-# La carpeta nueva lleva `.proyecto` con la ruta de su dueño. Si la de siempre es de otro, este
-# proyecto usa `fallidos-<id>.p<cksum de su ruta>`. Una carpeta vieja sin marca y con contenido
-# sigue como estaba: no se sabe de quién es, y adjudicarla sería adivinar.
+# La carpeta nueva lleva `.proyecto` con la ruta de su dueño. Si la de siempre es de otro —o es
+# una vieja sin marca y con contenido, que no se sabe de quién es—, este proyecto usa la suya,
+# `fallidos-<id>.p<cksum de su ruta>`. La vieja no se toca ni se adjudica: la siguen viendo los
+# lectores de lo histórico (`fallidos_del_proyecto`, cosechar, dataset), y nadie le escribe más.
+# Antes de esto seguía compartida, y eran justo las de los cuatro proyectos de ~ (G2 de Qwen).
 _yo_proyecto() { (cd "$RAIZ" 2>/dev/null && pwd -P); }
 _sufijo_proyecto() { printf '.p%s' "$(_yo_proyecto | cksum | cut -d' ' -f1)"; }
 
 carpeta_fallidos() {  # <id> → la ruta, sin crearla
   local base="$RAIZ/../fallidos-$1"
-  if [ -f "$base/.proyecto" ] && [ "$(cat "$base/.proyecto" 2>/dev/null)" != "$(_yo_proyecto)" ]; then
+  if [ -f "$base/.proyecto" ]; then
+    [ "$(cat "$base/.proyecto" 2>/dev/null)" = "$(_yo_proyecto)" ] || base="$base$(_sufijo_proyecto)"
+  elif [ -d "$base" ] && [ -n "$(ls -A "$base" 2>/dev/null)" ]; then
     base="$base$(_sufijo_proyecto)"
   fi
   printf '%s' "$base"
@@ -2995,30 +3003,43 @@ segmento_de() {
 #
 #   escribir_ficha <id> <commit del merge> <log de la tarea> <testigo del tronco>
 escribir_ficha() {
-  local id="$1" sha="$2" log="$3" testigo="${4:-}" archivo dir f
+  local id="$1" sha="$2" log="$3" testigo="${4:-}" archivo dir f tmp completo v padres
   archivo="$(ls "$BASE/tareas/${id}"-*.md 2>/dev/null | head -1)"
-  dir="$BASE/.metodo/fichas"; mkdir -p "$dir" 2>/dev/null || return 0
+  dir="$BASE/.metodo/fichas"
+  mkdir -p "$dir" 2>/dev/null || { echo "  ⊘ no pude crear $dir: la tarea $id queda sin ficha de cierre"; return 0; }
   f="$dir/$id.md"
+  completo="$(git -C "$RAIZ" rev-parse --verify -q "$sha^{commit}" 2>/dev/null)" \
+    || { echo "  ⊘ «$sha» no es un commit: la tarea $id queda sin ficha de cierre"; return 0; }
+  # Un merge se revierte con -m 1 y sus cambios son los de su segundo padre; un commit suelto
+  # (un fast-forward, aunque integrar.sh usa --no-ff) se revierte sin -m y es él mismo.
+  padres="$(git -C "$RAIZ" rev-list --parents -n 1 "$completo" | wc -w | tr -d ' ')"
+  tmp="$(mktemp "$dir/.$id.XXXXXX")" || return 0
   {
     printf '# Ficha de cierre — %s\n\n' "$( [ -n "$archivo" ] && head -1 "$archivo" | sed 's/^# *//' || echo "$id")"
-    printf 'Integrada el %s en el commit `%s`.\n\n' "$(date '+%Y-%m-%d %H:%M')" "$(git -C "$RAIZ" rev-parse --short "$sha" 2>/dev/null)"
+    printf 'Integrada el %s en el commit `%s`.\n\n' "$(date '+%Y-%m-%d %H:%M')" "${completo:0:12}"
     printf '## Por qué\n\n'
-    if [ -n "$archivo" ] && grep -q '^## Objetivo' "$archivo"; then
+    if [ -z "$archivo" ]; then
+      echo "⊘ no encontré tareas/${id}-*.md."
+    elif grep -q '^## Objetivo' "$archivo"; then
       awk '/^## Objetivo/ { e = 1; next } e && /^## / { exit } e' "$archivo" | sed '/./,$!d' | head -20
     else
       echo "⊘ la tarea no tiene sección «## Objetivo»."
     fi
     printf '\n## Qué se hizo\n\n'
-    git -C "$RAIZ" log --format='- %s' "$sha^1..$sha^2" 2>/dev/null
+    if [ "$padres" -ge 3 ]; then git -C "$RAIZ" log --format='- %s' "$completo^1..$completo^2"
+    else git -C "$RAIZ" log -1 --format='- %s' "$completo"; fi
     printf '\n## Afecta a\n\n'
-    git -C "$RAIZ" diff --name-status "$sha^1" "$sha" 2>/dev/null | sed 's/^/- /'
+    git -C "$RAIZ" diff --name-status "$completo^1" "$completo" 2>/dev/null | sed 's/^/- /'
     printf '\n## Verificación (salida real)\n\n'
-    printf 'Gate de la tarea: %s.\n\n```\n' "$(veredicto "$log" 2>/dev/null || true)"
+    v="$(veredicto "$log" 2>/dev/null)"
+    printf 'Gate de la tarea: %s.\n\n````\n' "${v:-⊘ sin veredicto (no encontré el cierre del gate en el log)}"
     if [ -f "$log" ]; then parte_del_gate "$log" | sed "s/$(printf '\033')\[[0-9;]*m//g" | tail -25
     else echo "⊘ no encontré el log de la tarea ($log)"; fi
-    printf '```\n\nTronco después del merge: %s\n' "${testigo:-⊘ sin dato}"
-    printf '\n## Cómo revertir\n\n```\ngit revert -m 1 %s\n```\n' "$(git -C "$RAIZ" rev-parse "$sha" 2>/dev/null)"
-  } > "$f" 2>/dev/null
+    printf '````\n\nTronco después del merge: %s\n' "${testigo:-⊘ sin dato}"
+    if [ "$padres" -ge 3 ]; then printf '\n## Cómo revertir\n\n```\ngit revert -m 1 %s\n```\n' "$completo"
+    else printf '\n## Cómo revertir\n\n```\ngit revert %s\n```\n' "$completo"; fi
+  } > "$tmp" 2>/dev/null && mv -f "$tmp" "$f" \
+    || { rm -f "$tmp"; echo "  ⊘ no pude escribir $f: la tarea $id queda sin ficha de cierre"; return 0; }
   echo "  · ficha de cierre: ${f#"$BASE"/}"
 }
 
