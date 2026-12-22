@@ -221,6 +221,12 @@ if [ "${SOLO_VERIFICAR:-0}" = 1 ]; then printf '%s\n' "$salida"; exit 1; fi
 if [ -n "$(git status --porcelain -- scripts tests 2>/dev/null)" ]; then
   echo "  ✗ hay cambios sin commitear en scripts/ o tests/: no lanzo al arquitecto encima"; exit 1
 fi
+# Antes de gastar intentos: ¿responden los modelos? Con NVIDIA no había ninguna sonda, y un
+# modelo caído se veía como tres intentos fallidos del arquitecto (inventario del 2026-12-22).
+if [ "${SONDA_NVIDIA:-0}" = 1 ] && ! modelos_nvidia_responden; then
+  echo "  ⊘ no lanzo al arquitecto: un modelo de esta corrida no responde. No es el corredor ni el encargo; reintentá cuando vuelva."
+  exit 2
+fi
 
 previo="$salida"
 # Lo que ya estaba sin seguir ANTES DEL PRIMER intento. Tomado por intento, lo que dejaba el 1 se

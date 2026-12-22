@@ -2591,6 +2591,13 @@ PYCORR
 # otra —«¿la plataforma está viva AHORA, o el cuelgue es de la herramienta?»— y se hace en
 # medio de un bucle de reintentos, donde sondear tres modelos cuesta minutos por intento.
 plataforma_responde_la_corrida() {
+  # NVIDIA tiene su propia sonda, prendida por `metodo` con SONDA_NVIDIA=1. Antes no había
+  # ninguna: SONDA_PLATAFORMA=0 (no hay nada que calentar) apagaba también la pregunta «¿responde?»,
+  # y un modelo caído aparecía a mitad de la corrida como falla de una tarea (inventario del
+  # 2026-12-22). Va primero y aparte para no cambiar qué significa SONDA_PLATAFORMA.
+  if [ "${SONDA_NVIDIA:-0}" = 1 ]; then
+    modelos_nvidia_responden || return 1
+  fi
   # Con agentes que no son de la plataforma —el ensayo, con su agente falso— sondearla no mide
   # nada y la hace decidir la corrida: el 2026-12-11 el ensayo «cumple» dio rojo y «miente» dio
   # verde, los dos porque ColabHive respondía mal, sin que se lanzara una sola tarea.
@@ -2611,6 +2618,9 @@ plataforma_responde_la_corrida() {
     papeles="${papeles//,/ }"
     case "$m" in
       colabhive/*) ;;
+      nvidia/*) [ "${SONDA_NVIDIA:-0}" = 1 ] && continue
+        echo "  ⊘ la sonda de ColabHive no mide $m ($papeles). OpenCode usará su proveedor." >&2
+        continue ;;
       *)
         echo "  ⊘ la sonda de ColabHive no mide $m ($papeles). OpenCode usará su proveedor." >&2
         continue ;;
@@ -2627,6 +2637,73 @@ plataforma_responde_la_corrida() {
     echo "✗ $caidos de $probados modelos de esta corrida no responden." >&2
     echo "  Arrancar así gasta el presupuesto de cada tarea que toque ese papel, y el rojo" >&2
     echo "  que salga va a nombrar la tarea en vez del modelo caído." >&2
+    return 1
+  fi
+  return 0
+}
+
+# ¿Responden los modelos de NVIDIA que la corrida va a usar? Los de la config (por agente) y los
+# que la corrida pasa por entorno —MODELO, MODELO_ARQ, MODELO_ARQ_VUELTA—, que son los del
+# arquitecto y el planificador y NO figuran en la config: el 2026-12-22 el arquitecto era Qwen
+# por METODO_MODELO_GRANDE y la config sólo nombraba Lightning y Super VL.
+#
+# Un pedido mínimo (max_tokens=1) a la API de cada uno. 200 responde; 429 también —está vivo y
+# limitado, y frenar por eso sería peor que el límite—; cualquier otro código o ninguno es ✗.
+# La clave va en un archivo de cabecera con permisos 600, nunca en la línea de comandos.
+modelos_nvidia_responden() {
+  local clave="${NVIDIA_CLAVE:-$HOME/.config/nvidia/api_key}" base="${NVIDIA_BASE_URL:-https://integrate.api.nvidia.com/v1}"
+  local lista m papeles caidos=0 probados=0 codigo cab
+  if [ ! -r "$clave" ]; then
+    echo "  ⊘ no encuentro la clave de NVIDIA ($clave): no sondeo sus modelos" >&2; return 0
+  fi
+  lista="$( { modelos_de_la_corrida completo
+              [ -n "${MODELO:-}" ] && echo "$MODELO planificador"
+              [ -n "${MODELO_ARQ:-}" ] && echo "$MODELO_ARQ arquitecto"
+              [ -n "${MODELO_ARQ_VUELTA:-}" ] && echo "$MODELO_ARQ_VUELTA arquitecto-de-vuelta"; } | awk '$1 ~ /^nvidia\// { if (!($1 in p)) o[++n] = $1; p[$1] = p[$1] (p[$1] ? "," : "") $2 }
+                             END { for (i = 1; i <= n; i++) print o[i], p[o[i]] }')"
+  if [ -z "$lista" ]; then
+    echo "  ⊘ la corrida no usa modelos de NVIDIA: no hay nada que sondear" >&2; return 0
+  fi
+  cab="$(umask 077; mktemp "${TMPDIR:-/tmp}/sonda-nvidia.XXXXXX")" || return 0
+  printf 'Authorization: Bearer %s\nContent-Type: application/json\n' "$(tr -d ' \n\r' < "$clave")" > "$cab"
+  # En PARALELO y con tope largo. Medido el 2026-12-22: Qwen contestó 200 a un pedido de un
+  # token en 92 y 119 s —la cola de NVIDIA, no una caída—, y un tope de 60 s lo daba por caído.
+  # Lento no es caído: un 200 que tarda se informa con su tiempo y no frena.
+  local res i=0 t pids=""
+  res="$(mktemp -d "${TMPDIR:-/tmp}/sonda-nvidia-res.XXXXXX")" || { rm -f -- "$cab"; return 0; }
+  while read -r m papeles; do
+    [ -n "$m" ] || continue
+    i=$((i+1))
+    printf '%s %s\n' "$m" "$papeles" > "$res/$i.modelo"
+    curl -s -m "${TOPE_SONDA_NVIDIA:-300}" -o /dev/null -w '%{http_code} %{time_total}' -H @"$cab" \
+      -d "{\"model\":\"${m#nvidia/}\",\"messages\":[{\"role\":\"user\",\"content\":\"ok\"}],\"max_tokens\":1}" \
+      "$base/chat/completions" > "$res/$i.res" 2>/dev/null &
+    pids="$pids $!"
+  done <<<"$lista"
+  # Sólo los PIDs propios: un `wait` pelado espera también los procesos de fondo de quien llama.
+  # shellcheck disable=SC2086
+  wait $pids
+  for f in "$res"/*.modelo; do
+    read -r m papeles < "$f"
+    # Sin salto de línea al final (es el -w de curl): `read` carga los valores y devuelve 1.
+    codigo=""; t=""; read -r codigo t < "${f%.modelo}.res" 2>/dev/null || :
+    [ "$codigo" = 000 ] && codigo=""
+    probados=$((probados+1))
+    case "$codigo" in
+      200|429)
+        if [ "${t%%.*}" -gt "${LENTO_SONDA_NVIDIA:-60}" ] 2>/dev/null; then
+          echo "  ✓ responde el modelo de ${papeles//,/, } (${m#nvidia/}), pero tarda ${t%%.*} s en un pedido mínimo: la cola de NVIDIA está cargada y los agentes pueden cortarse por tiempo"
+        else
+          echo "  ✓ responde el modelo de ${papeles//,/, } (${m#nvidia/})"
+        fi ;;
+      *) echo "✗ NO responde el modelo de ${papeles//,/, } (${m#nvidia/}): HTTP ${codigo:-sin respuesta}${t:+ en ${t%%.*} s}" >&2
+         caidos=$((caidos+1)) ;;
+    esac
+  done
+  rm -rf -- "$res"
+  rm -f -- "$cab"
+  if [ "$caidos" -gt 0 ]; then
+    echo "✗ $caidos de $probados modelos de NVIDIA de esta corrida no responden: no se lanza." >&2
     return 1
   fi
   return 0

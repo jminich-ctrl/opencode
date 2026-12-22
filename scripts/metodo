@@ -220,7 +220,8 @@ corriendo() {  # <paso> → 0 si hay uno vivo
 # en ColabHive: es la que calienta y sincroniza contra esa plataforma.
 entorno_de_corrida() {
   local sonda=0; [ "$PROVEEDOR" = colabhive ] && sonda=1
-  printf '%s\n' AUTONOMO_LOCAL=1 "SONDA_PLATAFORMA=${SONDA_PLATAFORMA:-$sonda}" "AGENTES=$AGENTES" \
+  local sonda_nv=0; [ "$PROVEEDOR" = nvidia ] && sonda_nv=1
+  printf '%s\n' AUTONOMO_LOCAL=1 "SONDA_PLATAFORMA=${SONDA_PLATAFORMA:-$sonda}" "SONDA_NVIDIA=${SONDA_NVIDIA:-$sonda_nv}" "NVIDIA_CLAVE=$CLAVE_NVIDIA" "AGENTES=$AGENTES" \
     "MODELO=$GRANDE" ARQ_MOTOR=opencode "MODELO_ARQ=$GRANDE" "MODELO_ARQ_VUELTA=$GRANDE" \
     "ARQ_OPENCODE_CONFIG=$CONFIG" "OPENCODE_CONFIG=$CONFIG" "CONFIG_OC=$CONFIG" \
     PYTHONDONTWRITEBYTECODE=1 OPENCODE_ENABLE_EXA=0

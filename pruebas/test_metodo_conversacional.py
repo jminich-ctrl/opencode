@@ -224,6 +224,7 @@ class TestLaPuertaConColabHive(unittest.TestCase):
         r = correr(["planificar"], self.dir, METODO_SECO="1", **self.env)
         self.assertEqual(0, r.returncode, r.stderr)
         self.assertIn("SONDA_PLATAFORMA=1", r.stdout)
+        self.assertIn("SONDA_NVIDIA=0", r.stdout, "con ColabHive no se sondea NVIDIA")
         self.assertIn(f"CONFIG_OC={self.cache}/opencode-colabhive.json", r.stdout,
                       "sync_limits --activa escribe CONFIG_OC: tiene que ser la copia")
         self.assertIn("warm.sh", r.stdout); self.assertIn(" aaa", r.stdout, "calienta el grande")
@@ -240,6 +241,15 @@ class TestLaPuertaConColabHive(unittest.TestCase):
         self.assertEqual(0, r.returncode, r.stderr)
         self.assertIn("SONDA_PLATAFORMA=0", r.stdout)
         self.assertNotIn("warm.sh", r.stdout)
+
+    def test_con_nvidia_se_prende_la_sonda_de_sus_modelos_con_la_clave_de_metodo(self):
+        """Inventario del 2026-12-22: con NVIDIA no había sonda de modelos."""
+        (self.dir / "OBJETIVO.md").write_text("# x\n")
+        clave = pathlib.Path(self.tmp.name) / "nv"; clave.write_text("x")
+        env = {**self.env, "METODO_PROVEEDOR": "nvidia", "METODO_CLAVE": str(clave)}
+        r = correr(["planificar"], self.dir, METODO_SECO="1", **env)
+        self.assertIn("SONDA_NVIDIA=1", r.stdout)
+        self.assertIn(f"NVIDIA_CLAVE={clave}", r.stdout)
 
     def test_sin_clave_de_colabhive_lo_dice_y_no_sigue(self):
         self.env_file.write_text("")
