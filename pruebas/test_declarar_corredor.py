@@ -53,6 +53,12 @@ NODE_PASA = ("const { describe, it } = require('node:test'); const assert = requ
              "describe('MuestraQuePasa', () => { it('uno es uno', () => { assert.strictEqual(1, 1) }) })\n")
 NODE_FALLA = ("const { describe, it } = require('node:test'); const assert = require('node:assert');\n"
               "describe('MuestraQueFalla', () => { it('uno es dos', () => { assert.strictEqual(1, 2) }) })\n")
+# La tercera muestra: carga un módulo del producto que no existe (el método reemplaza el nombre).
+NODE_SIN = ("const { describe, it } = require('node:test'); const assert = require('node:assert');\n"
+            "const m = require('../src/__MODULO_AUSENTE__');\n"
+            "describe('MuestraSinCodigo', () => { it('usa el modulo', () => { assert.ok(m) }) })\n")
+PY_SIN = ("import unittest\n\nfrom __MODULO_AUSENTE__ import algo\n\n\nclass MuestraSinCodigo(unittest.TestCase):\n"
+          "    def test_uno(self):\n        self.assertTrue(algo)\n")
 PY_PASA = ("import unittest\n\n\nclass MuestraQuePasa(unittest.TestCase):\n"
            "    def test_uno(self):\n        self.assertEqual(1, 1)\n")
 PY_FALLA = ("import unittest\n\n\nclass MuestraQueFalla(unittest.TestCase):\n"
@@ -94,6 +100,7 @@ class _Proyecto(unittest.TestCase):
         (self.dir / "scripts" / "correr-suite.sh").write_text(corredor_desde_la_plantilla(funciones))
         (self.dir / "scripts" / "corredor" / "muestra-pasa.js").write_text(NODE_PASA)
         (self.dir / "scripts" / "corredor" / "muestra-falla.js").write_text(NODE_FALLA)
+        (self.dir / "scripts" / "corredor" / "muestra-sin-codigo.js").write_text(NODE_SIN)
 
     def verificar(self, **env):
         return subprocess.run(["bash", str(DECLARAR)], cwd=self.dir, capture_output=True, text=True,
@@ -107,7 +114,7 @@ class TestElMismoVerificadorParaStacksDistintos(_Proyecto):
         self.node(); self.commitear()
         r = self.verificar()
         self.assertEqual(0, r.returncode, r.stdout + r.stderr)
-        self.assertRegex(r.stdout, r"✓ corredor verificado: 14 chequeos")
+        self.assertRegex(r.stdout, r"✓ corredor verificado: 16 chequeos")
         self.assertIn("tests=tests/*.test.js", r.stdout)
 
     def test_la_plantilla_de_python_tambien_se_acepta(self):
@@ -115,6 +122,7 @@ class TestElMismoVerificadorParaStacksDistintos(_Proyecto):
         (self.dir / "tests" / "__init__.py").write_text("")
         (self.dir / "scripts" / "corredor" / "muestra-pasa.py").write_text(PY_PASA)
         (self.dir / "scripts" / "corredor" / "muestra-falla.py").write_text(PY_FALLA)
+        (self.dir / "scripts" / "corredor" / "muestra-sin-codigo.py").write_text(PY_SIN)
         self.commitear()
         r = self.verificar()
         self.assertEqual(0, r.returncode, r.stdout + r.stderr)
@@ -198,6 +206,44 @@ class TestUnCorredorRotoSeRechazaPorSuMotivo(_Proyecto):
         # Y dice qué pide el contrato: el arquitecto real repitió tres veces el rojo sin saberlo.
         self.assertIn("→ «no corrió ningún test»", r.stdout)
 
+    def test_un_corredor_que_confunde_la_carga_fallida_con_un_grupo_inexistente(self):
+        """Medido el 2026-12-22 en clasificados-v2: para saber si el grupo existía, el corredor
+        cargaba el archivo de test, y si la carga fallaba —el módulo del producto todavía no
+        existe, que es el estado de todo test antes de su tarea— contestaba «no se encontró el
+        grupo». El gate leía «no se pudo verificar» y T01 cayó dos veces con un test correcto."""
+        sal = self.roto('    [ -f "$f" ] || return 9\n',
+                        '    [ -f "$f" ] || return 9\n'
+                        '    [ -n "$g" ] && { node -e "require(\'./$f\')" >/dev/null 2>&1 || return 9; }\n')
+        self.assertIn("y su grupo también es rojo, no «un grupo que no existe»", sal)
+        self.assertNotIn("un archivo de test que no puede cargar el código que prueba es rojo", sal,
+                         "por archivo anda: el rojo tiene que nombrar sólo al grupo")
+
+    def test_un_corredor_que_reconoce_el_nombre_del_modulo_ausente_no_pasa(self):
+        """El par del reemplazo: éste tiene el defecto de clasificados, pero contesta rojo si ve
+        el nombre literal de la muestra. Con el nombre al azar que pone el método, no lo ve."""
+        sal = self.roto('    [ -f "$f" ] || return 9\n',
+                        '    [ -f "$f" ] || return 9\n'
+                        '    grep -q __MODULO_AUSENTE__ "$f" && return 1\n'
+                        '    [ -n "$g" ] && { node -e "require(\'./$f\')" >/dev/null 2>&1 || return 9; }\n')
+        self.assertIn("y su grupo también es rojo, no «un grupo que no existe»", sal)
+
+    def test_sin_la_tercera_muestra_no_se_acepta(self):
+        self.node(); (self.dir / "scripts" / "corredor" / "muestra-sin-codigo.js").unlink()
+        self.commitear()
+        r = self.verificar()
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("falta scripts/corredor/muestra-sin-codigo", r.stdout)
+
+    def test_una_muestra_sin_codigo_que_no_nombra_el_modulo_ausente_no_vale(self):
+        """Si no carga __MODULO_AUSENTE__, el método no puede ponerle un nombre que no exista, y
+        una muestra que sólo falla no prueba la carga."""
+        self.node()
+        (self.dir / "scripts" / "corredor" / "muestra-sin-codigo.js").write_text(NODE_FALLA.replace("MuestraQueFalla", "MuestraSinCodigo"))
+        self.commitear()
+        r = self.verificar()
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("no nombra __MODULO_AUSENTE__", r.stdout)
+
     def test_un_corredor_que_adivina_por_la_letra_final_del_nombre(self):
         """Auditoría del juez (2026-12-21): los nombres al azar compartían prefijo y terminaban en
         «p» o «f», así que el nombre todavía decía cuál muestra era cuál. Éste contesta rojo para
@@ -227,7 +273,7 @@ class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
         self.bin = pathlib.Path(self.tmp.name) / "bin"; self.bin.mkdir()
         fix = pathlib.Path(self.tmp.name) / "fix"; fix.mkdir()
         (fix / "correr-suite.sh").write_text(corredor_desde_la_plantilla(NODE_FUNCIONES))
-        (fix / "pasa.js").write_text(NODE_PASA); (fix / "falla.js").write_text(NODE_FALLA)
+        (fix / "pasa.js").write_text(NODE_PASA); (fix / "falla.js").write_text(NODE_FALLA); (fix / "sin.js").write_text(NODE_SIN)
         self.fix = fix
         self.contador = pathlib.Path(self.tmp.name) / "llamadas"
 
@@ -244,6 +290,7 @@ class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
         self.opencode_falso(f"cp {self.fix}/correr-suite.sh scripts/correr-suite.sh\n"
                             f"cp {self.fix}/pasa.js scripts/corredor/muestra-pasa.js\n"
                             f"cp {self.fix}/falla.js scripts/corredor/muestra-falla.js\n"
+                            f"cp {self.fix}/sin.js scripts/corredor/muestra-sin-codigo.js\n"
                             "echo tocado > LEEME.md\necho nuevo > suelto.txt\n")
         r = self.declarar()
         self.assertEqual(0, r.returncode, r.stdout + r.stderr)
@@ -272,7 +319,8 @@ class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
         self.opencode_falso('case " $* " in *" --continue "*) ;; *) exit 0 ;; esac\n'
                             f"cp {self.fix}/correr-suite.sh scripts/correr-suite.sh\n"
                             f"cp {self.fix}/pasa.js scripts/corredor/muestra-pasa.js\n"
-                            f"cp {self.fix}/falla.js scripts/corredor/muestra-falla.js\n")
+                            f"cp {self.fix}/falla.js scripts/corredor/muestra-falla.js\n"
+                            f"cp {self.fix}/sin.js scripts/corredor/muestra-sin-codigo.js\n")
 
     def test_una_sesion_que_termina_sin_escribir_se_sigue_y_no_gasta_un_intento(self):
         self.callado_hasta_que_lo_siguen()
@@ -304,6 +352,7 @@ class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
         shutil.copy(self.fix / "correr-suite.sh", self.dir / "scripts" / "correr-suite.sh")
         shutil.copy(self.fix / "pasa.js", self.dir / "scripts" / "corredor" / "muestra-pasa.js")
         shutil.copy(self.fix / "falla.js", self.dir / "scripts" / "corredor" / "muestra-falla.js")
+        shutil.copy(self.fix / "sin.js", self.dir / "scripts" / "corredor" / "muestra-sin-codigo.js")
         subprocess.run(["git", "add", "-A"], cwd=self.dir)
         subprocess.run(["git", "commit", "-qm", "corredor"], cwd=self.dir, env=self.env)
         self.opencode_falso("exit 1")
