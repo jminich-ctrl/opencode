@@ -72,6 +72,8 @@ preparar_config() {
   mkdir -p "$CACHE"; chmod 700 "$CACHE" 2>/dev/null
   CONFIG="$CACHE/opencode-$PROVEEDOR.json"
   local salida
+  [ -r "$AGENTES/scripts/_modelos.sh" ] \
+    || { echo "✗ falta $AGENTES/scripts/_modelos.sh: ahí están los modelos por omisión" >&2; return 2; }
   . "$AGENTES/scripts/_modelos.sh"
   salida="$(umask 077; MODELO_NVIDIA_GRANDE="$MODELO_NVIDIA_GRANDE" MODELO_NVIDIA_CHICO="$MODELO_NVIDIA_CHICO" \
     python3 - "$PROVEEDOR" "$AGENTES" "$CACHE" "$CONFIG" "$OC_GLOBAL" \

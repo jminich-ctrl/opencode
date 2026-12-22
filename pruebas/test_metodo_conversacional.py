@@ -226,6 +226,7 @@ class _ConMetodoFalso(unittest.TestCase):
         (self.agentes / "scripts").mkdir(parents=True)
         shutil.copytree(RAIZ / "plantillas", self.agentes / "plantillas")
         shutil.copy(METODO, self.agentes / "scripts" / "metodo")
+        shutil.copy(RAIZ / "scripts" / "_modelos.sh", self.agentes / "scripts" / "_modelos.sh")
         shutil.copy(RAIZ / "AGENTS.md", self.agentes / "AGENTS.md")
         # El corredor se declara antes de planificar; en estos tests ya está declarado.
         (self.agentes / "scripts" / "declarar-corredor.sh").write_text(
