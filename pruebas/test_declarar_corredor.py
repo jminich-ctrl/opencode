@@ -340,6 +340,46 @@ class TestUnCorredorRotoSeRechazaPorSuMotivo(_Proyecto):
 
 
 @unittest.skipUnless(shutil.which("node"), "sin node")
+class TestLaEvidenciaMuestraLaCausa(unittest.TestCase):
+    """La función `evidencia` contra salidas REALES (recortadas) de cinco corredores, medidas el
+    2026-12-22. El arquitecto no tiene bash: lo que no está en la evidencia no lo ve."""
+
+    SALIDAS = {
+        "node:test, assert": ("TAP version 13\n# Subtest: a\nnot ok 1 - a\n  ---\n  duration_ms: 2.8\n"
+                              "  failureType: 'testCodeFailure'\n  error: |-\n"
+                              "    Expected values to be strictly equal:\n    \n    1 !== 2\n    \n"
+                              "  code: 'ERR_ASSERTION'\n" + "# x 0\n" * 12, "1 !== 2"),
+        "node:test, ESM sin type module": ("TAP version 13\n# Subtest: t.js\n# t.js:1\n# import x from 'y';\n"
+                                           "# ^^^^^^\n# SyntaxError: Cannot use import statement outside a module\n"
+                                           + "# x 0\n" * 20, "Cannot use import statement"),
+        "minitest, assert": ("Run options: --seed 1\n\n# Running:\n\nF\n\nFinished in 0.0s.\n\n"
+                             "  1) Failure:\nT#test_a [m.rb:3]:\nExpected: 1\n  Actual: 2\n\n"
+                             "1 runs, 1 assertions, 1 failures, 0 errors, 0 skips\n", "Expected: 1"),
+        "cargo test, assert": ("running 1 test\ntest t::a ... FAILED\n\nfailures:\n\n---- t::a stdout ----\n"
+                               "thread 't::a' panicked at src/lib.rs:2:25:\nassertion `left == right` failed\n"
+                               "  left: 1\n right: 2\n" + "x\n" * 10, "left: 1"),
+        "unittest, import": ("E\n======\nERROR: test_imp (unittest.loader._FailedTest.test_imp)\n------\n"
+                             "ImportError: Failed to import test module: test_imp\nTraceback (most recent call last):\n"
+                             "  File \"x.py\", line 1, in <module>\nModuleNotFoundError: No module named 'm'\n\n"
+                             "------\nRan 1 test in 0.000s\n\nFAILED (errors=1)\n", "No module named 'm'"),
+    }
+
+    def evidencia(self, salida):
+        prog = ('eval "$(sed -n \'/^EXPLICA=/,/^}/p\' "$1")"; evidencia')
+        return subprocess.run(["bash", "-c", prog, "x", str(DECLARAR)], input=salida,
+                              capture_output=True, text=True, timeout=30).stdout
+
+    def test_la_causa_aparece_en_cada_corredor(self):
+        for nombre, (salida, causa) in self.SALIDAS.items():
+            with self.subTest(nombre):
+                self.assertIn(causa, self.evidencia(salida))
+
+    def test_sin_marcadores_queda_la_cola(self):
+        """El par: una salida sin errores no inventa líneas, muestra la cola."""
+        ev = self.evidencia("uno\ndos\ntres\ncuatro\n")
+        self.assertEqual("tres\ncuatro\n", ev)
+
+
 class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
     """El circuito completo, con un `opencode` falso que hace de arquitecto: escribe el corredor
     y sus muestras, y además toca un archivo fuera de su alcance."""

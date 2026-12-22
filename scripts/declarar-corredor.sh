@@ -42,11 +42,16 @@ CS="scripts/correr-suite.sh"
 # «type: module», cada corrida decía «SyntaxError: Cannot use import statement» en la línea 7 de
 # 35, y la evidencia eran las 4 últimas —«# cancelled 0 … # duration_ms»—. El arquitecto no tiene
 # bash: lo que no está en la evidencia no lo ve, y repitió el mismo rojo tres intentos.
-EXPLICA='[Ee]rror|[Ee]xception|Traceback|not ok|FAIL|[Ff]ailed|panic|[Cc]annot|[Nn]o such|[Nn]ot found|✗'
+# Cada línea marcada va con hasta 3 de contexto, porque la causa suele venir DESPUÉS del marcador:
+# «error: |-» y en la siguiente «1 !== 2» (node:test), «1) Failure:» y después «Expected: 1»
+# (minitest). Medido el mismo día contra salidas reales de node:test, minitest, pytest, unittest y
+# cargo test, con fallas de carga, de sintaxis y de assert: con sólo la línea marcada, dos de diez
+# casos no mostraban la causa; así, los diez.
+EXPLICA='[Ee]rror|[Ee]xception|Traceback|not ok|FAIL|[Ff]ail(ed|ure)|panic|[Cc]annot|[Nn]o such|[Nn]ot found|✗'
 evidencia() {
   local todo clave
   todo="$(cat)"
-  clave="$(printf '%s\n' "$todo" | grep -E -- "$EXPLICA" | head -4)"
+  clave="$(printf '%s\n' "$todo" | awk -v re="$EXPLICA" 'NF { if ($0 ~ re) quedan = 4; if (quedan > 0) { print; quedan-- } }' | head -10)"
   # Con tope de ancho: un error con un bundle minificado en una línea no va entero al pedido.
   { [ -n "$clave" ] && printf '%s\n' "$clave"; printf '%s\n' "$todo" | tail -2; } \
     | awk 'NF && !visto[$0]++' | cut -c1-300
