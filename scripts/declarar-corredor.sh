@@ -172,23 +172,30 @@ $previo"
   # se gasta un intento entero en volver a leer. Medido el 2026-12-22 (clasificados, Super VL):
   # dos de tres intentos se fueron buscando los scripts del método fuera del proyecto y
   # terminaron sin tocar nada. Es el mismo arreglo que el arquitecto de tests tiene desde el
-  # 2026-12-21 (escribir-tests.sh), que acá faltaba. Cada intento con sus propias sesiones, para
-  # que `--continue` siga la suya y no otra que esté abierta.
+  # 2026-12-21 (escribir-tests.sh), que acá faltaba. Cada intento con sus propias sesiones, fuera
+  # del proyecto y borradas al terminar, para que `--continue` siga la suya y no otra que esté
+  # abierta. «No escribió» es el CONTENIDO igual al de antes (hash), no «git diff vacío»: un
+  # archivo ya agregado al índice da diff vacío aunque haya cambiado (G2, Qwen, 2026-12-22).
+  ses="$(mktemp -d "${TMPDIR:-/tmp}/corredor-sesion.XXXXXX")"
   (
     cd "$BASE" || exit 2
-    export XDG_DATA_HOME="$BASE/.metodo/opencode-corredor-$intento"; mkdir -p "$XDG_DATA_HOME"
+    huella() { cat -- "$CS" 2>/dev/null | git hash-object --stdin; }
+    antes_cs="$(huella)"
+    export XDG_DATA_HOME="$ses"
     con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} "$pedido" 2>&1 < /dev/null
     rc_ag=$?
     seguir=0
     while [ "$rc_ag" = 0 ] && [ "$seguir" -lt "${SEGUIMIENTOS_CORREDOR:-2}" ] \
-          && git diff --quiet -- "$CS" 2>/dev/null; do
+          && [ "$(huella)" = "$antes_cs" ]; do
       seguir=$((seguir+1))
-      echo "  ↻ seguimiento $seguir: la sesión terminó sin tocar $CS; sigue la MISMA sesión" >&3
+      echo "  ↻ seguimiento $seguir: la sesión terminó sin tocar $CS; sigue la MISMA sesión" | tee /dev/fd/3
       con_limite "${LIMITE_SEGUIMIENTO_CORREDOR:-600}" opencode run --continue --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} \
         "Tu sesión terminó y ${CS} sigue sin las funciones declaradas. No vuelvas a leer lo que ya leíste ni busques nada fuera de este proyecto: lo que necesitás está acá. Escribí AHORA correr_suite, fallas y forma en ${CS}, y las dos muestras en scripts/corredor/, con edit o write." 2>&1 < /dev/null
       rc_ag=$?
     done
+    exit "$rc_ag"
   ) 3>&1 >> "$log" 2>&1
+  rm -rf -- "$ses"
   # Lo que tocó fuera de lo permitido se deshace, y se dice.
   fuera=""
   while IFS= read -r f; do
