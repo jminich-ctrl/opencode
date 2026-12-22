@@ -68,6 +68,21 @@ verificar() {
   elif ! grep -q "__MODULO_AUSENTE__" "$muestra_s"; then
     echo "  ✗ $muestra_s no nombra __MODULO_AUSENTE__: tiene que cargar ese módulo, que el método reemplaza por uno que no existe"; fallos=1
   fi
+  # Y la carga va en la CABECERA, antes del grupo, como en los tests reales. Medido el
+  # 2026-12-22: el arquitecto puso el import adentro del método de test; el archivo cargaba, el
+  # grupo existía, la muestra daba rojo y el corredor seguía con el defecto que la muestra existe
+  # para atrapar. «Antes del grupo» se mide con el agrupador que el mismo corredor declara.
+  if [ "$fallos" = 0 ] && [ -n "$muestra_s" ]; then
+    local l_carga l_grupo
+    l_carga="$(grep -n "__MODULO_AUSENTE__" "$muestra_s" | head -1 | cut -d: -f1)"
+    l_grupo="$(grep -nE -- "${agrupador//\{GRUPO\}/MuestraSinCodigo}" "$muestra_s" | head -1 | cut -d: -f1)"
+    # Sin grupo que el agrupador encuentre, el orden no se puede medir: ese rojo lo da, con su
+    # mensaje, el chequeo del agrupador de más abajo.
+    if [ -n "$l_grupo" ] && [ "$l_carga" -gt "$l_grupo" ]; then
+      echo "  ✗ $muestra_s carga __MODULO_AUSENTE__ en la línea $l_carga, DESPUÉS de declarar el grupo (línea $l_grupo): los tests reales cargan el producto en la cabecera del archivo, antes de todo grupo, y es esa carga la que tiene que dar rojo. Movela arriba; si el corredor entonces contesta «grupo inexistente», el que se arregla es el corredor."
+      fallos=1
+    fi
+  fi
   [ "$fallos" = 0 ] || return 1
   pat="${tests_glob%% *}"
   case "$pat" in *'*'*) ;; *) echo "  ✗ el patrón «${pat}» no tiene comodín: no puedo nombrar una muestra"; return 1 ;; esac
@@ -180,7 +195,7 @@ for intento in $(seq 1 "$INTENTOS"); do
   echo "  ▶ intento $intento/$INTENTOS · $AGENTE declara el corredor para el stack del encargo"
   pedido="Tu única tarea: declarar el corredor de tests de este proyecto para el stack que fija ${ENCARGO} (leelo: «Decisiones cerradas» dice lenguaje y cómo se usa; si no dice cómo se prueba, elegí el corredor que ya venga con ese lenguaje, sin instalar nada).
 1. En ${CS}, escribí para este stack las TRES funciones correr_suite, fallas y forma (marcadas «DECLARAR» o «ADAPTAR»; si forma no existe, agregala con esa forma: imprime «tests=<patrón glob>» y «agrupador=<regex grep -E con {GRUPO}>»: el agrupador se aplica al CÓDIGO FUENTE del archivo de test, no a la salida del corredor, y va sin comillas alrededor). Lo demás del archivo no se toca. Leé sus comentarios: ahí está el contrato de códigos.
-2. Escribí tres muestras en scripts/corredor/: muestra-pasa.<ext> con un grupo llamado exactamente MuestraQuePasa que tiene un test que pasa; muestra-falla.<ext> con un grupo MuestraQueFalla cuyo test falla; y muestra-sin-codigo.<ext> con un grupo MuestraSinCodigo que carga, como cargan los tests reales al código del producto, un módulo llamado literalmente __MODULO_AUSENTE__ (el método lo reemplaza por un nombre que no existe). Es el estado de todo test antes de que exista su implementación, y tiene que dar ROJO (1), por archivo y por grupo: un archivo de test que no puede cargar lo que prueba falló, no es «un grupo que no existe». Las dos primeras muestras no usan el código del producto. El método las copia con otros nombres, siguiendo tu patrón «tests=», y te juzga con ellas.
+2. Escribí tres muestras en scripts/corredor/: muestra-pasa.<ext> con un grupo llamado exactamente MuestraQuePasa que tiene un test que pasa; muestra-falla.<ext> con un grupo MuestraQueFalla cuyo test falla; y muestra-sin-codigo.<ext> con un grupo MuestraSinCodigo que carga, como cargan los tests reales al código del producto, un módulo llamado literalmente __MODULO_AUSENTE__ (el método lo reemplaza por un nombre que no existe), en la cabecera del archivo y antes de declarar el grupo, donde los tests reales cargan el producto. Es el estado de todo test antes de que exista su implementación, y tiene que dar ROJO (1), por archivo y por grupo: un archivo de test que no puede cargar lo que prueba falló, no es «un grupo que no existe». Las dos primeras muestras no usan el código del producto. El método las copia con otros nombres, siguiendo tu patrón «tests=», y te juzga con ellas.
 3. Si los tests de este stack necesitan cómo cargar el código del producto (por ejemplo funciones que viven dentro de un HTML), dejá ese cargador como archivo de soporte dentro de tests/, con un nombre que NO case con tu patrón de tests, y nombralo en una línea «nota=» que imprima forma. Las notas las lee el planificador.
 Sólo podés usar lo que ya está instalado en esta máquina. No instales dependencias. No toques ningún otro archivo. La verificación la corre el método, no vos: si tenés bash podés probar antes (bash ${CS} --forma, y bash ${CS} con una copia de cada muestra en tests/, que borrás después); si no lo tenés, no lo busques ni lo intentes —el método te devuelve lo que encontró, chequeo por chequeo—. Para cambiar el archivo usá edit con un trozo copiado tal cual de lo que leíste, o reescribilo entero con write."
   if [ -n "$previo" ]; then

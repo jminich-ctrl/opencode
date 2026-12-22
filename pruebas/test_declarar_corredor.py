@@ -227,6 +227,22 @@ class TestUnCorredorRotoSeRechazaPorSuMotivo(_Proyecto):
                         '    [ -n "$g" ] && { node -e "require(\'./$f\')" >/dev/null 2>&1 || return 9; }\n')
         self.assertIn("y su grupo también es rojo, no «un grupo que no existe»", sal)
 
+    def test_la_carga_del_modulo_ausente_adentro_del_grupo_no_vale(self):
+        """Medido el 2026-12-22: el arquitecto real esquivó la muestra poniendo la carga adentro
+        del test; el archivo cargaba y el corredor roto pasaba. Con el corredor roto de
+        clasificados reproducido, esa muestra tiene que rechazarse por su forma."""
+        self.node(NODE_FUNCIONES.replace('    [ -f "$f" ] || return 9\n',
+                  '    [ -f "$f" ] || return 9\n'
+                  '    [ -n "$g" ] && { node -e "require(\'./$f\')" >/dev/null 2>&1 || return 9; }\n'))
+        (self.dir / "scripts" / "corredor" / "muestra-sin-codigo.js").write_text(
+            "const { describe, it } = require('node:test'); const assert = require('node:assert');\n"
+            "describe('MuestraSinCodigo', () => { it('usa el modulo', () => {\n"
+            "  const m = require('../src/__MODULO_AUSENTE__'); assert.ok(m) }) })\n")
+        self.commitear()
+        r = self.verificar()
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("DESPUÉS de declarar el grupo", r.stdout)
+
     def test_sin_la_tercera_muestra_no_se_acepta(self):
         self.node(); (self.dir / "scripts" / "corredor" / "muestra-sin-codigo.js").unlink()
         self.commitear()
