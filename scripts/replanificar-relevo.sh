@@ -41,7 +41,7 @@ asegurar_forma "$BASE" || exit 1
 for id in "$@"; do
   archivo="$(ls "$BASE/tareas/${id}"-*.md 2>/dev/null | head -1)"
   [ -n "$archivo" ] || { echo "✗ $id: no existe tareas/${id}-*.md" >&2; continue; }
-  FALLIDOS="$RAIZ/../fallidos-$id"
+  FALLIDOS="$(carpeta_fallidos "$id")"
   ULTIMO="$(ls -t "$FALLIDOS"/*.log 2>/dev/null | head -1)"
   TEST_TAREA="$(sed -n 's/.*Archivo: `\([^`]*\)`.*/\1/p' "$archivo" 2>/dev/null | head -1)"
   if [ -n "$TEST_TAREA" ] && [ ! -f "$BASE/$TEST_TAREA" ]; then

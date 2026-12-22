@@ -433,7 +433,7 @@ for id in "$@"; do
   # Es el mismo defecto que un vigilante que corta antes del error, con otro mecanismo: el
   # método destruyendo la evidencia de sus propias fallas.
   if [ -f "$wt/.tests.log" ]; then
-    FALLIDOS="$RAIZ/../fallidos-$id"; mkdir -p "$FALLIDOS"
+    FALLIDOS="$(carpeta_fallidos "$id")"; crear_fallidos "$FALLIDOS"
     cp "$wt/.tests.log" "$FALLIDOS/intento-$(date -u +%Y%m%dT%H%M%SZ).log" 2>/dev/null \
       && echo "     (transcript del intento guardado en $FALLIDOS)"
   fi

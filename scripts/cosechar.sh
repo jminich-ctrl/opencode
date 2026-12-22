@@ -50,9 +50,15 @@ cosechar_dir() {
 }
 
 echo "→ intentos reprobados que el runner dejó en ../fallidos-*"
+# Sólo las de ESTE repo: una carpeta marcada con `.proyecto` de otro (un proyecto de la persona
+# que vive al lado, ver `carpeta_fallidos` en _comun.sh) no es evidencia del método. Las viejas
+# sin marca se cosechan como siempre.
+yo="$(cd "$RAIZ" && pwd -P)"; suf=".p$(printf '%s' "$yo" | cksum | cut -d' ' -f1)"
 for d in "$RAIZ"/../fallidos-*; do
   [ -d "$d" ] || continue
-  cosechar_dir "$d" "fallidos/$(basename "$d" | sed 's/^fallidos-//')"
+  if [ -f "$d/.proyecto" ] && [ "$(cat "$d/.proyecto")" != "$yo" ]; then continue; fi
+  id="$(basename "$d" | sed 's/^fallidos-//')"
+  cosechar_dir "$d" "fallidos/${id%"$suf"}"
 done
 
 # Los transcripts del arquitecto cuando replanifica. Son `.log` sueltos dentro del

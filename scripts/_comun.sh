@@ -1262,12 +1262,50 @@ tirar_base_del_worktree() {
 # El prefijo lo decide quien llama, igual que en `conservar_intento`: `intento` por defecto y
 # `exito` cuando el veredicto fue verde. Sin el prefijo, el positivo del dataset queda
 # indistinguible del negativo, que es justo lo que hay que poder distinguir.
+# La carpeta de evidencia de una tarea (`fallidos-<id>`) es HERMANA del proyecto, así que dos
+# proyectos con la misma carpeta de arriba comparten `../fallidos-T01`. Medido el 2026-12-22:
+# arkanoid, clasificados-piloto, clasificados-v2 y mi-proyecto, los cuatro en ~, escribían en
+# el mismo ~/fallidos-T01, y `replanificar.sh` le pasa al arquitecto «el último transcript» de
+# esa carpeta: el de otro proyecto, si fue el último en fallar.
+#
+# La carpeta nueva lleva `.proyecto` con la ruta de su dueño. Si la de siempre es de otro, este
+# proyecto usa `fallidos-<id>.p<cksum de su ruta>`. Una carpeta vieja sin marca y con contenido
+# sigue como estaba: no se sabe de quién es, y adjudicarla sería adivinar.
+_yo_proyecto() { (cd "$RAIZ" 2>/dev/null && pwd -P); }
+_sufijo_proyecto() { printf '.p%s' "$(_yo_proyecto | cksum | cut -d' ' -f1)"; }
+
+carpeta_fallidos() {  # <id> → la ruta, sin crearla
+  local base="$RAIZ/../fallidos-$1"
+  if [ -f "$base/.proyecto" ] && [ "$(cat "$base/.proyecto" 2>/dev/null)" != "$(_yo_proyecto)" ]; then
+    base="$base$(_sufijo_proyecto)"
+  fi
+  printf '%s' "$base"
+}
+
+crear_fallidos() {  # <carpeta> → la crea y, si es nueva o está vacía, la marca como de este proyecto
+  mkdir -p "$1" 2>/dev/null || return 1
+  [ -f "$1/.proyecto" ] && return 0
+  [ -z "$(ls -A "$1" 2>/dev/null)" ] && _yo_proyecto > "$1/.proyecto" 2>/dev/null
+  return 0
+}
+
+fallidos_del_proyecto() {  # → «<id> <carpeta>» por cada carpeta de evidencia de ESTE proyecto
+  local d n id yo suf
+  yo="$(_yo_proyecto)"; suf="$(_sufijo_proyecto)"
+  for d in "$RAIZ"/../fallidos-*; do
+    [ -d "$d" ] || continue
+    if [ -f "$d/.proyecto" ] && [ "$(cat "$d/.proyecto" 2>/dev/null)" != "$yo" ]; then continue; fi
+    n="$(basename "$d")"; id="${n#fallidos-}"; id="${id%"$suf"}"
+    printf '%s %s\n' "$id" "$d"
+  done
+}
+
 conservar_pedido_suelto() {
   local pedido="${1:-}" id="${2:-plan}" pre="${3:-intento}" dest ts
   [ -n "$pedido" ] || return 0
-  dest="$RAIZ/../fallidos-$id"
+  dest="$(carpeta_fallidos "$id")"
   ts="$(date -u +%Y%m%dT%H%M%SZ)"
-  mkdir -p "$dest" 2>/dev/null || return 0
+  crear_fallidos "$dest" || return 0
   printf '%s' "$pedido" > "$dest/$pre-$ts.pedido.txt" 2>/dev/null
   # La premisa que el pedido no trae adentro: qué versión de FORMA.md leyó el modelo. Sin esto
   # el par queda sin su premisa y el registro miente por omisión.
@@ -1284,7 +1322,7 @@ conservar_intento() {
   # `fallidos-*` que ya existen en disco en los proyectos. Anotado, no hecho.)
   local wt="$1" id="${2:-tarea}" pre="${3:-intento}" dest log ts
   [ -d "$wt" ] || return 0
-  dest="$RAIZ/../fallidos-$id"
+  dest="$(carpeta_fallidos "$id")"
   # UN solo timestamp para todo lo que este intento deja. Estaba calculado adentro del bucle,
   # así que el transcript y cualquier otra pieza del mismo intento podían caer en segundos
   # distintos y quedar sin forma de unirse. El par de un dataset se une por nombre o no se une.
@@ -1293,7 +1331,7 @@ conservar_intento() {
   # escribir tests, .log en los arneses de experimento.
   for log in "$wt/.tarea.log" "$wt/.tests.log" "$wt/.log"; do
     [ -f "$log" ] || continue
-    mkdir -p "$dest"
+    crear_fallidos "$dest"
     # En UTC, igual que el encabezado que el runner escribe adentro del log. Estaba en hora
     # local, y hoy leí «16:38 UTC» adentro de un archivo llamado `intento-133855` y concluí
     # que el transcript se había perdido: comparé dos relojes distintos y por un rato creí
@@ -1311,7 +1349,7 @@ conservar_intento() {
   # ni lo adivina, lo encuentra. Y viaja con el MISMO timestamp y el MISMO prefijo que el
   # transcript, así que positivo y negativo se distinguen y el par se une por nombre.
   if [ -f "$wt/.pedido.txt" ]; then
-    mkdir -p "$dest"
+    crear_fallidos "$dest"
     cp "$wt/.pedido.txt" "$dest/$pre-$ts.pedido.txt" 2>/dev/null
     # La premisa que el pedido NO trae adentro: desde el 2026-11-29 el pedido referencia
     # `FORMA.md` en vez de inlinear sus reglas, y para destilar hay que saber QUÉ versión leyó
@@ -1341,7 +1379,7 @@ conservar_intento() {
   local sucios
   sucios="$(archivos_del_agente "$wt")"
   if [ -n "$sucios" ]; then
-    mkdir -p "$dest"
+    crear_fallidos "$dest"
     # EL MISMO `$ts` QUE EL TRANSCRIPT, no un `date` propio. Medido el 2026-11-29 sobre los
     # 119 parches en disco: 18 tenían un timestamp que no coincidía con NINGÚN log, porque
     # esta línea calculaba el suyo y el bucle de arriba el suyo, a setenta líneas de
@@ -1530,8 +1568,8 @@ parche_de_tests_reanudable() {
 conservar_veredicto() {
   local id="${1:-tarea}" motivo="${2:-}" detalle="${3:-}" dest
   [ -n "$motivo" ] || return 0
-  dest="$RAIZ/../fallidos-$id"
-  mkdir -p "$dest" 2>/dev/null || return 0
+  dest="$(carpeta_fallidos "$id")"
+  crear_fallidos "$dest" || return 0
   # Mismo reloj y mismo formato que el transcript y el parche: UTC con fecha. Con hora local
   # ya creímos una vez que el método destruía su propia evidencia.
   {

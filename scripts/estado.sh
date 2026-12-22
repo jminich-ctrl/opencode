@@ -184,14 +184,13 @@ fi
 # corrida activa no se toca, y ensuciar el árbol sin pedirlo rompe los chequeos que exigen
 # el árbol limpio.
 _sin_cosechar=0
-for _d in "$RAIZ"/../fallidos-*; do
+while read -r _id _d; do
   [ -d "$_d" ] || continue
-  _id="$(basename "$_d" | sed 's/^fallidos-//')"
   for _f in "$_d"/*; do
     [ -f "$_f" ] || continue
     [ -f "$RAIZ/experimentos/crudo/fallidos/$_id/$(basename "$_f")" ] || _sin_cosechar=$((_sin_cosechar+1))
   done
-done
+done < <(fallidos_del_proyecto)
 if [ "$_sin_cosechar" -gt 0 ]; then
   echo
   echo "  ⊘ $_sin_cosechar archivo(s) de intentos reprobados todavía no están en el repo."

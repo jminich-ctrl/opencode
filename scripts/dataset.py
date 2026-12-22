@@ -36,6 +36,7 @@ import csv
 import json
 import pathlib
 import re
+import subprocess
 import sys
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
@@ -66,8 +67,17 @@ def piezas_en_disco(raiz):
     # la vez entrada, salida y etiqueta: el índice informaba 0 pares completos por su propia
     # forma de contar, que es el defecto que este repo persigue.
     grupos = {}
+    # Sólo las de este repo (ver `carpeta_fallidos` en _comun.sh): una carpeta con `.proyecto`
+    # de otro dueño es evidencia de otro proyecto. Las viejas sin marca entran como siempre.
+    yo = str(raiz.resolve())
+    sufijo = ".p" + subprocess.run(["cksum"], input=yo, capture_output=True, text=True).stdout.split()[0]
     for d in sorted(raiz.parent.glob("fallidos-*")):
+        marca = d / ".proyecto"
+        if marca.is_file() and marca.read_text().strip() != yo:
+            continue
         tarea = d.name[len("fallidos-"):]
+        if tarea.endswith(sufijo):
+            tarea = tarea[:-len(sufijo)]
         for f in sorted(d.iterdir()):
             m = re.match(r"^([a-z_]+)-(\d{8}T\d{6}Z|\d{6})\.(.+)$", f.name)
             if not m:
