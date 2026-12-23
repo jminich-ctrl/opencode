@@ -36,6 +36,11 @@ REFERENCIA_2 = ("from src.datos.d1 import leer1\n\n\n"
 TEST_2 = ("import unittest\nfrom src.servicios.s2 import calcular2\n\n\n"
           "class TestS2(unittest.TestCase):\n"
           "    def test_calcular2(self):\n        self.assertEqual(calcular2(), 20)\n")
+# Pasa solo y falla con la suite: depende de que ningún otro test se haya cargado antes
+# (clasificados-v2, T02: un `importlib.reload` en el test de T01 rompía el `assertIs` del de T02).
+TEST_ACOPLADO = TEST_BUENO + (
+    "\n    def test_solo(self):\n        import sys\n"
+    "        self.assertFalse(any(m.endswith('test_viejo') for m in sys.modules))\n")
 VIEJO = ("import unittest\nfrom src.datos.d1 import leer1\n\n\n"
          "class TestViejo(unittest.TestCase):\n"
          "    def test_leer1(self):\n        self.assertEqual(leer1(), 1)\n")
@@ -106,6 +111,7 @@ case "$CASO" in
          bash scripts/correr-suite.sh --fallas >> .tests-base 2>/dev/null
          dec="$dec
 - tests/test_viejo.py: se ajusta el valor esperado." ;;
+  acoplado) printf '%s' "$TEST_ACOPLADO" > tests/test_s1.py ;;
   rompe) sed -i.bak 's/assertEqual(leer1(), 1)/assertEqual(leer1(), 2)/' tests/test_viejo.py; rm -f tests/test_viejo.py.bak
          dec="$dec
 - tests/test_viejo.py: se ajusta el valor esperado." ;;
@@ -154,7 +160,7 @@ class TestAutorArquitecto(unittest.TestCase):
         base = dict(PATH=f'{self.bin}:{os.environ["PATH"]}', PROYECTO=".", AGENTES=tm.RAIZ,
                     ARGS=self.args, INICIAL=self.inicial, OPENCODE_LLAMADO=self.opencode,
                     CLAUDE_FALSO=self.bin / "claude", REFERENCIA=REFERENCIA,
-                    TEST_BUENO=TEST_BUENO, TEST_VACUO=TEST_VACUO, REFERENCIA_2=REFERENCIA_2,
+                    TEST_BUENO=TEST_BUENO, TEST_VACUO=TEST_VACUO, TEST_ACOPLADO=TEST_ACOPLADO, REFERENCIA_2=REFERENCIA_2,
                     TEST_2=TEST_2, REINTENTOS_TESTS=1, LIMITE_ARQ=120, LIMITE_AGENTE=60,
                     METODO_SLEEPTIME_CMD="true",
                     PYTHONDONTWRITEBYTECODE=1)
@@ -385,6 +391,17 @@ exit 0
         """[C4e] Con la referencia, una falla que no estaba en la línea base es rojo."""
         r, salida = self.correr(CASO="rompe")
         self.assertRechazado(salida, "fallas NUEVAS")
+
+    def test_un_test_que_pasa_solo_y_falla_con_la_suite_se_nombra_como_acoplado(self):
+        """El rojo no culpa a la referencia: nombra la dependencia entre tests."""
+        r, salida = self.correr(CASO="acoplado")
+        self.assertRechazado(salida, "fallas NUEVAS en TUS tests (TestS1), que pasan solos")
+        self.assertIn("No es la referencia", salida)
+
+    def test_si_la_referencia_rompe_otro_test_no_se_llama_acoplamiento(self):
+        """El par: la falla nueva es de un test ajeno, y la culpa sí es de la referencia."""
+        r, salida = self.correr(CASO="rompe")
+        self.assertNotIn("en TUS tests", salida)
 
     def test_test_que_pasa_sin_la_referencia_es_rechazado(self):
         """[C4] El test tiene que fallar con el código de hoy."""

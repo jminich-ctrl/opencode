@@ -1382,6 +1382,13 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
               # Roja y sin una sola falla legible: el extractor no entiende este corredor, y una
               # lista vacía absolvería todo.
               malo "la suite está roja con tu referencia y «fallas» de correr-suite.sh no lista ninguna: no se puede comparar con la línea base"
+            elif [ -n "$NUEVAS" ] && printf '%s\n' "$NUEVAS" | grep -qwF -- "$clase"; then
+              # Medido el 2026-12-23 en clasificados-v2, T02: su test pasó SOLO (✓ de arriba) y
+              # falló con la suite, porque el test de T01 hace `importlib.reload` del módulo que
+              # el de T02 compara con `assertIs`. «Tu referencia rompe la suite» lo mandaba a
+              # arreglar la referencia, dos veces, hasta el punto muerto: lo que está mal es
+              # que el test depende de lo que otro test deja cambiado.
+              malo "con tu referencia la suite tiene fallas NUEVAS en TUS tests ($clase), que pasan solos: dependen de algo que otro test de la suite deja cambiado (un reload, sys.modules, un patch o un archivo sin deshacer, el orden). No es la referencia: hacé que no dependan de eso (comparar comportamiento en vez de identidad, armar el estado en setUp). $(printf '%s' "$NUEVAS" | head -5 | tr '\n' ' ' | cut -c1-300)" "$NUEVAS"
             elif [ -n "$NUEVAS" ]; then
               malo "con tu referencia la suite tiene fallas NUEVAS: $(printf '%s' "$NUEVAS" | head -5 | tr '\n' ' ' | cut -c1-300)" "$NUEVAS"
             else
