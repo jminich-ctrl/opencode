@@ -104,6 +104,17 @@ if proveedor == "nvidia":
     for m in (grande, chico):
         if m.startswith("nvidia/") and m[len("nvidia/"):] not in modelos:
             modelos[m[len("nvidia/"):]] = {"name": m[len("nvidia/"):]}
+    # Los agentes que el método lanza POR NOMBRE (`--agent ejecutor` en correr-tarea.sh,
+    # `--agent arquitecto` en el declarador y el auditor, `tester` en el
+    # autor chico retirado) se fijan acá. OpenCode carga también la
+    # config global y la mezcla campo por campo: si ésta no los declara, gana la global, y en una
+    # corrida «de NVIDIA» el ejecutor corría con el modelo de ColabHive que la global le pone.
+    # Medido el 2026-12-23 en clasificados-v2, T02: dos intentos de 1200 s sin una respuesta,
+    # con la sonda en verde, porque la sonda miró los modelos de ESTA config y el ejecutor no
+    # estaba en ella. Sólo se fija `model`: el prompt y las herramientas de la global se quedan
+    # (OpenCode mezcla los objetos; probado con `opencode debug config`).
+    for nombre, m in (("ejecutor", "__CHICO__"), ("tester", "__CHICO__"), ("arquitecto", "__MODELO__")):
+        cfg.setdefault("agent", {}).setdefault(nombre, {})["model"] = m
 else:
     cfg = json.load(open(global_oc, encoding="utf-8"))
     agentes_g = cfg.get("agent") or {}

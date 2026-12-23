@@ -6,6 +6,7 @@ conversacional». `metodo` arma el proyecto, genera la config de OpenCode y abre
 verificar sin un modelo: la config que se genera, el esqueleto y los rechazos de cada paso.
 """
 import json
+import re
 import os
 import pathlib
 import shutil
@@ -62,6 +63,28 @@ class TestLaPuertaConversacional(unittest.TestCase):
         d = json.loads(pathlib.Path(r.stdout.strip()).read_text())
         self.assertIn("minimaxai/minimax-m3.1-flash", d["provider"]["nvidia"]["models"])
         self.assertIn("nvidia/nemotron-3.5-lightning-30b-a3b", d["provider"]["nvidia"]["models"])
+
+    def test_los_agentes_que_el_metodo_lanza_por_nombre_quedan_en_nvidia(self):
+        """clasificados-v2, T02 (2026-12-23): la config de NVIDIA no declaraba `ejecutor`, OpenCode
+        lo completó con el de la global —ColabHive— y el ejecutor no respondió en dos intentos
+        con la sonda en verde. Todo agente lanzado con `--agent <nombre>` tiene modelo acá."""
+        ruta, texto = self.config()
+        d = json.loads(texto)
+        lanzados = set()
+        for f in (RAIZ / "scripts").glob("*.sh"):
+            for m in re.finditer(r'opencode run[^\n]*--agent "\$\{?([A-Z_]+)(?::-([a-z]+))?\}?"', f.read_text()):
+                lanzados.add(m.group(2))
+            for m in re.finditer(r'^AGENTE="\$\{[A-Z_]+:-(?:\$\{AGENTE:-)?([a-z]+)\}', f.read_text(), re.M):
+                lanzados.add(m.group(1))
+        lanzados.discard(None)
+        self.assertIn("ejecutor", lanzados, "el barrido no encontró al ejecutor: cambió la forma")
+        self.assertIn("arquitecto", lanzados)
+        for nombre in sorted(lanzados):
+            with self.subTest(nombre):
+                modelo = (d["agent"].get(nombre) or {}).get("model", "")
+                self.assertTrue(modelo.startswith("nvidia/"), f"{nombre}: «{modelo}»")
+        self.assertEqual(d["model"], d["agent"]["arquitecto"]["model"])
+        self.assertEqual(d["small_model"], d["agent"]["ejecutor"]["model"])
 
     def test_los_modelos_por_omision_salen_del_mismo_lugar_que_los_del_arquitecto(self):
         """2026-12-21: `metodo` y `escribir-tests.sh` tenían cada uno su modelo por omisión, y el del
