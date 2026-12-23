@@ -881,6 +881,35 @@ class TestLineaBaseDeTests(CasoBase):
         self.assertRojo(self.p.gate("T01"), "su propio test sigue rojo",
                         motivo="los tests de T01 siguen fallando")
 
+    def test_el_propio_test_que_el_extractor_no_nombra_igual_reprueba(self):
+        """clasificados-v2, T02 (2026-12-23): el corredor descubre desde tests/ y nombra el
+        módulo sin paquete —«_FailedTest.test_x», no «tests.test_x»—, el gate no lo reconocía
+        como de la tarea, la línea base lo eximía y salía «✓ los tests de T02 pasan» sin la
+        implementación. El selector de la tarea, corrido solo, no depende de cómo se nombre."""
+        cs = self.p.dir / "scripts" / "correr-suite.sh"
+        texto = cs.read_text()
+        a = 'if [ "$SEL" = "--fallas" ]; then fallas; exit 0; fi'
+        self.assertEqual(1, texto.count(a), "el andamio cambió")
+        cs.write_text(texto.replace(a, 'if [ "$SEL" = "--fallas" ]; then fallas | sed "s/tests\\.//g"; exit 0; fi'))
+        self.p.git("add -A"); self.p.git('commit -qm "un corredor que nombra sin paquete"')
+        self.hermana_fallando()
+        base = self.fijar_base()
+        self.assertIn("_FailedTest.test_cosa)", base, "el andamio tiene que nombrar sin paquete")
+        (self.p.dir / "src" / "otra.py").write_text("# algo, para que haya cambios\n")
+        self.p.declarar("src/")
+        self.assertRojo(self.p.gate("T01"), "su propio test sigue rojo aunque se nombre distinto",
+                        motivo="los tests de T01 siguen fallando")
+
+    def test_el_par_con_la_implementacion_ese_corredor_da_verde(self):
+        cs = self.p.dir / "scripts" / "correr-suite.sh"
+        a = 'if [ "$SEL" = "--fallas" ]; then fallas; exit 0; fi'
+        cs.write_text(cs.read_text().replace(a, 'if [ "$SEL" = "--fallas" ]; then fallas | sed "s/tests\\.//g"; exit 0; fi'))
+        self.p.git("add -A"); self.p.git('commit -qm "un corredor que nombra sin paquete"')
+        self.hermana_fallando()
+        self.fijar_base()
+        self.p.implementar()
+        self.assertVerde(self.p.gate("T01"), "con la implementación, sus tests pasan")
+
     def test_romper_un_test_que_andaba_si_reprueba(self):
         """La otra mitad de la regla: la línea base es un conjunto, no un permiso. El test
         de la tarea puede estar en verde y el de al lado roto por lo mismo que ella cambió.

@@ -546,6 +546,23 @@ veredicto_con_linea_base() {
     fi
   fi
 
+  # Y lo que el extractor no reconoció, lo dice el selector. Medido el 2026-12-23 en
+  # clasificados-v2, T02: sin la implementación, el test ni cargaba —«ERROR:
+  # test_servicios_avisos (unittest.loader._FailedTest.test_servicios_avisos)», el módulo sin
+  # `tests.` porque el corredor descubre desde tests/—, ninguna de las dos formas de arriba
+  # casaba, la falla estaba en la línea base (tests primero) y el gate escribió «✓ los tests de
+  # T02 pasan». Lo salvó el alcance vacío. Toda lista de formas de nombrar una falla envejece:
+  # el selector de la tarea, corrido solo, no depende de ninguna.
+  if [ -z "$mios" ] && [ -n "$ruta_t" ] && [ -f "$ruta_t" ]; then
+    local clase_t rc_sel
+    clase_t="$(echo "$esperado" | cut -d' ' -f2)"
+    bash scripts/correr-suite.sh "$ruta_t${clase_t:+::$clase_t}" >/dev/null 2>&1; rc_sel=$?
+    if [ "$rc_sel" = 1 ]; then
+      mios="$(printf '%s\n' "$ahora" | grep -wF -- "$(basename "${ruta_t%.py}")" || true)"
+      [ -n "$mios" ] || mios="$ruta_t${clase_t:+::$clase_t}: el corredor la da en rojo corrida sola"
+    fi
+  fi
+
   if [ -n "$mios" ]; then
     rojo "los tests de $TAREA siguen fallando:"
     printf '%s\n' "$mios" | head -5 | sed 's/^/     /'
