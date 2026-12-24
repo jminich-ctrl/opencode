@@ -732,29 +732,13 @@ asegurar_forma() {
 
 modelo_del_agente() {
   # El ID corto se conserva para métricas. Las sondas piden el identificador completo.
-  #
-  # Resuelve como resuelve OpenCode, no como dice un solo archivo. OPENCODE_CONFIG (la config
-  # del método) se FUNDE con la global: un agente que la del método no declara corre con lo
-  # que diga la global, y uno sin `model` propio corre con el `model` de arriba. Medido el
-  # 2026-12-22: la config de NVIDIA no declaraba al ejecutor, el ejecutor corrió con el
-  # modelo de ColabHive de la global, y la columna `modelo` de las métricas salió vacía: una
-  # tarea que nadie podía atribuir a ningún modelo. El orden es el de la fusión: el agente en
-  # la del método, el agente en la global, el `model` de la del método, el de la global.
-  local agente="${1:-ejecutor}" formato="${2:-id}"
-  local global="$HOME/.config/opencode/opencode.json" cfg="${CONFIG_OC:-$HOME/.config/opencode/opencode.json}"
-  [ -f "$cfg" ] || [ -f "$global" ] || return 1
-  python3 - "$cfg" "$global" "$agente" "$formato" <<'PYMOD' 2>/dev/null
+  local agente="${1:-ejecutor}" formato="${2:-id}" cfg="${CONFIG_OC:-$HOME/.config/opencode/opencode.json}"
+  [ -f "$cfg" ] || return 1
+  python3 - "$cfg" "$agente" "$formato" <<'PYMOD' 2>/dev/null
 import json, sys
-def leer(ruta):
-    try:
-        return json.load(open(ruta))
-    except Exception:
-        return {}
-metodo, glob = leer(sys.argv[1]), leer(sys.argv[2])
-def del_agente(c):
-    return ((c.get("agent") or {}).get(sys.argv[3]) or {}).get("model") or ""
-m = del_agente(metodo) or del_agente(glob) or metodo.get("model") or glob.get("model") or ""
-print(m if sys.argv[4] == "completo" else m.rsplit("/", 1)[-1], end="")
+cfg = json.load(open(sys.argv[1]))
+m = ((cfg.get("agent") or {}).get(sys.argv[2]) or {}).get("model") or ""
+print(m if sys.argv[3] == "completo" else m.rsplit("/", 1)[-1], end="")
 PYMOD
 }
 
