@@ -1060,6 +1060,18 @@ class TestElGateManda(unittest.TestCase):
                 self.assertNotEqual(self.consultar(p, "error_del_agente"), "",
                                     f"«{linea}» sí es una falla de la herramienta")
 
+    def test_el_pedido_del_reintento_impreso_por_el_agente_no_es_un_corte(self):
+        """T04 de clasificados-v2 (2026-12-24): el reintento le dice al agente «falló así: el
+        agente no respondió…», el agente lo imprimió con un comando y el detector lo leyó como
+        el corte: un límite total de 40 minutos quedó como ERROR de plataforma. El par: la
+        línea que escribe el arnés, al principio, sí es el corte."""
+        p = self.log("Un intento anterior tuyo falló así: el agente no respondió: "
+                     "cortado por tiempo. No repitas ese camino.", rc=1)
+        self.assertEqual(self.consultar(p, "error_del_agente"), "")
+        p = self.log("Error: el agente no respondió: límite total 1800s", rc=1)
+        self.assertEqual(self.consultar(p, "error_del_agente"),
+                         "el agente no respondió: límite total 1800s")
+
     def test_el_gate_verde_manda_sobre_el_ruido_del_log(self):
         p = self.log("inference timed out after 600s", rc=0)
         self.assertEqual(self.consultar(p, "veredicto"), "VERDE",
@@ -5097,6 +5109,18 @@ class TestLimiteDeTiempo(unittest.TestCase):
         self.assertIn("inactividad", r.stdout,
                       f"cortó por silencio y tiene que decirlo\n{r.stdout}")
         self.assertNotIn("600", r.stdout, "no fue el límite total")
+
+    def test_sin_vigilante_el_corte_se_nombra_como_limite_total(self):
+        """El arquitecto corre sin vigilante de inactividad: su único reloj es el total. Sin
+        archivo de motivo, el corte llegaba como «cortado por tiempo» y `escribir-tests.sh` lo
+        contaba como un cuelgue de la herramienta, con presupuesto de 12 en vez de 2."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-corte-total-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        r = correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; unset LOG_VIGILADO; '
+                   f'ARCHIVO_CORTE={d}/x.log.corte; con_limite 2 sleep 60; echo "rc=$?"; '
+                   f'motivo_del_corte {d}/x.log', RAIZ)
+        self.assertIn("rc=142", r.stdout)
+        self.assertIn("límite total 2s", r.stdout, r.stdout)
 
     def test_un_proceso_que_escribe_no_se_corta(self):
         """La otra mitad, que es la que hace útil al reloj: mientras haya salida, no se toca.

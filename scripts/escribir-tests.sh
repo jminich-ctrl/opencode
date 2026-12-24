@@ -693,6 +693,7 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
       # [C2] Como en `ta-tarea.sh`: sólo el límite total. `claude -p` no escribe nada hasta
       # terminar, así que el vigilante de inactividad lo cortaría pensando.
       unset LOG_VIGILADO
+      ARCHIVO_CORTE="$log.corte"; rm -f "$ARCHIVO_CORTE"
       if [ "$ARQ_MOTOR" = "opencode" ]; then
         con_limite "${LIMITE_ARQ:-1800}" \
           env ${ARQ_OPENCODE_CONFIG:+OPENCODE_CONFIG="$ARQ_OPENCODE_CONFIG"} opencode run --agent build \
@@ -749,12 +750,29 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
   DETALLE_TESTS=""
   DIMS=""
   PASO=""
+  CORTE_DEL_INTENTO=""
   # 142 = SIGALRM: el agente no respondió en el límite. Es un intento fallido con motivo
   # propio y reintentable, no un test malo: pasó que `opencode run` se quedó 31 minutos con
   # el log en 0 bytes mientras la API del modelo respondía en 3 segundos.
   paso respuesta_del_agente
   if [ "${RC_AGENTE:-0}" = "142" ]; then
-    malo "el agente no respondió: $(motivo_del_corte "$log")"
+    _corte="$(motivo_del_corte "$log")"; CORTE_DEL_INTENTO="$_corte"
+    # Un corte por LÍMITE TOTAL con el test ya escrito no es un intento sin entrega. Medido en
+    # T04 de clasificados-v2 (2026-12-24): dos intentos dejaron el test y la referencia con la
+    # suite en OK y se los cortó mientras seguían verificando por su cuenta; el arnés los tiró
+    # sin mirarlos. Los chequeos de abajo no dependen de que el agente diga «terminé», así que
+    # juzgan lo que quedó. Si reprueba, el motivo es el del chequeo, que dice más que el corte;
+    # y el corte se sigue contando contra CORTES_TOTAL_MAX en la rama del 142.
+    case "$_corte" in
+      "límite total"*)
+        if [ "$AUTOR_TESTS" = "arquitecto" ] && [ -f "$ruta" ] \
+           && declara_grupo "$wt/$PROYECTO" "$ruta" "$clase"; then
+          echo "  · el agente se cortó por $_corte, pero dejó $ruta declarando $clase: lo juzgan los chequeos"
+        else
+          malo "el agente no respondió: $_corte"
+        fi ;;
+      *) malo "el agente no respondió: $_corte" ;;
+    esac
   fi
   # Y los errores de PLATAFORMA, con el mismo detector que usa `correr-tarea.sh`. Esta etapa
   # no lo llamaba —`error_del_agente` aparecía 2 veces en su hermana y 0 acá—, así que un
@@ -1883,7 +1901,9 @@ $MOTIVO_TESTS"
       continue
     fi
     # ¿Trabajó y no terminó, o nunca arrancó? Son dos fallas distintas con dos presupuestos.
-    case "$MOTIVO_TESTS" in
+    # El motivo del CORTE, no el del intento: si el agente dejó el test, el motivo del intento
+    # es el del chequeo que lo reprobó.
+    case "${CORTE_DEL_INTENTO:-$MOTIVO_TESTS}" in
       *"límite total"*)
         cortes_total=$((cortes_total+1))
         if [ "$cortes_total" -gt "$CORTES_TOTAL_MAX" ]; then

@@ -232,6 +232,43 @@ exit 0
         self.assertNotIn("aceptado y copiado", salida)
         self.assertNotIn("run --continue", self.opencode.read_text())
 
+    # El arquitecto real de T04 (2026-12-24): escribe el test y la referencia, la suite le da
+    # OK, y se queda verificando por su cuenta hasta que lo corta el límite total.
+    OPENCODE_SIGUE_DESPUES = r'''#!/usr/bin/env bash
+echo "$*" >> "$OPENCODE_LLAMADO"
+[ "$1" = agent ] && exit 0
+if [ "$1" = run ] && [ "$2" = "--agent" ]; then
+  [ "$CASO" = nada ] || MODELO_FALSO="$5" bash "$CLAUDE_FALSO" -p "${@: -1}"
+  sleep 60
+fi
+exit 0
+'''
+
+    def test_un_corte_por_limite_total_con_el_test_escrito_lo_juzgan_los_chequeos(self):
+        (self.bin / "opencode").write_text(self.OPENCODE_SIGUE_DESPUES)
+        r, salida = self.correr(CASO="valido", ARQ_MOTOR="opencode", LIMITE_ARQ=3)
+        self.assertIn("lo juzgan los chequeos", salida, salida[-2500:])
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        self.assertEqual(TEST_BUENO, self.tronco("tests/test_s1.py").stdout)
+
+    def test_el_par_un_corte_sin_test_sigue_siendo_un_corte_por_limite_total(self):
+        (self.bin / "opencode").write_text(self.OPENCODE_SIGUE_DESPUES)
+        r, salida = self.correr(CASO="nada", ARQ_MOTOR="opencode", LIMITE_ARQ=3,
+                                CORTES_TOTAL_MAX=0)
+        self.assertRechazado(salida, "el agente no respondió: límite total 3s")
+        self.assertIn("cortes por LÍMITE TOTAL", salida, salida[-2500:])
+
+    def test_un_corte_con_un_test_que_reprueba_cuenta_contra_el_limite_total(self):
+        """Lo que quedó se juzga, pero el corte no desaparece: si el test que dejó reprueba,
+        el motivo del intento es el del chequeo y el corte se sigue contando como límite total,
+        no como un cuelgue de la herramienta."""
+        (self.bin / "opencode").write_text(self.OPENCODE_SIGUE_DESPUES)
+        r, salida = self.correr(CASO="vacuo", ARQ_MOTOR="opencode", LIMITE_ARQ=3,
+                                CORTES_TOTAL_MAX=0)
+        self.assertIn("lo juzgan los chequeos", salida, salida[-2500:])
+        self.assertNotIn("aceptado y copiado", salida)
+        self.assertIn("cortes por LÍMITE TOTAL", salida, salida[-2500:])
+
     def test_motor_claude(self):
         """[C2] ARQ_MOTOR=claude: `claude -p` con Opus por omisión, en modo acceptEdits."""
         r, salida = self.correr(CASO="valido", ARQ_MOTOR="claude")

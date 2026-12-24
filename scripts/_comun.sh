@@ -572,8 +572,19 @@ error_del_agente() {
     return 0
   fi
 
+  # «el agente no respondió» es una frase NUESTRA: la escribe el arnés al principio de la
+  # línea (`Error: …` en correr-tarea y planificar, sin prefijo en comparar-modelos) cuando
+  # `con_limite` corta. Buscada en cualquier parte, la encontraba
+  # en el pedido del reintento («falló así: el agente no respondió…») que el agente imprimió
+  # con un comando, y un corte por tiempo pasaba a ser de plataforma (T04, 2026-12-24).
+  local techo
+  techo="$(printf '%s\n' "$limpio" | sed -n 's/^\(Error: \)\{0,1\}\(el agente no respondió[^"]*\).*/\2/p' | head -1)"
+  if [ -n "$techo" ]; then
+    printf '%s\n' "$techo" | cut -c1-200
+    return 0
+  fi
   printf '%s\n' "$limpio" \
-    | grep -m1 -oE 'inference timed out[^"]*|SSE read timed out|database is locked|el agente no respondió[^"]*|upstream stream ended[^"]*|maximum context length is [0-9]*[^\"]*|Failed to allocate GPU|Failed to start inference server[^\"]*|Bad Gateway|Service Unavailable|Internal Server Error|50[0234] '
+    | grep -m1 -oE 'inference timed out[^"]*|SSE read timed out|database is locked|upstream stream ended[^"]*|maximum context length is [0-9]*[^\"]*|Failed to allocate GPU|Failed to start inference server[^\"]*|Bad Gateway|Service Unavailable|Internal Server Error|50[0234] '
 }
 
 
@@ -2533,6 +2544,11 @@ con_limite() {
     # fijos el corte se redondeaba hacia arriba al múltiplo de 15: `con_limite 20` cortaba a
     # los 30, y `con_limite 1` a los 15 (U04, 2026-12-11).
     local t=0 quieto=0 tam_anterior=-1 tam conex=0 paso
+    # Adónde va el motivo del corte. Sin vigilante de inactividad el único reloj es el total,
+    # y un llamador que vigila sólo el total (el arquitecto, que no escribe hasta pensar)
+    # quedaba con «cortado por tiempo» a secas: `escribir-tests.sh` lo contaba como cuelgue,
+    # con presupuesto de 12, cuando el agente había trabajado 40 minutos (T04, 2026-12-24).
+    local corte="${ARCHIVO_CORTE:-${LOG_VIGILADO:+$LOG_VIGILADO.corte}}"
     while [ "$t" -lt "$segundos" ]; do
       paso=15; [ $((segundos-t)) -lt "$paso" ] && paso=$((segundos-t))
       sleep "$paso"; t=$((t+paso))
@@ -2574,13 +2590,13 @@ con_limite() {
               continue
             fi
             if [ "$conex" != "SIN_LSOF" ] && [ "${conex:-0}" -gt 0 ]; then
-              echo "inactividad ${limite_quieto}s CON conexión abierta, pasado el muro del gateway (${GATEWAY_TOPE_S:-1200}s): a esta altura un socket abierto no es un modelo pensando, es una respuesta que el gateway ya cortó y que nadie va a contestar" > "$LOG_VIGILADO.corte"
+              echo "inactividad ${limite_quieto}s CON conexión abierta, pasado el muro del gateway (${GATEWAY_TOPE_S:-1200}s): a esta altura un socket abierto no es un modelo pensando, es una respuesta que el gateway ya cortó y que nadie va a contestar" > "$corte"
               break
             fi
             # Qué reloj cortó: el mensaje de un corte tiene que decirlo, o se informa "no
             # respondió en 1200s" cuando en realidad se lo cortó a los 90 por silencio, y
             # el próximo que lo lea va a buscar un problema de lentitud que no existe.
-            [ -n "${LOG_VIGILADO:-}" ] && echo "inactividad ${limite_quieto}s y $([ "$conex" = "SIN_LSOF" ] && echo 'sin poder mirar si había conexión abierta (⊘)' || echo 'sin ninguna conexión abierta') — lo cortamos nosotros: si la herramienta tenía un error que no llegó a imprimir, no lo vamos a ver$([ "${tam:-0}" -lt "$UMBRAL_ARRANQUE" ] && echo ' · el log no pasó del encabezado')" > "$LOG_VIGILADO.corte"
+            [ -n "${LOG_VIGILADO:-}" ] && echo "inactividad ${limite_quieto}s y $([ "$conex" = "SIN_LSOF" ] && echo 'sin poder mirar si había conexión abierta (⊘)' || echo 'sin ninguna conexión abierta') — lo cortamos nosotros: si la herramienta tenía un error que no llegó a imprimir, no lo vamos a ver$([ "${tam:-0}" -lt "$UMBRAL_ARRANQUE" ] && echo ' · el log no pasó del encabezado')" > "$corte"
             break
           fi
         else
@@ -2588,8 +2604,7 @@ con_limite() {
         fi
       fi
     done
-    [ -n "${LOG_VIGILADO:-}" ] && [ ! -f "$LOG_VIGILADO.corte" ] \
-      && echo "límite total ${segundos}s" > "$LOG_VIGILADO.corte"
+    [ -n "$corte" ] && [ ! -f "$corte" ] && echo "límite total ${segundos}s" > "$corte"
     : > "$disparo"
     kill -TERM -"$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null
     sleep 5
