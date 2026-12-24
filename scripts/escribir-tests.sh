@@ -308,7 +308,11 @@ emitir_veredicto() {
   # El motivo de la fila es el veredicto de ESTE intento, el que llegó como `$2`. En un ROJO
   # siempre; en un ERROR también va, y el registro prefiere el error del agente si la
   # huella lo encontró: sin él, la huella de este transcript puede ser una línea de código.
-  MOTIVO_DEL_ARNES="$(case "$_ver_reg" in ROJO|ERROR) printf '%s' "${2:-}" ;; esac)" \
+  # Fuera de un `$(...)`: el bash 3.2 de macOS cierra la sustitución en el `)` del patrón
+  # de un `case`, y el registro de clasificados-v2 se llenó de «printf '%s' … esac)».
+  _motivo_reg=""
+  case "$_ver_reg" in ROJO|ERROR) _motivo_reg="${2:-}" ;; esac
+  MOTIVO_DEL_ARNES="$_motivo_reg" \
   anotar_intento "$id" "$_ver_reg" \
     "${SEGUNDOS_DEL_INTENTO:-0}" "$(modelo_del_tester | cut -c1-8)" \
     "${log:-}" escribir-tests 2>/dev/null || true

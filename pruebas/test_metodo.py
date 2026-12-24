@@ -1547,6 +1547,43 @@ class TestLaEtapaQueEscribeLosTestsEntraAlRegistroYEsComparable(unittest.TestCas
         self.assertIn("MOTIVO_DEL_ARNES=", tramo,
                       "escribir-tests.sh no le pasa su veredicto al registro")
 
+    def test_el_motivo_que_llega_al_registro_es_el_de_la_funcion_que_corre(self):
+        """El test de arriba mira el texto de `emitir_veredicto`; éste la CORRE. El
+        2026-12-24 el registro de clasificados-v2 decía «printf '%s' el agente no respondió…
+        esac)»: el bash 3.2 de macOS cerraba el `$(case …)` en el `)` del patrón, y el texto
+        de la función estaba bien."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-motivo-func-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        s = (SCRIPTS / "escribir-tests.sh").read_text()
+        i = s.index("emitir_veredicto() {")
+        (d / "f.sh").write_text(s[i:s.index("\n}\n", i) + 3])
+        salida = d / "motivo"
+        def motivo(veredicto, entorno=""):
+            # `bash` explícito: `correr` usa /bin/sh, y el defecto es de bash.
+            (d / "r.sh").write_text(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; . {shlex.quote(str(d / "f.sh"))}; '
+                   f'AQUI={SCRIPTS}; BASE={shlex.quote(str(d))}; id=T09; ruta=t.py; '
+                   'modelo_del_tester() { echo m; }; huella_instrumento() { :; }; '
+                   'huella_contextos() { :; }; '
+                   f'anotar_intento() {{ printf "%s|%s" "$2" "${{MOTIVO_DEL_ARNES:-}}" '
+                   f'> {shlex.quote(str(salida))}; }}; '
+                   f'{entorno} emitir_veredicto {veredicto} "el agente no respondió"\n')
+            correr(f'bash {shlex.quote(str(d / "r.sh"))}', d)
+            return salida.read_text()
+        self.assertEqual("ROJO|el agente no respondió", motivo("rechazado"))
+        self.assertEqual("ERROR|el agente no respondió", motivo("rechazado", "PLATAFORMA_CORTO=1"))
+        self.assertEqual("VERDE|", motivo("aceptado"))
+        self.assertEqual("IMPOSIBLE|", motivo("rechazado", "DECLARO_IMPOSIBLE=1"))
+
+    def test_ningun_script_pone_un_case_sin_parentesis_adentro_de_una_sustitucion(self):
+        """La forma general del defecto de arriba: en bash 3.2 `$(case x in a) …;; esac)`
+        no parsea, y no lo ve `bash -n`. Con el patrón abierto, `(a)`, sí anda."""
+        malos = []
+        for f in sorted(SCRIPTS.glob("*.sh")) + sorted((RAIZ / "plantillas").glob("*.sh")):
+            for n, l in enumerate(f.read_text().splitlines(), 1):
+                if re.search(r"\$\(\s*case\b.*?\bin\s+[^\s(]", l):
+                    malos.append(f"{f.name}:{n}")
+        self.assertEqual([], malos)
+
     def test_el_veredicto_del_dataset_dice_CON_QUE_se_produjo(self):
         d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-ver-")).resolve()
         self.addCleanup(tirar_dir, d)
