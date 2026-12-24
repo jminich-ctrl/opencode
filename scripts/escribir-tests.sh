@@ -1389,7 +1389,11 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
               # el de T02 compara con `assertIs`. «Tu referencia rompe la suite» lo mandaba a
               # arreglar la referencia, dos veces, hasta el punto muerto: lo que está mal es
               # que el test depende de lo que otro test deja cambiado.
-              malo "con tu referencia la suite tiene fallas NUEVAS en TUS tests ($clase), que pasan solos: dependen de algo que otro test de la suite deja cambiado (un reload, sys.modules, un patch o un archivo sin deshacer, el orden). No es la referencia: hacé que no dependan de eso (comparar comportamiento en vez de identidad, armar el estado en setUp). $(printf '%s' "$NUEVAS" | head -5 | tr '\n' ' ' | cut -c1-300)" "$NUEVAS"
+              # El recurso fijo es la otra mitad del acoplamiento. Medido el 2026-12-24 en
+              # clasificados-v2, T04: el test de «sin argumento usa el 8000» ocupaba el 8000
+              # real; solo lo encontraba libre y en la suite no. El mensaje nombraba sólo
+              # estado que otro test deja cambiado, y el arquitecto no supo qué tocar.
+              malo "con tu referencia la suite tiene fallas NUEVAS en TUS tests ($clase), que pasan solos: dependen de algo que otro test de la suite deja cambiado (un reload, sys.modules, un patch o un archivo sin deshacer, el orden) o de un recurso fijo que la suite comparte (un puerto, una ruta fuera de un directorio temporal, una variable de entorno). No es la referencia: hacé que no dependan de eso (comparar comportamiento en vez de identidad, armar el estado en setUp, puerto 0 o un directorio temporal; un valor por omisión se verifica sin ocupar el recurso real, por ejemplo con la firma o con lo que recibe quien lo usa). $(printf '%s' "$NUEVAS" | head -5 | tr '\n' ' ' | cut -c1-300)" "$NUEVAS"
             elif [ -n "$NUEVAS" ]; then
               malo "con tu referencia la suite tiene fallas NUEVAS: $(printf '%s' "$NUEVAS" | head -5 | tr '\n' ' ' | cut -c1-300)" "$NUEVAS"
             else

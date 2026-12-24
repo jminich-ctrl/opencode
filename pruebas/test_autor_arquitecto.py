@@ -396,6 +396,10 @@ exit 0
         """El rojo no culpa a la referencia: nombra la dependencia entre tests."""
         r, salida = self.correr(CASO="acoplado")
         self.assertRechazado(salida, "fallas NUEVAS en TUS tests (TestS1), que pasan solos")
+        # La otra mitad del acoplamiento, que el mensaje no nombraba: un recurso fijo que la
+        # suite comparte (clasificados-v2, T04: un test ocupaba el puerto 8000 real).
+        self.assertIn("un recurso fijo que la suite comparte (un puerto", salida)
+        self.assertIn("puerto 0", salida)
         self.assertIn("No es la referencia", salida)
 
     def test_si_la_referencia_rompe_otro_test_no_se_llama_acoplamiento(self):
