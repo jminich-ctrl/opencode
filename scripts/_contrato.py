@@ -365,8 +365,13 @@ def main(ruta_test, ruta_tarea, proyecto="."):
         print("  ⊘ no pude leer las columnas del esquema: este chequeo cruza el test, el")
         print("     enunciado y el esquema, y sin una de las tres no afirma nada.")
         return 2
+    # Sin distinguir mayúsculas, por la misma razón que sin tildes: se mide la PALABRA. El
+    # extractor sólo toma claves en minúscula, y un enunciado escribe «responde 303 con
+    # `Location: /`» como se escribe una cabecera. Medido el 2026-12-24 en clasificados-v2,
+    # T04: el test leía `headers["location"]` —las cabeceras HTTP no distinguen mayúsculas—
+    # y se rechazó dos veces, hasta el punto muerto, por una clave que el contrato declara.
     inventadas = sorted(c for c in claves
-                        if not re.search(rf"\b{re.escape(c)}\b", enunciado)
+                        if not re.search(rf"\b{re.escape(c)}\b", enunciado, re.I)
                         and c not in columnas)
     if not inventadas:
         return 0

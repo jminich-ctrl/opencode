@@ -21732,6 +21732,17 @@ class TestUnTestNoPuedeObligarUnContratoQueElEnunciadoNoDeclara(unittest.TestCas
         self.assertEqual(r.returncode, 0,
                          f"acusó campos que el enunciado nombra con tilde:\n{r.stdout}")
 
+    def test_una_clave_que_el_enunciado_escribe_con_mayuscula_esta_declarada(self):
+        """clasificados-v2, T04 (2026-12-24): el contrato dice «responde 303 con `Location: /`»
+        y el test lee `headers["location"]`. Las cabeceras HTTP no distinguen mayúsculas, y
+        el chequeo rechazó el test dos veces hasta el punto muerto. El par es
+        `test_una_clave_inventada_se_marca`: una clave que no está de ninguna forma."""
+        d = self.proyecto("def f():\n    \"\"\"POST responde 303 con `Location: /`.\"\"\"",
+                          "def test_f():\n    assert f().headers['location'] == '/'\n")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 0,
+                         f"acusó una clave que el enunciado declara con mayúscula:\n{r.stdout}")
+
     def test_un_proyecto_SIN_base_de_datos_igual_se_audita(self):
         """CERO columnas no es «no pude leer»: es un proyecto sin base, y ahí ninguna clave
         puede ser columna, así que todas las no declaradas las inventó el test.
