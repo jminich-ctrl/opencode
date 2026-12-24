@@ -1585,6 +1585,28 @@ class TestLaEtapaQueEscribeLosTestsEntraAlRegistroYEsComparable(unittest.TestCas
         self.assertIn("huella_instrumento", (SCRIPTS / "escribir-tests.sh").read_text(),
                       "la etapa de tests no usa la huella común: si la copia, diverge")
 
+    def test_una_fila_verde_no_lleva_motivo_de_falla(self):
+        """La huella toma la última línea con ✗ del transcript. En un intento verde esa línea
+        es cualquier cosa: medido el 2026-12-23, la fila VERDE de los tests de T02 de
+        clasificados-v2 quedó con «print(f ✗ {msg} ) sys.exit(1)». El par: con el MISMO log,
+        la fila ROJO conserva la huella."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-motivo-verde-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        log = d / ".tarea.log"
+        log.write_text("escribí esto:\n    print(f\"✗ {msg}\"); sys.exit(1)\n")
+        base = f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; RAIZ={shlex.quote(str(d))}; PROYECTO=p; '
+        correr(base + f'anotar_intento T02 VERDE 5 m {shlex.quote(str(log))} escribir-tests', d)
+        correr(base + f'anotar_intento T03 ROJO 5 m {shlex.quote(str(log))} escribir-tests', d)
+        correr(base + f'MOTIVO_DEL_ARNES="algo" '
+                      f'anotar_intento T04 VERDE 5 m {shlex.quote(str(log))} escribir-tests', d)
+        filas = list(csv.DictReader((d / ".metricas" / "intentos.csv").open()))
+        self.assertEqual("", filas[0]["motivo"].strip(),
+                         "una fila VERDE quedó con un motivo de falla sacado del transcript")
+        self.assertNotEqual("", filas[1]["motivo"].strip(),
+                            "el par: con el mismo log, el ROJO tiene que conservar la huella")
+        self.assertEqual("", filas[2]["motivo"].strip(),
+                         "tampoco un motivo del arnés convierte en falla a un verde")
+
     def test_sin_etapa_la_fila_NO_se_hace_pasar_por_implementacion(self):
         """El llamador que no la pasa es `cerrar-tarea.sh`, que es trabajo humano. El default
         es explícito y verificable; lo que no puede pasar es que quede vacío y alguien lo

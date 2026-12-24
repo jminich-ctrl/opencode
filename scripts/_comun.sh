@@ -2139,6 +2139,12 @@ anotar_intento() {
   # `MOTIVO_TESTS` y registraba en su lugar la huella del transcript del agente: el síntoma
   # en vez de la causa (`HANDOFF.md` §2.2).
   [ -n "${MOTIVO_DEL_ARNES:-}" ] && motivo="$(printf '%s' "$MOTIVO_DEL_ARNES" | tr ',;"\n\r' '     ' | cut -c1-80)"
+  # Un VERDE no tiene motivo de falla. La huella busca la última línea con ✗ en el
+  # transcript, y en un intento que salió bien esa línea es cualquier cosa que el agente
+  # escribió o leyó: medido el 2026-12-23 en clasificados-v2, la fila VERDE de los tests de
+  # T02 quedó con el motivo «print(f ✗ {msg} ) sys.exit(1)», un pedazo de código. Un motivo
+  # en una fila verde es un dato que dice que algo falló cuando no falló nada.
+  [ "$ver" = VERDE ] && motivo=""
   mkdir -p "$(dirname "$reg")"
   # `concurrencia`: corridas de agente vivas al arrancar ésta. Va como COLUMNA y no como nota
   # al pie porque es lo que decide si la fila sirve para medir tiempo: el mismo modelo pasa de
