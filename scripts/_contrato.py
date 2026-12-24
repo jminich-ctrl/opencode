@@ -235,13 +235,146 @@ def sin_tildes(texto):
 
 
 # Claves de acceso a un dict en el test: `x["clave"]`, y las que se afirman presentes.
+def accesos_a_lo_que_arma_el_parser(arbol):
+    """Los accesos `x["k"]` / `x.get("k")` sobre lo que armó un `HTMLParser` del propio test.
+
+    Medido el 2026-12-24 en T04 de clasificados-v2: el parser del test junta cada formulario
+    en `{"action": …, "campos": [], "etiquetas": {}}`, una función de módulo devuelve
+    `f.forms` y otra, FUERA de la clase, lee `form["etiquetas"]`. La exclusión de
+    `nodos_internos_del_test` cubre lo que pasa adentro de la clase, y el acceso de afuera se
+    acusó como contrato inventado hasta el punto muerto.
+
+    Por NODO y no por nombre de clave (G2 de Qwen sobre la primera versión): el mismo parser
+    arma `{"name", "id", "placeholder"}`, y eximir `id` en todo el archivo dejaba pasar un
+    `resultado["id"]` sobre lo que devuelve la implementación. Se sigue el dato: los atributos
+    que el parser se asigna (`self.forms`), lo que se liga desde ahí por asignación o `for`,
+    los parámetros que lo reciben y las funciones que lo devuelven, cada nombre dentro de su
+    función. Lo que no se sigue —un `dict(...)`, un alias de la clase base— se sigue acusando:
+    falla hacia el rojo, que es el lado que se ve."""
+    # Segundo G2 de Qwen, cuatro falsos verdes cerrados hacia el rojo: el atributo cuenta sólo
+    # sobre una INSTANCIA del parser (no cualquier `algo.forms`); un nombre que en su función
+    # también recibe otra cosa no se exime; una función cuenta sólo si TODOS sus `return` dan
+    # dato del parser; y en `a, b = x, y` cada nombre se liga con su par.
+    clases, atributos = set(), set()
+    for n in ast.walk(arbol):
+        if isinstance(n, ast.ClassDef) and any(
+                (getattr(b, "id", None) or getattr(b, "attr", "")) == "HTMLParser"
+                for b in n.bases):
+            clases.add(n.name)
+            for a in ast.walk(n):
+                if isinstance(a, (ast.Assign, ast.AnnAssign)):
+                    for t in (a.targets if isinstance(a, ast.Assign) else [a.target]):
+                        if isinstance(t, ast.Attribute) and getattr(t.value, "id", "") == "self":
+                            atributos.add(t.attr)
+    if not atributos:
+        return set()
+    funciones = {f.name: f for f in arbol.body
+                 if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    ambito = {}
+    for f in ast.walk(arbol):
+        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            for x in ast.walk(f):
+                ambito[id(x)] = id(f)
+    for x in ast.walk(arbol):
+        ambito.setdefault(id(x), 0)
+    retornos = {nombre: [r for r in ast.walk(f) if isinstance(r, ast.Return)
+                         and ambito[id(r)] == id(f)] for nombre, f in funciones.items()}
+    instancias, nombres, que_devuelven, sucios = set(), set(), set(), set()
+
+    def es_instancia(e):
+        if isinstance(e, ast.Name):
+            return (ambito[id(e)], e.id) in instancias
+        return isinstance(e, ast.Call) and getattr(e.func, "id", None) in clases
+
+    def marcado(e):
+        if isinstance(e, ast.Name):
+            clave = (ambito[id(e)], e.id)
+            return clave in nombres and clave not in sucios
+        if isinstance(e, ast.Attribute):
+            return (e.attr in atributos and es_instancia(e.value)) or marcado(e.value)
+        if isinstance(e, ast.Subscript):
+            return marcado(e.value)
+        # `[f for f in _formularios(p) if …]`: el elemento quedó ligado por el `for` de adentro.
+        if isinstance(e, (ast.ListComp, ast.GeneratorExp, ast.SetComp)):
+            return marcado(e.elt)
+        if isinstance(e, ast.Call):
+            if isinstance(e.func, ast.Name):
+                return e.func.id in que_devuelven
+            if isinstance(e.func, ast.Attribute) and e.func.attr in ("get", "items", "values", "copy"):
+                return marcado(e.func.value)
+        return False
+
+    def pares(t, v):
+        if isinstance(t, (ast.Tuple, ast.List)) and isinstance(v, (ast.Tuple, ast.List)) \
+                and len(t.elts) == len(v.elts):
+            for a, b in zip(t.elts, v.elts):
+                yield from pares(a, b)
+        else:
+            yield t, v
+
+    # Iterar una colección marcada da elementos marcados: el `for` se liga con su `iter`.
+    def ligaduras():
+        for n in ast.walk(arbol):
+            if isinstance(n, ast.Assign):
+                for t in n.targets:
+                    yield from pares(t, n.value)
+            elif isinstance(n, (ast.For, ast.comprehension)):
+                yield n.target, n.iter
+
+    def argumentos():
+        for n in ast.walk(arbol):
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)                     and n.func.id in funciones:
+                params = funciones[n.func.id].args.args
+                for k, a in enumerate(n.args):
+                    if k < len(params):
+                        yield (id(funciones[n.func.id]), params[k].arg), a
+
+    def nombres_de(t):
+        return {(ambito[id(t)], x.id) for x in ast.walk(t) if isinstance(x, ast.Name)}
+
+    for t, v in ligaduras():
+        if isinstance(t, ast.Name) and es_instancia(v):
+            instancias.add((ambito[id(t)], t.id))
+    # Primero el punto fijo OPTIMISTA, que sólo agrega: termina porque todo crece y está
+    # acotado. Los «sucios» se calculan una vez al final, con el estado ya quieto; calcularlos
+    # en cada vuelta condenaba a un nombre que todavía no se había podido marcar.
+    cambio = True
+    while cambio:
+        antes = (len(nombres), len(que_devuelven))
+        for t, v in ligaduras():
+            if marcado(v):
+                nombres |= nombres_de(t)
+        for clave, a in argumentos():
+            if marcado(a):
+                nombres.add(clave)
+        for nombre, rs in retornos.items():
+            if rs and all(r.value is not None and marcado(r.value) for r in rs):
+                que_devuelven.add(nombre)
+        cambio = (len(nombres), len(que_devuelven)) != antes
+    for t, v in ligaduras():
+        if not marcado(v):
+            sucios |= nombres_de(t)
+    for clave, a in argumentos():
+        if not marcado(a):
+            sucios.add(clave)
+    eximidos = set()
+    for n in ast.walk(arbol):
+        if isinstance(n, ast.Subscript) and marcado(n.value):
+            eximidos.add(id(n))
+        if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "get" \
+                and marcado(n.func.value):
+            eximidos.add(id(n))
+    return eximidos
+
+
 def claves_que_obliga(texto):
     try:
         arbol = ast.parse(texto)
     except SyntaxError:
         return set()
     claves = set()
-    internos = nodos_internos_del_test(arbol) | accesos_a_claves_que_arma_el_test(arbol)
+    internos = nodos_internos_del_test(arbol) | accesos_a_claves_que_arma_el_test(arbol) \
+        | accesos_a_lo_que_arma_el_parser(arbol)
     for n in ast.walk(arbol):
         if id(n) in internos:
             continue

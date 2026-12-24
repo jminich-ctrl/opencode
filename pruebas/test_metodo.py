@@ -21783,6 +21783,95 @@ class TestUnTestNoPuedeObligarUnContratoQueElEnunciadoNoDeclara(unittest.TestCas
         self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
         self.assertIn("href", r.stdout, r.stdout)
 
+    PARSER_DE_FORMULARIOS = (
+        "from html.parser import HTMLParser\n\n\n"
+        "class _Form(HTMLParser):\n"
+        "    def __init__(self):\n"
+        "        super().__init__()\n"
+        "        self.forms = []\n\n"
+        "    def handle_starttag(self, tag, attrs):\n"
+        "        if tag == 'form':\n"
+        "            self.forms.append({'campos': [], 'etiquetas': {}})\n\n\n"
+        "def pistas(form):\n"
+        "    return [form['etiquetas'].get(c) for c in form['campos']]\n\n\n")
+
+    def test_lo_que_arma_el_parser_del_test_no_es_contrato_aunque_se_lea_afuera(self):
+        """T04 de clasificados-v2 (2026-12-24): el parser arma `{"campos": …, "etiquetas": …}`
+        y una función del test, fuera de la clase, lee `form["etiquetas"]`. Se acusó como
+        contrato inventado dos veces, hasta el punto muerto."""
+        d = self.proyecto("def pagina() -> str:\n    \"\"\"Devuelve el HTML.\"\"\"",
+                          self.PARSER_DE_FORMULARIOS + "def test_pagina():\n    p = _Form()\n"
+                          "    p.feed(pagina())\n    assert pistas(p.forms[0]) == []\n")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 0, f"acusó la estructura del parser:\n{r.stdout}{r.stderr}")
+
+    def test_el_dato_del_parser_se_sigue_por_funciones_y_comprensiones(self):
+        """La forma exacta de T04: una función de módulo devuelve `f.forms`, el test filtra con
+        una comprensión y pasa el formulario a otra función que lee las claves."""
+        d = self.proyecto("def pagina() -> str:\n    \"\"\"Devuelve el HTML.\"\"\"",
+                          self.PARSER_DE_FORMULARIOS +
+                          "def leer(html):\n    f = _Form()\n    f.feed(html)\n    return f.forms\n\n\n"
+                          "def test_pagina():\n"
+                          "    forms = [x for x in leer(pagina()) if x['campos'] is not None]\n"
+                          "    form = forms[0]\n    assert pistas(form) == []\n"
+                          "    assert form['etiquetas'] == {}\n")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 0, f"acusó la estructura del parser:\n{r.stdout}{r.stderr}")
+
+    def test_el_par_la_clave_del_parser_en_un_dict_que_se_compara_sigue_marcada(self):
+        d = self.proyecto("def resumen() -> dict:\n    \"\"\"Devuelve el resumen.\"\"\"",
+                          self.PARSER_DE_FORMULARIOS + "def test_resumen():\n"
+                          "    assert resumen() == {'etiquetas': {}}\n")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+        self.assertIn("etiquetas", r.stdout, r.stdout)
+
+    def test_el_par_la_clave_del_parser_leida_en_lo_que_devuelve_la_implementacion(self):
+        """G2 de Qwen: el parser de T04 arma también `{"name", "id", …}`. Un `r["etiquetas"]`
+        sobre lo que devuelve la implementación sigue siendo contrato aunque la clave se
+        llame como una del parser."""
+        d = self.proyecto("def resumen() -> dict:\n    \"\"\"Devuelve el resumen.\"\"\"",
+                          self.PARSER_DE_FORMULARIOS + "def test_resumen():\n"
+                          "    r = resumen()\n    assert r['etiquetas'] == {}\n")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+        self.assertIn("etiquetas", r.stdout, r.stdout)
+
+    def test_lo_que_devuelve_la_implementacion_no_se_exime_por_parecerse_al_parser(self):
+        """Segundo G2 de Qwen: cuatro formas de que un acceso sobre lo que devuelve la
+        implementación pasara por dato del parser. Las cuatro tienen que seguir acusando."""
+        leer = "def leer(html):\n    f = _Form()\n    f.feed(html)\n    return f.forms\n\n\n"
+        casos = {
+            "un atributo con el mismo nombre, en otro objeto":
+                "def test_r():\n    r = resumen()\n    assert r.forms[0]['etiquetas'] == {}\n",
+            "un nombre que después recibe otra cosa":
+                "def test_r():\n    for form in leer('<form>'):\n        pass\n"
+                "    form = resumen()\n    assert form['etiquetas'] == {}\n",
+            "una función que a veces devuelve otra cosa":
+                "def datos(html=None):\n    if html:\n        return leer(html)\n"
+                "    return resumen()\n\n\n"
+                "def test_r():\n    assert datos()['etiquetas'] == {}\n",
+            "una tupla que liga cada nombre con su par":
+                "def test_r():\n    forms, r = leer('<form>'), resumen()\n"
+                "    assert r['etiquetas'] == {}\n",
+        }
+        d = self.proyecto("def resumen() -> dict:\n    \"\"\"Devuelve el resumen.\"\"\"",
+                          self.PARSER_DE_FORMULARIOS.split("def pistas")[0] + leer +
+                          "def test_r():\n    forms, r = leer('<form>'), resumen()\n"
+                          "    assert forms[0]['etiquetas'] == {}\n")
+        self.assertEqual(self.correr_chequeo(d).returncode, 0,
+                         "el control: el mismo archivo leyendo el dato del parser no acusa")
+        for nombre, test in casos.items():
+            with self.subTest(nombre):
+                # Sin `pistas`: lee `form['etiquetas']` y, sin llamarla, acusa por su cuenta,
+                # así que el caso pasaba por el andamio y no por la regla (4 mutantes vivos).
+                solo_parser = self.PARSER_DE_FORMULARIOS.split("def pistas")[0]
+                d = self.proyecto("def resumen() -> dict:\n    \"\"\"Devuelve el resumen.\"\"\"",
+                                  solo_parser + leer + test)
+                r = self.correr_chequeo(d)
+                self.assertEqual(r.returncode, 1, f"{nombre}:\n{r.stdout}{r.stderr}")
+                self.assertIn("etiquetas", r.stdout, r.stdout)
+
     def test_los_argumentos_con_nombre_no_son_contrato(self):
         """`threading.Thread(..., kwargs={"poll_interval": 0.01})` en T07 del piloto: las
         claves de un dict que se entrega como argumentos con nombre son nombres de
