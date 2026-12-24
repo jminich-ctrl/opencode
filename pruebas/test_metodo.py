@@ -1664,9 +1664,9 @@ class TestLaEtapaQueEscribeLosTestsEntraAlRegistroYEsComparable(unittest.TestCas
                       "un ERROR quedó con una línea de código del transcript como motivo")
         self.assertIn("agente: Service Unavailable", filas[1]["motivo"],
                       "el par: el error del agente que la huella encontró tiene que mandar")
-        s = (SCRIPTS / "escribir-tests.sh").read_text()
-        self.assertIn('ROJO|ERROR) printf', s, "escribir-tests no le pasa al registro su "
-                      "veredicto en un ERROR")
+        # Que `escribir-tests.sh` le PASE su veredicto en un ERROR lo verifica
+        # `test_el_motivo_que_llega_al_registro_es_el_de_la_funcion_que_corre`, corriéndola:
+        # acá había un assertIn sobre el texto, y ese texto era justo el que bash 3.2 no parsea.
 
     def test_sin_etapa_la_fila_NO_se_hace_pasar_por_implementacion(self):
         """El llamador que no la pasa es `cerrar-tarea.sh`, que es trabajo humano. El default
