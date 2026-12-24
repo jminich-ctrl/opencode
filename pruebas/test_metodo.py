@@ -21872,6 +21872,66 @@ class TestUnTestNoPuedeObligarUnContratoQueElEnunciadoNoDeclara(unittest.TestCas
                 self.assertEqual(r.returncode, 1, f"{nombre}:\n{r.stdout}{r.stderr}")
                 self.assertIn("etiquetas", r.stdout, r.stdout)
 
+    def test_un_valor_sacado_del_dict_del_parser_no_arrastra_sus_claves(self):
+        """T04 con la versión genérica, primera medición: `_normalizar(campo["name"])`
+        comparado con la página. Lo que se compara es el texto bajo `name`, no el dict, y
+        seguirlo hasta el formulario acusaba `method`, `tag` y `type`. Y `''.join(...)` es un
+        método de un valor del test, no una llamada a la implementación."""
+        leer = "def leer(html):\n    f = _Form()\n    f.feed(html)\n    return f.forms\n\n\n"
+        for nombre, test in {
+                "el valor bajo una clave": "    assert form['campos'] == pagina()\n",
+                "un join de un literal": "    assert ' '.join(form) in pagina()\n"}.items():
+            with self.subTest(nombre):
+                d = self.proyecto("def pagina() -> str:\n    \"\"\"Devuelve el HTML.\"\"\"",
+                                  self.PARSER_DE_FORMULARIOS.split("def pistas")[0] + leer +
+                                  "def test_r():\n    form = leer(pagina())[0]\n" + test)
+                r = self.correr_chequeo(d)
+                self.assertEqual(r.returncode, 0, f"{nombre}:\n{r.stdout}{r.stderr}")
+
+    def test_lo_que_se_le_asigna_a_un_objeto_de_afuera_es_contrato(self):
+        """El test envenenado de T28 clavaba `categoria` así: las filas que el mock de la base
+        le devuelve a la implementación fijan los alias que su SQL tiene que producir. El
+        par: el mismo dict guardado en un atributo del test no obliga nada."""
+        # El mock no se le pasa a `f`: lo que lo hace contrato es sólo la asignación.
+        afuera = ("from unittest.mock import patch\n\n\ndef test_f():\n"
+                  "    with patch('src.cosa.conexion') as conexion:\n"
+                  "        conexion.return_value.fetchall.return_value = [{'categoria_inventada': 1}]\n"
+                  "        assert f() is not None\n")
+        adentro = ("import unittest\n\n\nclass TestF(unittest.TestCase):\n"
+                   "    def setUp(self):\n        self.fila = {'categoria_inventada': 1}\n\n"
+                   "    def test_f(self):\n        self.assertIsNotNone(f())\n")
+        d = self.proyecto("def f() -> list:\n    \"\"\"Lista.\"\"\"", afuera)
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+        self.assertIn("categoria_inventada", r.stdout)
+        d = self.proyecto("def f() -> list:\n    \"\"\"Lista.\"\"\"", adentro)
+        self.assertEqual(self.correr_chequeo(d).returncode, 0, "un atributo del test no obliga")
+
+    def test_un_builtin_que_trae_algo_de_afuera_no_lo_arma_el_test(self):
+        """`dict(x)` y `zip(a, b)` construyen con lo que reciben; `__import__`, `getattr` y
+        `eval` traen algo que el test no escribió. La implementación importada así sigue
+        siendo la implementación."""
+        d = self.proyecto("CONFIG: dict = {}",
+                          "def test_f():\n    mod = __import__('src.cosa', fromlist=['CONFIG'])\n"
+                          "    assert mod.CONFIG['clave_inventada'] == 1\n")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+        self.assertIn("clave_inventada", r.stdout)
+
+    def test_una_clase_del_test_que_envuelve_algo_de_afuera_no_lo_vuelve_del_test(self):
+        """G2 de Qwen: `Envoltorio(f()).datos` es lo que devolvió la implementación, aunque la
+        clase sea del test. El par: envolviendo un literal, no obliga nada."""
+        clase = ("class Envoltorio:\n    def __init__(self, x):\n        self.datos = x\n\n\n")
+        d = self.proyecto("def f() -> dict:\n    \"\"\"Devuelve algo.\"\"\"",
+                          clase + "def test_f():\n    assert Envoltorio(f()).datos['clave_inventada'] == 1\n")
+        r = self.correr_chequeo(d)
+        self.assertEqual(r.returncode, 1, f"{r.stdout}{r.stderr}")
+        d = self.proyecto("def f() -> dict:\n    \"\"\"Devuelve algo.\"\"\"",
+                          clase + "def test_f():\n    e = Envoltorio({'clave_inventada': 1})\n"
+                          "    assert e.datos['clave_inventada'] == 1\n    assert f() is not None\n")
+        self.assertEqual(self.correr_chequeo(d).returncode, 0,
+                         f"envolver un literal del test no obliga:\n{self.correr_chequeo(d).stdout}")
+
     def test_los_argumentos_con_nombre_no_son_contrato(self):
         """`threading.Thread(..., kwargs={"poll_interval": 0.01})` en T07 del piloto: las
         claves de un dict que se entrega como argumentos con nombre son nombres de

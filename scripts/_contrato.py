@@ -43,73 +43,6 @@ import sys
 import unicodedata
 
 
-def nodos_internos_del_test(arbol):
-    """Los nodos cuyas claves son datos del propio test y no un contrato de la tarea.
-
-    Medido el 2026-12-02 en T07 del piloto de catálogo: el chequeo acusó `href`, `name`,
-    `value` y `poll_interval`, y ninguna la obligaba el test a la implementación. Las tres
-    primeras eran atributos del DOM que lee el `HTMLParser` del propio test
-    (`attrs.get("href")`); la cuarta, un argumento de `serve_forever` pasado como
-    `threading.Thread(..., kwargs={"poll_interval": 0.01})`. El rojo mandó a reescribir un
-    parser correcto y costó una intervención.
-
-    Se excluyen por FORMA, no por nombre: todo lo que está dentro de una clase que hereda de
-    `HTMLParser`, y el diccionario literal que se entrega como argumentos con nombre —el
-    valor de `kwargs=` o un `**{...}`—, cuyas claves son nombres de parámetro. Una lista de
-    nombres de atributos HTML dejaría pasar un `name` o un `value` que sí sea de producto.
-    """
-    internos = set()
-    for n in ast.walk(arbol):
-        if isinstance(n, ast.ClassDef) and any(
-                (getattr(b, "id", None) or getattr(b, "attr", "")) == "HTMLParser"
-                for b in n.bases):
-            internos.update(id(h) for h in ast.walk(n))
-        if isinstance(n, ast.Call):
-            for k in n.keywords:
-                if (k.arg in (None, "kwargs")) and isinstance(k.value, ast.Dict):
-                    internos.add(id(k.value))
-            # T36. El diccionario que se codifica como formulario es lo que el test le MANDA
-            # al servidor, no una clave que la implementación tenga que devolver. Medido el
-            # 2026-12-05 en la tanda 6 del banco: el enunciado v2 de T04 dice que los campos
-            # de más se ignoran, Luna y super escribieron el test correcto
-            # —`urlencode({..., "campo_extra": "x"})` y esperar 303— y este chequeo lo rechazó
-            # tres veces como contrato inventado. Lo que se pierde, un test que manda un campo
-            # no declarado y espera un rechazo, tampoco se atrapaba antes: el de mini en la
-            # tanda 4 armó el cuerpo como texto (`extra=sobra`) y pasó.
-            if (getattr(n.func, "id", None) or getattr(n.func, "attr", "")) == "urlencode":
-                internos.update(id(a) for a in n.args if isinstance(a, ast.Dict))
-    # IDA Y VUELTA. Un dict que el test le DA a la implementación y después compara con lo que
-    # vuelve no obliga claves: la implementación no tiene que conocerlas. Medido el
-    # 2026-12-13 en la genericidad m4 (ola 1, T01): `datos = {"otra_cosa": 123}`,
-    # `escribir(ruta, datos)`, `assertEqual(guardado, datos)` —«escribir no valida, escribe lo
-    # que reciba»— y el chequeo lo acusó dos veces hasta el punto muerto. Sólo con las dos
-    # condiciones: pasado como argumento Y comparado. Un dict sólo comparado es la salida que
-    # se exige (T20); uno sólo pasado es la entrada que la implementación lee (los avisos de
-    # `pagina_avisos`); el `return_value` de un mock no es un argumento.
-    literales = {}
-    for n in ast.walk(arbol):
-        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Dict) \
-                and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
-            literales.setdefault(n.targets[0].id, []).append(n.value)
-    pasados, comparados = set(), set()
-    for n in ast.walk(arbol):
-        if isinstance(n, ast.Call):
-            nombre = getattr(n.func, "id", None) or getattr(n.func, "attr", "")
-            args = list(n.args) + [k.value for k in n.keywords]
-            nombres = {a.id for a in args if isinstance(a, ast.Name)}
-            if nombre.startswith("assert"):
-                comparados |= nombres
-            else:
-                pasados |= nombres
-        if isinstance(n, ast.Compare):
-            for lado in [n.left, *n.comparators]:
-                if isinstance(lado, ast.Name):
-                    comparados.add(lado.id)
-    for v in pasados & comparados:
-        internos.update(id(d) for d in literales.get(v, []))
-    return internos
-
-
 def accesos_a_claves_que_arma_el_test(arbol):
     """Los accesos `x["k"]` / `x.get("k")` cuya clave armó el CÓDIGO que el test genera y corre.
 
@@ -234,137 +167,428 @@ def sin_tildes(texto):
                    if not unicodedata.combining(c))
 
 
-# Claves de acceso a un dict en el test: `x["clave"]`, y las que se afirman presentes.
-def accesos_a_lo_que_arma_el_parser(arbol):
-    """Los accesos `x["k"]` / `x.get("k")` sobre lo que armó un `HTMLParser` del propio test.
+import builtins as _builtins
+import importlib as _importlib
 
-    Medido el 2026-12-24 en T04 de clasificados-v2: el parser del test junta cada formulario
-    en `{"action": …, "campos": [], "etiquetas": {}}`, una función de módulo devuelve
-    `f.forms` y otra, FUERA de la clase, lee `form["etiquetas"]`. La exclusión de
-    `nodos_internos_del_test` cubre lo que pasa adentro de la clase, y el acceso de afuera se
-    acusó como contrato inventado hasta el punto muerto.
+_BUILTINS = set(dir(_builtins))
+# Un builtin que es una CLASE construye un valor con lo que recibe (`dict(attrs)`, `zip(a, b)`);
+# uno que es una función puede traer datos de afuera (`open`, `getattr`, `eval`).
+_CONSTRUCTORES = {n for n in _BUILTINS if isinstance(getattr(_builtins, n), type)}
+_STDLIB = set(getattr(sys, "stdlib_module_names", ())) | {"__future__"}
+_MUTADORES = {"append", "extend", "insert", "add", "update", "setdefault", "appendleft"}
 
-    Por NODO y no por nombre de clave (G2 de Qwen sobre la primera versión): el mismo parser
-    arma `{"name", "id", "placeholder"}`, y eximir `id` en todo el archivo dejaba pasar un
-    `resultado["id"]` sobre lo que devuelve la implementación. Se sigue el dato: los atributos
-    que el parser se asigna (`self.forms`), lo que se liga desde ahí por asignación o `for`,
-    los parámetros que lo reciben y las funciones que lo devuelven, cada nombre dentro de su
-    función. Lo que no se sigue —un `dict(...)`, un alias de la clase base— se sigue acusando:
-    falla hacia el rojo, que es el lado que se ve."""
-    # Segundo G2 de Qwen, cuatro falsos verdes cerrados hacia el rojo: el atributo cuenta sólo
-    # sobre una INSTANCIA del parser (no cualquier `algo.forms`); un nombre que en su función
-    # también recibe otra cosa no se exime; una función cuenta sólo si TODOS sus `return` dan
-    # dato del parser; y en `a, b = x, y` cada nombre se liga con su par.
-    clases, atributos = set(), set()
-    for n in ast.walk(arbol):
-        if isinstance(n, ast.ClassDef) and any(
-                (getattr(b, "id", None) or getattr(b, "attr", "")) == "HTMLParser"
-                for b in n.bases):
-            clases.add(n.name)
-            for a in ast.walk(n):
-                if isinstance(a, (ast.Assign, ast.AnnAssign)):
-                    for t in (a.targets if isinstance(a, ast.Assign) else [a.target]):
-                        if isinstance(t, ast.Attribute) and getattr(t.value, "id", "") == "self":
-                            atributos.add(t.attr)
-    if not atributos:
-        return set()
-    funciones = {f.name: f for f in arbol.body
-                 if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))}
-    ambito = {}
-    for f in ast.walk(arbol):
-        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-            for x in ast.walk(f):
-                ambito[id(x)] = id(f)
-    for x in ast.walk(arbol):
-        ambito.setdefault(id(x), 0)
-    retornos = {nombre: [r for r in ast.walk(f) if isinstance(r, ast.Return)
-                         and ambito[id(r)] == id(f)] for nombre, f in funciones.items()}
-    instancias, nombres, que_devuelven, sucios = set(), set(), set(), set()
 
-    def es_instancia(e):
+class Procedencia:
+    """¿De dónde viene cada valor del test? Lo único que separa una clave de contrato de una
+    clave del andamio.
+
+    Una clave obliga a la implementación sólo si está en un valor que CRUZA la frontera
+    entre el test y lo que se prueba: se LEE de algo que el test no armó (lo que devuelve la
+    implementación, lo que llega por E/S), o es de un dict que el test armó y que se COMPARA
+    con algo de afuera, se le PASA a código que no es del test ni de la biblioteca estándar,
+    o se le ASIGNA a un objeto de afuera (`m.return_value = …`). Lo que el test arma y
+    consume adentro —sus estructuras, sus clases, lo que le da a la biblioteca estándar— no
+    obliga nada.
+
+    Reemplaza cuatro excepciones con nombre propio que se fueron sumando de a un incidente
+    (pedido de Jose del 2026-12-24: «sin hardcoding»), y cada una es un caso de la regla:
+      · el `HTMLParser` del test (T07 del piloto; T04 de clasificados-v2, donde la estructura
+        del parser se leía FUERA de la clase): lo que arman los métodos que sobrescriben una
+        clase de la biblioteca estándar, con los datos que ella les pasa, es del test;
+      · `kwargs={…}` de un `Thread` y `urlencode({…})` (T36): se le da a la biblioteca
+        estándar, no a la implementación;
+      · el dict de ida y vuelta (genericidad m4): se le pasa a la implementación Y se lo
+        compara con lo que devuelve, así que las claves las puso el test.
+
+    El dato se sigue por asignaciones (con tuplas par a par), `for`, comprensiones, `with`,
+    mutaciones (`x.append(v)`, `x[k] = v`), parámetros, retornos y atributos de las clases
+    del test. Optimista primero y después lo que no se puede asegurar se ensucia, hasta que
+    no cambie: un nombre o una función con UNA ligadura de afuera deja de ser del test. Todo
+    lo que no se reconoce cuenta como de afuera: falla hacia el rojo, que es el lado que se
+    ve."""
+
+    def __init__(self, arbol):
+        self.arbol = arbol
+        self.ambito, self.clase_de_funcion = {}, {}
+        for f in ast.walk(arbol):
+            if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                for x in ast.walk(f):
+                    self.ambito[id(x)] = id(f)
+        for x in ast.walk(arbol):
+            self.ambito.setdefault(id(x), 0)
+        self.clases = {c.name: c for c in ast.walk(arbol) if isinstance(c, ast.ClassDef)}
+        self.metodos = {}
+        for c in self.clases.values():
+            for f in c.body:
+                if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    self.metodos[(c.name, f.name)] = f
+                    self.clase_de_funcion[id(f)] = c.name
+        self.funciones = {f.name: f for f in arbol.body
+                          if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        self.del_stdlib = {}      # nombre ligado por un import de la biblioteca estándar → módulo
+        self.importados = set()   # nombres ligados por un import de otra cosa
+        for n in ast.walk(arbol):
+            if isinstance(n, ast.Import):
+                for a in n.names:
+                    nombre = a.asname or a.name.split(".")[0]
+                    if a.name.split(".")[0] in _STDLIB:
+                        self.del_stdlib[nombre] = a.name if a.asname else a.name.split(".")[0]
+                    else:
+                        self.importados.add(nombre)
+            elif isinstance(n, ast.ImportFrom):
+                for a in n.names:
+                    nombre = a.asname or a.name
+                    if n.level == 0 and (n.module or "").split(".")[0] in _STDLIB:
+                        self.del_stdlib[nombre] = f"{n.module}.{a.name}"
+                    else:
+                        self.importados.add(nombre)
+        self._en_curso, self._clases_en_curso = set(), set()
+        self.ligaduras = {}       # clave → [valor]
+        self.fijos = set()        # claves que son del test por construcción
+        self._ligar_todo()
+        self._resolver()
+
+    # ── claves ───────────────────────────────────────────────────────────────────────────
+    def _clave_nombre(self, n):
+        k = (self.ambito[id(n)], n.id)
+        if k in self.ligaduras or k in self.fijos:
+            return k
+        if (0, n.id) in self.ligaduras:
+            return (0, n.id)
+        return None
+
+    def clase_de(self, e):
+        """La clase del test de la que `e` es instancia, o None."""
         if isinstance(e, ast.Name):
-            return (ambito[id(e)], e.id) in instancias
-        return isinstance(e, ast.Call) and getattr(e.func, "id", None) in clases
+            f = self.ambito[id(e)]
+            c = self.clase_de_funcion.get(f)
+            fn = next((m for m in self.metodos.values() if id(m) == f), None)
+            if c and fn is not None and fn.args.args and fn.args.args[0].arg == e.id:
+                return c
+            k = self._clave_nombre(e)
+            if k is None or k in self._clases_en_curso:
+                return None
+            self._clases_en_curso.add(k)
+            try:
+                vals = self.ligaduras.get(k, [])
+                clases = {self.clase_de(v) for v in vals}
+            finally:
+                self._clases_en_curso.discard(k)
+            return clases.pop() if len(clases) == 1 and vals else None
+        if isinstance(e, ast.Call) and isinstance(e.func, ast.Name) and e.func.id in self.clases:
+            return e.func.id
+        return None
 
-    def marcado(e):
+    def raiz(self, e):
+        """La clave de lo que una mutación cambia: el nombre o el atributo de la base."""
+        while isinstance(e, ast.Subscript):
+            e = e.value
         if isinstance(e, ast.Name):
-            clave = (ambito[id(e)], e.id)
-            return clave in nombres and clave not in sucios
+            return (self.ambito[id(e)], e.id)
         if isinstance(e, ast.Attribute):
-            return (e.attr in atributos and es_instancia(e.value)) or marcado(e.value)
-        if isinstance(e, ast.Subscript):
-            return marcado(e.value)
-        # `[f for f in _formularios(p) if …]`: el elemento quedó ligado por el `for` de adentro.
-        if isinstance(e, (ast.ListComp, ast.GeneratorExp, ast.SetComp)):
-            return marcado(e.elt)
-        if isinstance(e, ast.Call):
-            if isinstance(e.func, ast.Name):
-                return e.func.id in que_devuelven
-            if isinstance(e.func, ast.Attribute) and e.func.attr in ("get", "items", "values", "copy"):
-                return marcado(e.func.value)
-        return False
+            c = self.clase_de(e.value)
+            if c:
+                return ("attr", c, e.attr)
+            return self.raiz(e.value) if isinstance(e.value, (ast.Name, ast.Attribute, ast.Subscript)) else None
+        return None
 
-    def pares(t, v):
+    def _ligar(self, t, v):
         if isinstance(t, (ast.Tuple, ast.List)) and isinstance(v, (ast.Tuple, ast.List)) \
                 and len(t.elts) == len(v.elts):
             for a, b in zip(t.elts, v.elts):
-                yield from pares(a, b)
-        else:
-            yield t, v
+                self._ligar(a, b)
+            return
+        if isinstance(t, ast.Starred):
+            t = t.value
+        if isinstance(t, ast.Name):
+            self.ligaduras.setdefault((self.ambito[id(t)], t.id), []).append(v)
+        elif isinstance(t, (ast.Tuple, ast.List)):
+            for x in t.elts:
+                self._ligar(x, v)
+        elif isinstance(t, (ast.Attribute, ast.Subscript)):
+            k = self.raiz(t)
+            if k is not None:
+                self.ligaduras.setdefault(k, []).append(v)
 
-    # Iterar una colección marcada da elementos marcados: el `for` se liga con su `iter`.
-    def ligaduras():
-        for n in ast.walk(arbol):
+    def _base_de_la_stdlib(self, b):
+        """La clase de la biblioteca estándar de la que hereda, importada, o None."""
+        partes = []
+        while isinstance(b, ast.Attribute):
+            partes.insert(0, b.attr)
+            b = b.value
+        if not isinstance(b, ast.Name) or b.id not in self.del_stdlib:
+            return None
+        ruta = self.del_stdlib[b.id].split(".") + partes
+        for corte in range(len(ruta) - 1, 0, -1):
+            try:
+                obj = _importlib.import_module(".".join(ruta[:corte]))
+                for a in ruta[corte:]:
+                    obj = getattr(obj, a)
+                return obj if isinstance(obj, type) else None
+            except Exception:
+                continue
+        return None
+
+    def _ligar_todo(self):
+        for n in ast.walk(self.arbol):
             if isinstance(n, ast.Assign):
                 for t in n.targets:
-                    yield from pares(t, n.value)
-            elif isinstance(n, (ast.For, ast.comprehension)):
-                yield n.target, n.iter
+                    self._ligar(t, n.value)
+            elif isinstance(n, (ast.AnnAssign, ast.AugAssign)) and n.value is not None:
+                self._ligar(n.target, n.value)
+            elif isinstance(n, (ast.For, ast.AsyncFor, ast.comprehension)):
+                self._ligar(n.target, n.iter)
+            elif isinstance(n, (ast.With, ast.AsyncWith)):
+                for it in n.items:
+                    if it.optional_vars is not None:
+                        self._ligar(it.optional_vars, it.context_expr)
+            elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) \
+                    and n.func.attr in _MUTADORES:
+                k = self.raiz(n.func.value)
+                if k is not None:
+                    for a in list(n.args) + [kw.value for kw in n.keywords]:
+                        self.ligaduras.setdefault(k, []).append(a)
+            if isinstance(n, ast.Call):
+                destino = self._funcion_llamada(n)
+                if destino is not None:
+                    f, saltar = destino
+                    params = f.args.args[saltar:]
+                    for p, a in zip(params, n.args):
+                        self.ligaduras.setdefault((id(f), p.arg), []).append(a)
+                    por_nombre = {p.arg: p for p in f.args.args + f.args.kwonlyargs}
+                    for kw in n.keywords:
+                        if kw.arg in por_nombre:
+                            self.ligaduras.setdefault((id(f), kw.arg), []).append(kw.value)
+        for f in list(self.funciones.values()) + list(self.metodos.values()):
+            args = f.args.args + f.args.kwonlyargs
+            for p, d in zip(f.args.args[len(f.args.args) - len(f.args.defaults):], f.args.defaults):
+                self.ligaduras.setdefault((id(f), p.arg), []).append(d)
+            for p, d in zip(f.args.kwonlyargs, f.args.kw_defaults):
+                if d is not None:
+                    self.ligaduras.setdefault((id(f), p.arg), []).append(d)
+        # Lo que la biblioteca estándar le pasa a un método que el test sobrescribe: los
+        # atributos del DOM que `HTMLParser` le da a `handle_starttag`, por ejemplo.
+        for c in self.clases.values():
+            bases = [self._base_de_la_stdlib(b) for b in c.bases]
+            for f in c.body:
+                if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                        and any(b is not None and hasattr(b, f.name) for b in bases):
+                    for p in f.args.args[1:] + f.args.kwonlyargs:
+                        self.fijos.add((id(f), p.arg))
 
-    def argumentos():
-        for n in ast.walk(arbol):
-            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)                     and n.func.id in funciones:
-                params = funciones[n.func.id].args.args
-                for k, a in enumerate(n.args):
-                    if k < len(params):
-                        yield (id(funciones[n.func.id]), params[k].arg), a
+    def _funcion_llamada(self, n):
+        """La función del test a la que llama `n` y cuántos parámetros saltear (el `self`)."""
+        if isinstance(n.func, ast.Name) and n.func.id in self.funciones:
+            return self.funciones[n.func.id], 0
+        # `Envoltorio(dato)`: lo que recibe el `__init__` de una clase del test (G2 de Qwen).
+        if isinstance(n.func, ast.Name) and (n.func.id, "__init__") in self.metodos:
+            return self.metodos[(n.func.id, "__init__")], 1
+        if isinstance(n.func, ast.Attribute):
+            c = self.clase_de(n.func.value)
+            if c and (c, n.func.attr) in self.metodos:
+                return self.metodos[(c, n.func.attr)], 1
+        return None
 
-    def nombres_de(t):
-        return {(ambito[id(t)], x.id) for x in ast.walk(t) if isinstance(x, ast.Name)}
+    # ── procedencia ──────────────────────────────────────────────────────────────────────
+    def _resolver(self):
+        self.internos, self.sucios, self.funciones_sucias = set(self.fijos), set(), set()
+        self.optimista = True
+        cambio = True
+        while cambio:
+            antes = len(self.internos)
+            for k, vals in self.ligaduras.items():
+                if k not in self.internos and any(self.interno(v) for v in vals):
+                    self.internos.add(k)
+            cambio = len(self.internos) != antes
+        self.optimista = False
+        cambio = True
+        while cambio:
+            antes = (len(self.sucios), len(self.funciones_sucias))
+            for k, vals in self.ligaduras.items():
+                if k not in self.fijos and k not in self.sucios \
+                        and not all(self.interno(v) for v in vals):
+                    self.sucios.add(k)
+            for f in list(self.funciones.values()) + list(self.metodos.values()):
+                if id(f) not in self.funciones_sucias and not all(
+                        r.value is None or self.interno(r.value) for r in self._retornos(f)):
+                    self.funciones_sucias.add(id(f))
+            cambio = (len(self.sucios), len(self.funciones_sucias)) != antes
 
-    for t, v in ligaduras():
-        if isinstance(t, ast.Name) and es_instancia(v):
-            instancias.add((ambito[id(t)], t.id))
-    # Primero el punto fijo OPTIMISTA, que sólo agrega: termina porque todo crece y está
-    # acotado. Los «sucios» se calculan una vez al final, con el estado ya quieto; calcularlos
-    # en cada vuelta condenaba a un nombre que todavía no se había podido marcar.
-    cambio = True
-    while cambio:
-        antes = (len(nombres), len(que_devuelven))
-        for t, v in ligaduras():
-            if marcado(v):
-                nombres |= nombres_de(t)
-        for clave, a in argumentos():
-            if marcado(a):
-                nombres.add(clave)
-        for nombre, rs in retornos.items():
-            if rs and all(r.value is not None and marcado(r.value) for r in rs):
-                que_devuelven.add(nombre)
-        cambio = (len(nombres), len(que_devuelven)) != antes
-    for t, v in ligaduras():
-        if not marcado(v):
-            sucios |= nombres_de(t)
-    for clave, a in argumentos():
-        if not marcado(a):
-            sucios.add(clave)
-    eximidos = set()
+    def _retornos(self, f):
+        return [r for r in ast.walk(f) if isinstance(r, ast.Return) and self.ambito[id(r)] == id(f)]
+
+    def _clave_interna(self, k):
+        return k is not None and k in self.internos and k not in self.sucios
+
+    def _devuelve_interno(self, f):
+        if not self.optimista:
+            return id(f) not in self.funciones_sucias
+        if id(f) in self._en_curso:
+            return True
+        self._en_curso.add(id(f))
+        try:
+            return all(r.value is None or self.interno(r.value) for r in self._retornos(f))
+        finally:
+            self._en_curso.discard(id(f))
+
+    def interno(self, e, _prof=0):
+        """¿El valor lo armó el test (o se lo dio la biblioteca estándar a un método suyo)?"""
+        if _prof > 60:
+            return False
+        r = lambda x: self.interno(x, _prof + 1)
+        if isinstance(e, (ast.Constant, ast.JoinedStr, ast.Lambda)):
+            return True
+        if isinstance(e, ast.Dict):
+            return all(r(v) for v in e.values)
+        if isinstance(e, (ast.List, ast.Tuple, ast.Set)):
+            return all(r(x) for x in e.elts)
+        if isinstance(e, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+            return r(e.elt)
+        if isinstance(e, ast.DictComp):
+            return r(e.value)
+        if isinstance(e, ast.Starred):
+            return r(e.value)
+        if isinstance(e, ast.Name):
+            if self.clase_de(e):
+                return True
+            k = self._clave_nombre(e)
+            if k is None:
+                return e.id in self.funciones or e.id in self.clases
+            return self._clave_interna(k)
+        if isinstance(e, ast.Attribute):
+            c = self.clase_de(e.value)
+            if c:
+                return self._clave_interna(("attr", c, e.attr)) or (c, e.attr) in self.metodos
+            return r(e.value)
+        if isinstance(e, ast.Subscript):
+            return r(e.value)
+        if isinstance(e, (ast.BinOp,)):
+            return r(e.left) and r(e.right)
+        if isinstance(e, ast.BoolOp):
+            return all(r(x) for x in e.values)
+        if isinstance(e, ast.UnaryOp):
+            return r(e.operand)
+        if isinstance(e, ast.IfExp):
+            return r(e.body) and r(e.orelse)
+        if isinstance(e, ast.Compare):
+            return True
+        if isinstance(e, ast.Await):
+            return r(e.value)
+        if isinstance(e, ast.Call):
+            args = list(e.args) + [kw.value for kw in e.keywords]
+            if isinstance(e.func, ast.Name):
+                if e.func.id in self.clases:
+                    return True
+                if e.func.id in self.funciones:
+                    return self._devuelve_interno(self.funciones[e.func.id])
+                if e.func.id in _CONSTRUCTORES and self._clave_nombre(e.func) is None:
+                    return all(r(a) for a in args)
+                return False
+            if isinstance(e.func, ast.Attribute):
+                destino = self._funcion_llamada(e)
+                if destino is not None:
+                    return self._devuelve_interno(destino[0])
+                return r(e.func.value) and all(r(a) for a in args)
+        return False
+
+    def es_de_la_frontera(self, func):
+        """¿Llamar a esto es entregarle algo a la implementación? Lo del test, los builtins y
+        la biblioteca estándar no; un import de otra cosa, o un nombre que el test no define
+        ni importa, sí."""
+        while isinstance(func, (ast.Attribute, ast.Subscript, ast.Call)):
+            func = func.func if isinstance(func, ast.Call) else func.value
+        # `''.join(...)`, `[].append(...)`: un método de un valor que escribió el test.
+        if not isinstance(func, ast.Name):
+            return not self.interno(func)
+        if func.id in self.del_stdlib or func.id in self.funciones or func.id in self.clases:
+            return False
+        k = self._clave_nombre(func)
+        if k is not None:
+            return any(self._deriva_de_la_frontera(v) for v in self.ligaduras.get(k, []))
+        if self.clase_de(func):
+            return False
+        return func.id not in _BUILTINS
+
+    def _deriva_de_la_frontera(self, v, _prof=0):
+        if _prof > 20:
+            return True
+        while isinstance(v, (ast.Attribute, ast.Subscript, ast.Call)):
+            v = v.func if isinstance(v, ast.Call) else v.value
+        if not isinstance(v, ast.Name):
+            return False
+        if v.id in self.importados:
+            return True
+        if v.id in self.del_stdlib or v.id in self.funciones or v.id in self.clases \
+                or v.id in _BUILTINS:
+            return False
+        k = self._clave_nombre(v)
+        return k is not None and any(self._deriva_de_la_frontera(x, _prof + 1)
+                                     for x in self.ligaduras.get(k, []))
+
+    def literales(self, e, vistos=None):
+        """Los dicts literales que pueden SER `e`, no los que `e` usa para calcularse.
+
+        Sólo por donde pasa el objeto mismo: un nombre y sus ligaduras, un elemento de un
+        contenedor, una comprensión, una rama, lo que devuelve una función del test, una copia
+        (`dict(x)`). `_normalizar(campo["name"])` es un texto sacado del dict, y seguirlo hasta
+        el formulario entero acusaba la estructura del parser (T04, primera medición)."""
+        vistos = set() if vistos is None else vistos
+        r = lambda x: self.literales(x, vistos)
+        if isinstance(e, ast.Dict):
+            return [e] + [d for v in e.values for d in r(v)]
+        if isinstance(e, (ast.List, ast.Tuple, ast.Set)):
+            return [d for x in e.elts for d in r(x)]
+        if isinstance(e, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+            return r(e.elt)
+        if isinstance(e, ast.DictComp):
+            return r(e.value)
+        # `d["k"]` es el VALOR de esa clave, no el dict: de cada dict que puede ser `d`, lo que
+        # tiene bajo `k`. Un índice que no es un texto fijo es un elemento: cualquiera.
+        if isinstance(e, ast.Subscript) and isinstance(e.slice, ast.Constant) \
+                and isinstance(e.slice.value, str):
+            return [d for base in r(e.value)
+                    for k, v in zip(base.keys, base.values)
+                    if isinstance(k, ast.Constant) and k.value == e.slice.value
+                    for d in r(v)]
+        if isinstance(e, (ast.Subscript, ast.Starred, ast.Await)):
+            return r(e.value)
+        if isinstance(e, ast.IfExp):
+            return r(e.body) + r(e.orelse)
+        if isinstance(e, ast.BoolOp):
+            return [d for x in e.values for d in r(x)]
+        k = None
+        if isinstance(e, ast.Name):
+            k = self._clave_nombre(e)
+        elif isinstance(e, ast.Attribute) and self.clase_de(e.value):
+            k = ("attr", self.clase_de(e.value), e.attr)
+        if k is not None:
+            if k in vistos:
+                return []
+            vistos.add(k)
+            return [d for v in self.ligaduras.get(k, []) for d in r(v)]
+        if isinstance(e, ast.Call):
+            destino = self._funcion_llamada(e)
+            if destino is not None:
+                if ("fn", id(destino[0])) in vistos:
+                    return []
+                vistos.add(("fn", id(destino[0])))
+                return [d for ret in self._retornos(destino[0]) if ret.value is not None
+                        for d in r(ret.value)]
+            if isinstance(e.func, ast.Name) and e.func.id in _CONSTRUCTORES:
+                return [d for a in e.args for d in r(a)]
+        return []
+
+
+def _comparaciones(arbol):
+    """Los grupos de operandos que el test compara: `a == b`, `assert a`, `self.assertX(a, b)`."""
     for n in ast.walk(arbol):
-        if isinstance(n, ast.Subscript) and marcado(n.value):
-            eximidos.add(id(n))
-        if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "get" \
-                and marcado(n.func.value):
-            eximidos.add(id(n))
-    return eximidos
+        if isinstance(n, ast.Compare):
+            yield [n.left, *n.comparators]
+        elif isinstance(n, ast.Call) and _nombre(n.func).startswith("assert"):
+            # El receptor también: `m.assert_called_with(d)` compara `d` con lo que la
+            # implementación le pasó al mock; en `self.assertEqual(a, b)` el receptor es del test.
+            receptor = [n.func.value] if isinstance(n.func, ast.Attribute) else []
+            yield receptor + list(n.args[:2])
 
 
 def claves_que_obliga(texto):
@@ -372,36 +596,51 @@ def claves_que_obliga(texto):
         arbol = ast.parse(texto)
     except SyntaxError:
         return set()
+    p = Procedencia(arbol)
+    exentos = accesos_a_claves_que_arma_el_test(arbol)
     claves = set()
-    internos = nodos_internos_del_test(arbol) | accesos_a_claves_que_arma_el_test(arbol) \
-        | accesos_a_lo_que_arma_el_parser(arbol)
+    # 1. Lo que el test LEE de algo que no armó.
     for n in ast.walk(arbol):
-        if id(n) in internos:
+        if id(n) in exentos:
             continue
-        # `algo["clave"]`
         if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) \
-                and isinstance(n.slice.value, str):
+                and isinstance(n.slice.value, str) and not p.interno(n.value):
             claves.add(n.slice.value)
         # NO se usa `assert "clave" in algo`: ese `algo` puede ser un set, una lista o
-        # cualquier colección, y entonces lo de la izquierda no es la clave de un contrato.
-        # Medido el 2026-10-25: el test de T06b siembra módulos de prueba y afirma
-        # `"prueba_router" in mod.app.state.routers_montados` — nombres de módulo, no claves,
-        # y el chequeo los marcaba como contrato inventado. Se pierde algún `in` legítimo
-        # sobre un dict, y es el precio de no morder al test honesto.
-        # `.get("clave")`
+        # cualquier colección (T06b, 2026-10-25: nombres de módulo, no claves).
         if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "get" and n.args \
-                and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str):
+                and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str) \
+                and not p.interno(n.func.value):
             claves.add(n.args[0].value)
-        # Las claves de un DICCIONARIO LITERAL, que es la forma que de verdad usan estos
-        # tests: construyen el dict que esperan —o el que el mock de `fetchall` devuelve— y
-        # comparan. Mirando sólo los accesos `x["k"]`, el extractor no veía una sola clave en
-        # el test de T20, que tiene diez. Y las del mock son las que CLAVAN los alias que el
-        # SQL de la implementación tiene que devolver: el mismo mecanismo por el que el test
-        # envenenado de T28 obligaba la columna `categoria`.
-        if isinstance(n, ast.Dict):
-            for k in n.keys:
-                if isinstance(k, ast.Constant) and isinstance(k.value, str):
-                    claves.add(k.value)
+    # 2. Los dicts que el test arma y que CRUZAN la frontera. El caso que motivó todo (T20):
+    # el test construye el dict que espera y lo compara con lo que devuelve la implementación.
+    comparados, pasados, asignados = set(), set(), set()
+    for grupo in _comparaciones(arbol):
+        if any(not p.interno(x) for x in grupo):
+            for x in grupo:
+                if p.interno(x):
+                    comparados |= {id(d) for d in p.literales(x)}
+    por_id = {id(d): d for d in ast.walk(arbol) if isinstance(d, ast.Dict)}
+    for n in ast.walk(arbol):
+        # Un `assert*` compara, no entrega: si contara como pasado, la ida y vuelta eximía
+        # el dict que se espera.
+        if isinstance(n, ast.Call) and not _nombre(n.func).startswith("assert") \
+                and p.es_de_la_frontera(n.func) and p._funcion_llamada(n) is None:
+            for a in list(n.args) + [kw.value for kw in n.keywords]:
+                pasados |= {id(d) for d in p.literales(a)}
+        # Lo que se le asigna a un objeto de afuera: `cursor.fetchall.return_value = [...]`,
+        # las filas que el SQL de la implementación tiene que devolver (el test envenenado de
+        # T28 clavaba `categoria` así).
+        if isinstance(n, ast.Assign):
+            for t in n.targets:
+                if isinstance(t, (ast.Attribute, ast.Subscript)) and not p.interno(t.value):
+                    asignados |= {id(d) for d in p.literales(n.value)}
+    # Ida y vuelta: se le pasa a la implementación Y se lo compara con lo que devuelve. Las
+    # claves las puso el test; la implementación no tiene que conocerlas (genericidad m4).
+    for i in (comparados | pasados | asignados) - (comparados & pasados):
+        for k in por_id[i].keys:
+            if isinstance(k, ast.Constant) and isinstance(k.value, str):
+                claves.add(k.value)
     # Sólo las que PARECEN claves de un contrato: identificadores, no rutas ni frases.
     return {c for c in claves if re.fullmatch(r"[a-z][a-z0-9_]{2,}", c)}
 
