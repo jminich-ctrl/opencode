@@ -2122,7 +2122,15 @@ anotar_intento() {
   # Si el arnés emitió su propio veredicto, ése es el motivo. `escribir-tests.sh` lo tiene en
   # `MOTIVO_TESTS` y registraba en su lugar la huella del transcript del agente: el síntoma
   # en vez de la causa (`HANDOFF.md` §2.2).
-  [ -n "${MOTIVO_DEL_ARNES:-}" ] && motivo="$(printf '%s' "$MOTIVO_DEL_ARNES" | tr ',;"\n\r' '     ' | cut -c1-80)"
+  #
+  # En un ERROR manda el error del agente cuando la huella lo encontró («agente: …»): es la
+  # causa que `metricas.sh` reparte por proveedor. Si no lo encontró, la huella es la primera
+  # línea con ✗ del transcript, que puede ser código: medido el 2026-12-24 en clasificados-v2,
+  # T04, un corte «getaddrinfo ENOTFOUND» quedó registrado como «print(f ✗ {msg} )
+  # sys.exit(1)», y el arnés sí lo había dicho. Ahí vale lo que dijo el arnés.
+  if [ -n "${MOTIVO_DEL_ARNES:-}" ] && { [ "$ver" != ERROR ] || [ "${motivo#agente: }" = "$motivo" ]; }; then
+    motivo="$(printf '%s' "$MOTIVO_DEL_ARNES" | tr ',;"\n\r' '     ' | cut -c1-80)"
+  fi
   # Un VERDE no tiene motivo de falla. La huella busca la última línea con ✗ en el
   # transcript, y en un intento que salió bien esa línea es cualquier cosa que el agente
   # escribió o leyó: medido el 2026-12-23 en clasificados-v2, la fila VERDE de los tests de

@@ -1607,6 +1607,30 @@ class TestLaEtapaQueEscribeLosTestsEntraAlRegistroYEsComparable(unittest.TestCas
         self.assertEqual("", filas[2]["motivo"].strip(),
                          "tampoco un motivo del arnés convierte en falla a un verde")
 
+    def test_un_error_sin_error_del_agente_lleva_lo_que_dijo_el_arnes(self):
+        """clasificados-v2, T04 (2026-12-24): un corte «getaddrinfo ENOTFOUND» quedó en el
+        registro como «print(f ✗ {msg} ) sys.exit(1)», la primera línea con ✗ del transcript.
+        El par: si la huella encontró el error del agente, ése manda, porque es la causa que
+        `metricas.sh` reparte por proveedor."""
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-motivo-error-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        codigo = d / "codigo.log"
+        codigo.write_text("escribí esto:\n    print(f\"✗ {msg}\"); sys.exit(1)\n")
+        api = d / "api.log"
+        api.write_text("Error: AI_APICallError: Service Unavailable\n")
+        base = (f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; RAIZ={shlex.quote(str(d))}; PROYECTO=p; '
+                f'MOTIVO_DEL_ARNES="la plataforma cortó el intento: getaddrinfo ENOTFOUND" ')
+        correr(base + f'anotar_intento T04 ERROR 5 m {shlex.quote(str(codigo))} escribir-tests', d)
+        correr(base + f'anotar_intento T05 ERROR 5 m {shlex.quote(str(api))} escribir-tests', d)
+        filas = list(csv.DictReader((d / ".metricas" / "intentos.csv").open()))
+        self.assertIn("getaddrinfo ENOTFOUND", filas[0]["motivo"],
+                      "un ERROR quedó con una línea de código del transcript como motivo")
+        self.assertIn("agente: Service Unavailable", filas[1]["motivo"],
+                      "el par: el error del agente que la huella encontró tiene que mandar")
+        s = (SCRIPTS / "escribir-tests.sh").read_text()
+        self.assertIn('ROJO|ERROR) printf', s, "escribir-tests no le pasa al registro su "
+                      "veredicto en un ERROR")
+
     def test_sin_etapa_la_fila_NO_se_hace_pasar_por_implementacion(self):
         """El llamador que no la pasa es `cerrar-tarea.sh`, que es trabajo humano. El default
         es explícito y verificable; lo que no puede pasar es que quede vacío y alguien lo
