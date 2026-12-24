@@ -92,6 +92,10 @@ prompt = f"{cache}/agente-metodo.md"
 # El prompt también se genera: OpenCode lo lee con `{file:…}` y no reemplaza nada adentro.
 texto_p = open(f"{agentes}/plantillas/agente-metodo.md", encoding="utf-8").read()
 open(prompt, "w", encoding="utf-8").write(texto_p.replace("__AGENTES__", agentes))
+# Los agentes que el método lanza POR NOMBRE, y qué modelo les toca: una sola lista para las dos
+# ramas. Con ella completa, la config del método alcanza sola para saber con qué corre cada
+# agente, y `modelo_del_agente` —que lee UN archivo— dice la verdad sin mirar la global.
+LANZADOS = (("ejecutor", "chico"), ("tester", "chico"), ("arquitecto", "grande"))
 if proveedor == "nvidia":
     # Los de por omisión vienen de scripts/_modelos.sh, el mismo lugar que lee el arquitecto.
     grande = grande or os.environ["MODELO_NVIDIA_GRANDE"]
@@ -113,8 +117,9 @@ if proveedor == "nvidia":
     # con la sonda en verde, porque la sonda miró los modelos de ESTA config y el ejecutor no
     # estaba en ella. Sólo se fija `model`: el prompt y las herramientas de la global se quedan
     # (OpenCode mezcla los objetos; probado con `opencode debug config`).
-    for nombre, m in (("ejecutor", "__CHICO__"), ("tester", "__CHICO__"), ("arquitecto", "__MODELO__")):
-        cfg.setdefault("agent", {}).setdefault(nombre, {})["model"] = m
+    for nombre, papel in LANZADOS:
+        cfg.setdefault("agent", {}).setdefault(nombre, {})["model"] = (
+            "__MODELO__" if papel == "grande" else "__CHICO__")
 else:
     cfg = json.load(open(global_oc, encoding="utf-8"))
     agentes_g = cfg.get("agent") or {}
@@ -136,6 +141,13 @@ else:
         return "{file:" + os.path.normpath(os.path.join(base_g, r)) + "}"
     cfg = json.loads(re.sub(r"\{file:([^}]+)\}", absoluta, json.dumps(cfg)))
     cfg.setdefault("agent", {})["metodo"] = copy.deepcopy(plantilla["agent"]["metodo"])
+    # La copia es de la global, así que lo que la global declara se respeta. Un agente lanzado
+    # que la global no declara (o declara sin `model`) correría con el modelo por omisión de
+    # OpenCode, que la sonda no mira y la métrica no registra: se completa con el que le toca.
+    for nombre, papel in LANZADOS:
+        ag = cfg["agent"].setdefault(nombre, {})
+        if not ag.get("model"):
+            ag["model"] = grande if papel == "grande" else chico
     cfg.setdefault("command", {}).update(copy.deepcopy(plantilla["command"]))
     cfg.setdefault("$schema", plantilla["$schema"])
 # El plugin de avisos (plantillas/opencode-avisos.js): OpenCode no tiene cron, así que es él el

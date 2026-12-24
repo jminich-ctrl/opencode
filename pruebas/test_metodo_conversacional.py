@@ -24,6 +24,20 @@ def correr(args, cwd, **env):
                           text=True, timeout=120)
 
 
+def agentes_lanzados():
+    """Los agentes que algún script lanza por nombre: `--agent "${VAR:-nombre}"` o
+    `AGENTE="${X:-${AGENTE:-nombre}}"`."""
+    lanzados = set()
+    for f in (RAIZ / "scripts").glob("*.sh"):
+        texto = f.read_text()
+        for m in re.finditer(r'opencode run[^\n]*--agent "\$\{?([A-Z_]+)(?::-([a-z]+))?\}?"', texto):
+            lanzados.add(m.group(2))
+        for m in re.finditer(r'^AGENTE="\$\{[A-Z_]+:-(?:\$\{AGENTE:-)?([a-z]+)\}', texto, re.M):
+            lanzados.add(m.group(1))
+    lanzados.discard(None)
+    return lanzados
+
+
 class TestLaPuertaConversacional(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="prueba-metodo-conv-")
@@ -70,13 +84,7 @@ class TestLaPuertaConversacional(unittest.TestCase):
         con la sonda en verde. Todo agente lanzado con `--agent <nombre>` tiene modelo acá."""
         ruta, texto = self.config()
         d = json.loads(texto)
-        lanzados = set()
-        for f in (RAIZ / "scripts").glob("*.sh"):
-            for m in re.finditer(r'opencode run[^\n]*--agent "\$\{?([A-Z_]+)(?::-([a-z]+))?\}?"', f.read_text()):
-                lanzados.add(m.group(2))
-            for m in re.finditer(r'^AGENTE="\$\{[A-Z_]+:-(?:\$\{AGENTE:-)?([a-z]+)\}', f.read_text(), re.M):
-                lanzados.add(m.group(1))
-        lanzados.discard(None)
+        lanzados = agentes_lanzados()
         self.assertIn("ejecutor", lanzados, "el barrido no encontró al ejecutor: cambió la forma")
         self.assertIn("arquitecto", lanzados)
         for nombre in sorted(lanzados):
@@ -232,6 +240,31 @@ class TestLaPuertaConColabHive(unittest.TestCase):
         self.assertEqual("colabhive/aaa", d["agent"]["metodo"]["model"], "conversa con el del arquitecto")
         self.assertEqual("colabhive/bbb", d["agent"]["ejecutor"]["model"], "los demás agentes quedan")
         self.assertEqual(0o600, copia.stat().st_mode & 0o777)
+
+    def test_todo_agente_que_el_metodo_lanza_tiene_modelo_en_la_copia(self):
+        """La global de este fixture no declara `tester`: OpenCode lo correría con su modelo
+        por omisión, que ni la sonda ni la métrica ven. Se completa con el chico. Y lo que la
+        global sí declara no se pisa (el par: `ejecutor` sigue con el suyo)."""
+        r = correr(["config"], self.dir, **self.env)
+        self.assertEqual(0, r.returncode, r.stderr)
+        d = json.loads(pathlib.Path(r.stdout.strip()).read_text())
+        lanzados = agentes_lanzados()
+        self.assertIn("tester", lanzados, "el barrido no encontró al tester: cambió la forma")
+        for nombre in sorted(lanzados):
+            with self.subTest(nombre):
+                self.assertTrue((d["agent"].get(nombre) or {}).get("model"), nombre)
+        self.assertEqual("colabhive/bbb", d["agent"]["tester"]["model"], "el que falta va al chico")
+        self.assertEqual("colabhive/aaa", d["agent"]["arquitecto"]["model"])
+
+    def test_lo_que_la_global_declara_no_se_pisa(self):
+        g = json.loads(self.global_oc.read_text())
+        g["agent"]["ejecutor"]["model"] = "colabhive/otro"
+        g["agent"]["tester"] = {"model": "colabhive/del-tester"}
+        self.global_oc.write_text(json.dumps(g))
+        r = correr(["config"], self.dir, **self.env)
+        d = json.loads(pathlib.Path(r.stdout.strip()).read_text())
+        self.assertEqual("colabhive/otro", d["agent"]["ejecutor"]["model"])
+        self.assertEqual("colabhive/del-tester", d["agent"]["tester"]["model"])
 
     def test_las_referencias_relativas_de_la_global_siguen_apuntando_a_su_archivo(self):
         """Con la config real: `{file:./prompts/plan.md}` es relativa a la carpeta de la
