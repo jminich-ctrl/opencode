@@ -17,6 +17,7 @@
 # DIFERENCIA: el alcance compara la ruta exacta (con CODIGO=backend/app, el alias de la plantilla habilitaría main.py como backend/app/main.py)
 # DIFERENCIA: la suite reservada es pytest y el paquete se importa desde backend/
 # DIFERENCIA: el testigo de la suite reservada cuenta «N passed» de pytest
+# DIFERENCIA: pytest resume casos aprobados; unittest usa el contador de eventos de subtests del método
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 # El intérprete del proyecto si hay uno. Con `python3` a secas el gate corre contra el del
@@ -1440,15 +1441,25 @@ if [ -z "${TAREA:-}" ]; then
     # Y sin los SALTEADOS: «Ran 1 test … OK (skipped=1)» no ejecutó ninguna aserción, y contarlo
     # como corrido era el mismo verde sobre nada por otra puerta (revisión G2 de Codex,
     # 2026-12-25). pytest ya no los cuenta: su «N passed» es sólo de los que pasaron.
+    # DIFERENCIA-INICIO reemplaza 32
+    # DIFERENCIA-FIN
     corridos_de() {
-      local n s
-      n="$(printf '%s\n' "$1" \
-        | sed -n -e 's/^Ran \([0-9]\{1,\}\) test.*/\1/p' \
-                 -e 's/.*[^0-9]\([0-9]\{1,\}\) passed.*/\1/p' \
+      local n
+      n="$(printf '%s\n' "$1" | sed -n 's/^CASOS_EJECUTADOS=\([0-9]\{1,\}\)$/\1/p' | head -1)"
+      [ -n "$n" ] && { echo "$n"; return; }
+      printf '%s\n' "$1" \
+        | sed -n -e 's/.*[^0-9]\([0-9]\{1,\}\) passed.*/\1/p' \
                  -e 's/^\([0-9]\{1,\}\) passed.*/\1/p' \
-        | head -1)"
-      s="$(printf '%s\n' "$1" | sed -n 's/.*skipped=\([0-9]\{1,\}\).*/\1/p' | tail -1)"
-      [ -n "$n" ] && echo $(( n - ${s:-0} ))
+        | head -1
+    }
+    aprobados_de() {
+      local n
+      n="$(printf '%s\n' "$1" | sed -n 's/^HUBO_APROBADO=\([01]\)$/\1/p' | head -1)"
+      [ -n "$n" ] && { echo "$n"; return; }
+      printf '%s\n' "$1" \
+        | sed -n -e 's/.*[^0-9]\([0-9]\{1,\}\) passed.*/\1/p' \
+                 -e 's/^\([0-9]\{1,\}\) passed.*/\1/p' \
+        | head -1
     }
     nada_corrio() {
       vacuo "la suite reservada existe ($N_RES archivo/s) y este corredor no ejecutó ni un test"
@@ -1465,12 +1476,17 @@ if [ -z "${TAREA:-}" ]; then
       if OUT="$(PYTHONPATH="$PWD/backend" "$PY_PROYECTO" -m pytest -q "$RESERVADOS" 2>&1)"; then
       # DIFERENCIA-FIN
         if [ "$(corridos_de "$OUT")" -gt 0 ] 2>/dev/null; then
-          # DIFERENCIA-INICIO reemplaza 1
-          # `^Ran ` es el formato de unittest y este proyecto corre pytest: el testigo salía
-          # vacío —"✓  de composición"—, justo el número que hace de testigo.
-          verde "$(printf '%s\n' "$OUT" | grep -oE '[0-9]+ passed' | head -1) de composición"
-          # DIFERENCIA-FIN
-          testigo "$N_RES archivo(s) reservado(s) en $RESERVADOS"
+          if [ "$(aprobados_de "$OUT")" -gt 0 ] 2>/dev/null; then
+            # DIFERENCIA-INICIO reemplaza 1
+            # `^Ran ` es el formato de unittest y este proyecto corre pytest: el testigo salía
+            # vacío —"✓  de composición"—, justo el número que hace de testigo.
+            verde "$(printf '%s\n' "$OUT" | grep -oE '[0-9]+ passed' | head -1) de composición"
+            # DIFERENCIA-FIN
+            testigo "$N_RES archivo(s) reservado(s) en $RESERVADOS"
+          else
+            rojo "la suite reservada no aprobó ningún test"
+            echo "$OUT" | tail -15 | sed 's/^/     /'
+          fi
         else
           nada_corrio
         fi

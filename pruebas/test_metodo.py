@@ -11059,6 +11059,53 @@ class TestElPaso6NoLlamaVerdeAHaberCorridoCero(CasoBase):
             "    def test_invariante(self):\n        self.assertEqual(1, 2)\n")
         self.assertIn("✗", tramo, f"una suite reservada que falla tiene que dar ROJO:\n{tramo}")
 
+    def test_un_subtest_omitido_no_descuenta_otro_subtest_ejecutado(self):
+        """`skipped=N` cuenta también subtests, pero `Ran N test` cuenta métodos completos."""
+        tramo, junto = self.paso6(
+            "import unittest\n\n\nclass TestComposicion(unittest.TestCase):\n"
+            "    def test_mixto(self):\n"
+            "        with self.subTest(caso='ejecutado'):\n"
+            "            self.assertEqual(2 + 2, 4)\n"
+            "        with self.subTest(caso='omitido'):\n"
+            "            self.skipTest('no aplica este subcaso')\n")
+        self.assertIn("✓", tramo,
+                      f"la aserción del subtest ejecutado no puede desaparecer del conteo:\n{tramo}")
+
+    def test_un_caso_completo_omitido_sigue_sin_contar(self):
+        """Un método entero omitido no puede hacer pasar una suite sin aserciones ejecutadas."""
+        tramo, junto = self.paso6(
+            "import unittest\n\n\nclass TestComposicion(unittest.TestCase):\n"
+            "    @unittest.skip('no aplica este caso')\n"
+            "    def test_omitido(self):\n        self.fail('no debe correr')\n")
+        self.assertIn("Ran 1 test", junto, junto[-900:])
+        self.assertIn("skipped=1", junto, junto[-900:])
+        self.assertNotIn("✓", tramo, f"un caso enteramente omitido no verifica nada:\n{tramo}")
+        self.assertIn("⊘", tramo, f"la causa es que el corredor no ejecutó aserciones:\n{tramo}")
+
+    def test_una_suite_solo_con_fallas_esperadas_no_da_verde(self):
+        """El código 0 de unittest no alcanza si todos los casos son expectedFailure."""
+        tramo, junto = self.paso6(
+            "import unittest\n\n\nclass TestComposicion(unittest.TestCase):\n"
+            "    @unittest.expectedFailure\n"
+            "    def test_invariante(self):\n        self.assertEqual(1, 2)\n")
+        self.assertNotIn("✓", tramo,
+                         f"un fallo esperado no aprobó ninguna aserción:\n{tramo}")
+        self.assertIn("✗", tramo,
+                      f"la suite reservada no puede autorizar con cero casos aprobados:\n{tramo}")
+
+    def test_un_metodo_con_todos_los_subtests_omitidos_no_da_verde(self):
+        """Un método ejecutado no prueba nada si todos sus subtests se saltearon."""
+        tramo, junto = self.paso6(
+            "import unittest\n\n\nclass TestComposicion(unittest.TestCase):\n"
+            "    def test_solo_omitidos(self):\n"
+            "        for caso in ('uno', 'dos'):\n"
+            "            with self.subTest(caso=caso):\n"
+            "                self.skipTest('no aplica')\n")
+        self.assertNotIn("✓", tramo,
+                         f"los subtests omitidos no aprobaron ninguna aserción:\n{tramo}")
+        self.assertIn("✗", tramo,
+                      f"una suite sin una sola aserción aprobada no da verde:\n{tramo}")
+
     def test_los_tres_gates_tienen_la_guarda(self):
         """El reparto. La guarda sirve de nada en la plantilla si los gates de los ejemplos
         —que son los que de verdad juzgan— no la tienen. Se verifica por los DOS nombres,
