@@ -766,7 +766,8 @@ jueces_al_dia() {
       echo "  ⊘ $rel tiene cambios sin commitear: no lo comparo con el del método"
       continue
     fi
-    blob="$(git -C "$proy" hash-object "$rel")"
+    blob="$(git -C "$proy" hash-object "$rel" 2>/dev/null)"
+    [ -n "$blob" ] || { echo "  ⊘ no pude leer $rel: no lo comparo con el del método"; continue; }
     if git -C "$metodo" log --format= --raw --no-abbrev -- "plantillas/$f" 2>/dev/null \
          | awk '{ print $4 }' | grep -qxF "$blob"; then
       cp "$origen" "$destino" && actualizados+=("$rel")
@@ -781,7 +782,11 @@ jueces_al_dia() {
        -- "${actualizados[@]}"; then
     echo "  ✓ jueces del método al día: ${actualizados[*]} (eran una versión vieja de la plantilla)"
   else
-    echo "✗ actualicé ${actualizados[*]} y no pude commitearlos: el worktree de cada tarea sale de HEAD" >&2
+    # Sin el commit el juez nuevo no viaja al worktree de la tarea: se vuelve al de HEAD, para
+    # no dejar el tronco sucio con un archivo que nadie pidió cambiar.
+    git -C "$proy" reset -q -- "${actualizados[@]}" 2>/dev/null
+    git -C "$proy" checkout -q -- "${actualizados[@]}" 2>/dev/null
+    echo "✗ no pude commitear ${actualizados[*]} al día (lo dejé como estaba): el worktree de cada tarea sale de HEAD" >&2
     return 1
   fi
 }

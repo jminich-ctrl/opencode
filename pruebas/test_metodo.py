@@ -10696,6 +10696,18 @@ class TestLosJuecesDelProyectoSonLosDelMetodo(CasoBase):
         self.assertIn("tiene cambios sin commitear", r.stdout)
         self.assertEqual(sucio, (self.p.dir / "scripts" / "gate.sh").read_text())
 
+    def test_si_no_puede_commitear_deja_el_juez_como_estaba(self):
+        """Un hook que rechaza el commit: el juez no queda pisado ni el tronco sucio."""
+        vieja = self.version_vieja()
+        self.poner_gate(vieja)
+        hook = self.p.repo / ".git" / "hooks" / "pre-commit"
+        hook.write_text("#!/bin/sh\nexit 1\n"); hook.chmod(0o755)
+        r = self.al_dia()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("lo dejé como estaba", r.stderr)
+        self.assertEqual(vieja, (self.p.dir / "scripts" / "gate.sh").read_text())
+        self.assertEqual("", self.p.git("status --porcelain --untracked-files=no").stdout)
+
     def test_el_corredor_de_etapas_lo_llama_antes_de_lanzar(self):
         """Con el plan inválido `correr-todo.sh` sale en «verificando el plan», que va después:
         así se ve la llamada sin lanzar ningún agente."""
@@ -21700,6 +21712,15 @@ class TestElGateNoPreguntabaSiElTestDistingueESTAImplementacion(CasoBase):
         verde = correr(f"python3 {SCRIPTS}/mutar.py", self.p.dir,
                        SUITE="python3 -m unittest discover -s tests -t . -q", **base)
         self.assertNotEqual(verde.returncode, 4, verde.stdout)
+
+    def test_mutar_que_se_cae_no_sale_con_el_codigo_de_sobreviven(self):
+        """Una excepción sin capturar sale con 1 en Python, que es «sobreviven». Un `CODIGO`
+        que apunta a un archivo binario hace caer el parseo."""
+        (self.p.dir / "src" / "cosa.py").write_bytes(b"\xff\xfe\x00 no es python")
+        r = correr(f"python3 {SCRIPTS}/mutar.py", self.p.dir, BASE="HEAD", CODIGO="src",
+                   ARCHIVOS="src/cosa.py\n", SUITE="true")
+        self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+        self.assertIn("mutar.py se cayó", r.stdout)
 
     def test_una_linea_que_el_test_no_ejecuta_se_informa_como_tal(self):
         """El otro veredicto, el que se separó esta mañana: si la línea NO se ejecuta, el

@@ -8,7 +8,8 @@ tests verifican una. Mutar contesta la pregunta por pieza.
   BASE=HEAD~1 python3 scripts/mutar.py        # sale 0 si todos los mutantes mueren
 
 Códigos: 0 mueren todos · 1 sobreviven · 3 sobreviven y hay líneas que la suite no ejecuta ·
-2 no se pudo decidir (nada que mutar, tope inválido) · 4 la suite ya falla SIN mutar. El 4 es
+2 no se pudo decidir (nada que mutar, tope inválido) · 4 la suite ya falla SIN mutar ·
+5 mutar.py se cayó. El 4 es
 propio porque no dice nada de los mutantes: compartía el 1 y el gate lo informaba como
 «sobreviven mutantes», sin una sola línea viva (clasificados-v2, T04, 2026-12-25).
 
@@ -871,3 +872,10 @@ if __name__ == "__main__":
     except InterrupcionMutacion as error:
         print("  ✗ mutación interrumpida", file=sys.stderr)
         sys.exit(error.code)
+    except Exception:
+        # Una excepción sin capturar sale con 1, que es «sobreviven»: el gate acusaría al test
+        # de mutantes que nadie probó. Es el defecto del 4 por otra puerta (revisión G2 de Qwen).
+        import traceback
+        print("  ⊘ mutar.py se cayó: no se probó ningún mutante")
+        traceback.print_exc(file=sys.stdout)
+        sys.exit(5)
