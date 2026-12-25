@@ -54,13 +54,75 @@ fi
 # se dispara por ACCIDENTE: el `✗` que sobrevive al `sed` ordena después del ASCII en este
 # locale, así que la concatenación sale ordenada. Una garantía incidental no es una garantía.
 fallas_del_tronco() {
+  local temporal limpio proyecto_limpio salida rc salida_gate rc_gate suite_roja
+  # La línea resumen del paso 1 del gate, que colapsa la suite en una sola y se saca para no
+  # mezclar granularidades (ver arriba).
+  local RESUMEN_SUITE='la suite está en rojo'
+  temporal="$(mktemp -d "${TMPDIR:-/tmp}/metodo-integrar-limpio.XXXXXX")" || return 2
+  limpio="$temporal/repo"
+  if ! git -C "$RAIZ" worktree add --quiet --detach "$limpio" "$TRONCO"; then
+    rmdir "$temporal" 2>/dev/null || true
+    echo "✗ no pude crear checkout limpio del tronco para integración" >&2
+    return 2
+  fi
+  proyecto_limpio="$limpio/$PROYECTO"
+  # Reutiliza la preparación declarada por el método y por el proyecto. Se llama desde el
+  # tronco con destino limpio, igual que hace el runner: así se comparten dependencias cuando
+  # el manifiesto coincide, mientras `scripts/entorno.sh` prepara el estado del destino.
+  if ! ( cd "$BASE" \
+         && bash "$AQUI/preparar-entorno.sh" "$proyecto_limpio" ) >"$temporal/preparar.log" 2>&1; then
+    cat "$temporal/preparar.log" >&2
+    tirar_base_del_worktree "$limpio"
+    git -C "$RAIZ" worktree remove --force "$limpio" >/dev/null 2>&1 || true
+    rm -rf "$temporal"
+    echo "✗ no pude preparar checkout limpio del tronco para integración" >&2
+    return 2
+  fi
+  salida="$( cd "$proyecto_limpio" && bash scripts/correr-suite.sh --fallas 2>&1 )"
+  rc=$?
+  if [ "$rc" -gt 1 ]; then
+    printf '%s\n' "$salida" >&2
+    tirar_base_del_worktree "$limpio"
+    git -C "$RAIZ" worktree remove --force "$limpio" >/dev/null 2>&1 || true
+    rm -rf "$temporal"
+    echo "✗ la suite no se pudo medir en checkout limpio (código $rc)" >&2
+    return 2
+  fi
+  if [ "$rc" = "1" ] && [ -z "$(printf '%s\n' "$salida" | grep . || true)" ]; then
+    git -C "$RAIZ" worktree remove --force "$limpio" >/dev/null 2>&1 || true
+    rm -rf "$temporal"
+    echo "✗ la suite dio rojo pero su extractor no identificó ninguna falla en checkout limpio" >&2
+    return 2
+  fi
+  salida_gate="$( cd "$proyecto_limpio" && TAREA= bash scripts/gate.sh 2>&1 )"
+  rc_gate=$?
+  suite_roja=0
+  if [ -n "$(printf '%s\n' "$salida" | grep . || true)" ] \
+     || printf '%s\n' "$salida_gate" | grep -q "✗ $RESUMEN_SUITE"; then
+    suite_roja=1
+  fi
   {
-    ( cd "$BASE" && bash scripts/correr-suite.sh --fallas 2>/dev/null | grep . )
+    printf '__SUITE_LIMPIA_ROJA=%s\n' "$suite_roja"
+    printf '%s\n' "$salida" | grep . || true
+    [ "$suite_roja" = "0" ] || [ -n "$(printf '%s\n' "$salida" | grep . || true)" ] \
+      || echo "✗ $RESUMEN_SUITE (sin fallas identificadas)"
     # Y los chequeos del gate que NO son la suite: ésos sí son una línea por falla. Se saca
     # la línea resumen de la suite para no mezclar granularidades.
-    ( cd "$BASE" && TAREA= bash scripts/gate.sh 2>&1 ) \
-      | grep '✗' | grep -v 'la suite está en rojo' | sed 's/^ *//'
+    printf '%s\n' "$salida_gate" \
+      | grep '✗' | grep -v "$RESUMEN_SUITE" | sed 's/^ *//' || true
+    if [ "$rc_gate" -ne 0 ] \
+       && [ -z "$(printf '%s\n' "$salida_gate" | grep '✗' || true)" ]; then
+      echo "✗ el gate del checkout limpio no pudo verificar (código $rc_gate)"
+    fi
   } | sort -u
+  tirar_base_del_worktree "$limpio"
+  git -C "$RAIZ" worktree remove --force "$limpio" >/dev/null 2>&1 || {
+    rm -rf "$temporal"
+    echo "✗ no pude retirar el checkout limpio de integración: $limpio" >&2
+    return 2
+  }
+  rm -rf "$temporal"
+  return 0
 }
 # Sin `LC_ALL=C` a propósito: `comm` compara en el orden de colación del locale ACTUAL y
 # avisa si su entrada no está ordenada así. Ordenar con un locale y comparar con otro es la
@@ -69,7 +131,11 @@ fallas_del_tronco() {
 FALLAS_BASE=""
 if [ "$SOLO_VER" != "1" ]; then
   echo "── línea base del tronco"
-  FALLAS_BASE="$(fallas_del_tronco || true)"
+  CAPTURA_BASE="$(fallas_del_tronco)" || {
+    echo "✗ no se pudo establecer la línea base en checkout limpio; no se integra" >&2
+    exit 1
+  }
+  FALLAS_BASE="$(printf '%s\n' "$CAPTURA_BASE" | grep -v '^__SUITE_LIMPIA_ROJA=' || true)"
   if [ -z "$FALLAS_BASE" ]; then
     echo "  ✓ el tronco está verde: lo que rompa de acá en más es del merge"
   else
@@ -138,7 +204,13 @@ for id in "${CANDIDATAS[@]}"; do
 
   # El gate del tronco, después de cada merge. Diez merges juntos y un tronco rojo no
   # dicen cuál lo rompió.
-  FALLAS_AHORA="$(fallas_del_tronco || true)"
+  CAPTURA_AHORA="$(fallas_del_tronco)" || {
+    echo "✗ no se pudo juzgar el merge en checkout limpio; se revierte" >&2
+    git -C "$RAIZ" reset --hard HEAD~1 >/dev/null 2>&1
+    exit 1
+  }
+  RC_SUITE_LIMPIA="$(printf '%s\n' "$CAPTURA_AHORA" | sed -n 's/^__SUITE_LIMPIA_ROJA=//p')"
+  FALLAS_AHORA="$(printf '%s\n' "$CAPTURA_AHORA" | grep -v '^__SUITE_LIMPIA_ROJA=' || true)"
   NUEVAS_FALLAS="$(comm -13 <(echo "$FALLAS_BASE") <(echo "$FALLAS_AHORA") | grep . || true)"
   if [ -z "$NUEVAS_FALLAS" ]; then
     if [ -z "$FALLAS_AHORA" ]; then testigo="✓ tronco verde después de $id"
@@ -149,11 +221,30 @@ for id in "${CANDIDATAS[@]}"; do
     marcar_hecha_y_limpiar "$id" "$rama"
     integradas+=("$id")
   else
+    SUITE_SUCIA="$( cd "$BASE" && bash scripts/correr-suite.sh 2>&1 )"
+    RC_SUITE_SUCIA=$?
+    if [ "$RC_SUITE_SUCIA" -eq 0 ] && [ "$RC_SUITE_LIMPIA" = "1" ]; then
+      echo "  ⚠ discrepancia de integración: suite sucia=verde; checkout limpio=rojo"
+      RESIDUOS="$(git -C "$RAIZ" ls-files --others --ignored --exclude-standard -- "$PROYECTO" 2>/dev/null | grep . || true)"
+      CANT_RESIDUOS="$(printf '%s\n' "$RESIDUOS" | grep -c . || true)"
+      if [ "$CANT_RESIDUOS" = "1" ]; then
+        echo "     único archivo no versionado candidato: $RESIDUOS"
+      elif [ "$CANT_RESIDUOS" -gt 1 ]; then
+        echo "     hay varios archivos no versionados; no se atribuye la diferencia a uno solo:"
+        printf '%s\n' "$RESIDUOS" | sed -n '1,10{s/^/       /;p;}'
+      else
+        echo "     no pude identificar qué archivo no versionado explica la diferencia"
+      fi
+    fi
     # Una sola repetición, y no para "darle otra chance": para distinguir una falla real de
     # un test inestable. Medido en Google: el 84% de las transiciones pasa→falla son flaky.
     # Si las dos corridas no coinciden, el problema es el test y lo decide una persona:
     # aceptar el verde del segundo intento es exactamente cómo la inestabilidad tapa fallas.
-    FALLAS_REPETIR="$(fallas_del_tronco || true)"
+    CAPTURA_REPETIR="$(fallas_del_tronco)" || {
+      echo "✗ no se pudo repetir el juicio en checkout limpio; el merge queda hecho y se para acá"
+      exit 1
+    }
+    FALLAS_REPETIR="$(printf '%s\n' "$CAPTURA_REPETIR" | grep -v '^__SUITE_LIMPIA_ROJA=' || true)"
     if [ -z "$(comm -13 <(echo "$FALLAS_BASE") <(echo "$FALLAS_REPETIR") | grep . || true)" ]; then
       echo "  ⚠ $id: la segunda corrida no repite las fallas de la primera. Hay un test inestable."
       echo "     No se acepta ni se descarta: arreglá el test. El merge queda hecho y se para acá."

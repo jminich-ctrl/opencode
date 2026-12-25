@@ -77,7 +77,8 @@ for f in filas:
 #
 # La lista de marcas es una ENUMERACIÓN, que es la forma que envejece callando, así que hay
 # un test que la cruza contra los mensajes que los gates imprimen de verdad.
-MARCAS_INVALIDO = ("corredor", "no corrió ningún test")
+# «no aprobó ningún test»: la suite reservada la escribe el método, no el modelo (2026-12-25).
+MARCAS_INVALIDO = ("corredor", "no corrió ningún test", "no aprobó ningún test")
 
 
 def invalido(f):

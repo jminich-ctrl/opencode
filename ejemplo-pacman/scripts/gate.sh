@@ -1378,10 +1378,67 @@ if [ -z "${TAREA:-}" ]; then
     # `correr-suite.sh` ya tenía exactamente esta guarda —«Ran 0 tests» es código 2— y este
     # paso no la usaba porque invoca al corredor directo: el arreglo vivía en un hermano y no
     # en el otro, que es la familia dominante de este repo.
+    # Y sin los SALTEADOS: «Ran 1 test … OK (skipped=1)» no ejecutó ninguna aserción, y contarlo
+    # como corrido era el mismo verde sobre nada por otra puerta (revisión G2 de Codex,
+    # 2026-12-25). pytest ya no los cuenta: su «N passed» es sólo de los que pasaron.
+    suite_unittest_reservada() {
+      # El resumen de unittest mezcla dos unidades: `Ran N` cuenta métodos y `skipped=N`
+      # también cuenta subtests. El resultado estructurado evita restarlos como si fueran lo
+      # mismo y marca si alguna aserción llegó a aprobar.
+      PYTHONPATH="$PWD" "$PY_PROYECTO" - "$1" 2>&1 <<'PYRESERVADA'
+import sys
+import unittest
+
+
+class Resultado(unittest.TextTestResult):
+    """Cuenta ejecuciones completas y aserciones aprobadas, incluidos subtests."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.hubo_aprobado = False
+        self.omitidos_completos = 0
+
+    def addSuccess(self, test):
+        """Cuenta un método completo aprobado."""
+        self.hubo_aprobado = True
+        super().addSuccess(test)
+
+    def addSubTest(self, test, subtest, err):
+        """Cuenta un subtest aprobado y deja aparte los omitidos."""
+        if err is None:
+            self.hubo_aprobado = True
+        super().addSubTest(test, subtest, err)
+
+    def addSkip(self, test, reason):
+        """Cuenta como no ejecutado solo el método completo omitido."""
+        if not hasattr(test, "test_case"):
+            self.omitidos_completos += 1
+        super().addSkip(test, reason)
+
+
+carpeta = sys.argv[1]
+suite = unittest.defaultTestLoader.discover(carpeta, top_level_dir=carpeta)
+resultado = unittest.TextTestRunner(verbosity=1, resultclass=Resultado).run(suite)
+print(f"CASOS_EJECUTADOS={resultado.testsRun - resultado.omitidos_completos}")
+print(f"HUBO_APROBADO={int(resultado.hubo_aprobado)}")
+raise SystemExit(0 if resultado.wasSuccessful() else 1)
+PYRESERVADA
+    }
     corridos_de() {
+      local n
+      n="$(printf '%s\n' "$1" | sed -n 's/^CASOS_EJECUTADOS=\([0-9]\{1,\}\)$/\1/p' | head -1)"
+      [ -n "$n" ] && { echo "$n"; return; }
       printf '%s\n' "$1" \
-        | sed -n -e 's/^Ran \([0-9]\{1,\}\) test.*/\1/p' \
-                 -e 's/.*[^0-9]\([0-9]\{1,\}\) passed.*/\1/p' \
+        | sed -n -e 's/.*[^0-9]\([0-9]\{1,\}\) passed.*/\1/p' \
+                 -e 's/^\([0-9]\{1,\}\) passed.*/\1/p' \
+        | head -1
+    }
+    aprobados_de() {
+      local n
+      n="$(printf '%s\n' "$1" | sed -n 's/^HUBO_APROBADO=\([01]\)$/\1/p' | head -1)"
+      [ -n "$n" ] && { echo "$n"; return; }
+      printf '%s\n' "$1" \
+        | sed -n -e 's/.*[^0-9]\([0-9]\{1,\}\) passed.*/\1/p' \
                  -e 's/^\([0-9]\{1,\}\) passed.*/\1/p' \
         | head -1
     }
@@ -1396,10 +1453,15 @@ if [ -z "${TAREA:-}" ]; then
     }
     N_RES="$(ls "$RESERVADOS"/test_*.py 2>/dev/null | grep -c . || true)"
     if [ "${N_RES:-0}" -gt 0 ]; then
-      if OUT="$(PYTHONPATH="$PWD" "$PY_PROYECTO" -m unittest discover -s "$RESERVADOS" -t "$RESERVADOS" -q 2>&1)"; then
+      if OUT="$(suite_unittest_reservada "$RESERVADOS")"; then
         if [ "$(corridos_de "$OUT")" -gt 0 ] 2>/dev/null; then
-          verde "$(echo "$OUT" | grep -E '^Ran ' | head -1) de composición"
-          testigo "$N_RES archivo(s) reservado(s) en $RESERVADOS"
+          if [ "$(aprobados_de "$OUT")" -gt 0 ] 2>/dev/null; then
+            verde "$(echo "$OUT" | grep -E '^Ran ' | head -1) de composición"
+            testigo "$N_RES archivo(s) reservado(s) en $RESERVADOS"
+          else
+            rojo "la suite reservada no aprobó ningún test"
+            echo "$OUT" | tail -15 | sed 's/^/     /'
+          fi
         else
           nada_corrio
         fi

@@ -14,8 +14,11 @@ import unittest
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLANTILLA = os.path.join(RAIZ, "plantillas", "gate.sh")
-COPIAS = [os.path.join(RAIZ, "ejemplo-clasificados", "scripts", "gate.sh"),
-          os.path.join(RAIZ, "ejemplo-pacman", "scripts", "gate.sh")]
+# Descubiertas, no listadas: una copia nueva quedaba fuera de la regla sin que nada lo dijera
+# (revisión G2 de Codex, 2026-12-25). Toda copia del repo es un `<dir>/scripts/gate.sh`.
+import glob
+COPIAS = sorted(p for p in glob.glob(os.path.join(RAIZ, "*", "scripts", "gate.sh"))
+                if os.path.realpath(p) != os.path.realpath(PLANTILLA))
 
 
 def logica(texto):
@@ -73,6 +76,11 @@ class TestCopiasDelGate(unittest.TestCase):
     def leer(self, ruta):
         with open(ruta, encoding="utf-8") as f:
             return f.read()
+
+    def test_las_copias_se_descubren(self):
+        """Si el descubrimiento no encuentra ninguna, los tests de copias pasan sobre nada."""
+        self.assertGreaterEqual(len(COPIAS), 2, COPIAS)
+        self.assertNotIn(os.path.realpath(PLANTILLA), [os.path.realpath(c) for c in COPIAS])
 
     def test_las_copias_reales_cumplen(self):
         """[C1][C2][C3] Cada copia = la plantilla, salvo sus bloques declarados."""

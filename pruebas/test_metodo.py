@@ -4325,6 +4325,46 @@ class TestUnTestQueFallaSinMutarNoPideMutantes(unittest.TestCase):
         self.assertNotIn("NO EJECUTA", salida, salida)
 
 
+class TestElContratoQueNoSePudoCruzarNoSeAcepta(unittest.TestCase):
+    """Revisión G2 de Codex, 2026-12-25: `_contrato.py` con 2 imprimía ⊘ sin sumar a `fallos`, y
+    el test se aceptaba con el cruce sin hacer. La regla del script es que un chequeo que no pudo
+    ejecutarse da rojo. Mismo andamio que el 4 de `mutar.py`: copia del método con enlaces y el
+    productor reemplazado; el control es el mismo método con el productor de verdad."""
+
+    IMPL = TestElReintentoDeTestsConvergeConLaMutacion.IMPL
+    TEST = TestElReintentoDeTestsConvergeConLaMutacion.TEST
+
+    def correr_con(self, contrato):
+        falso = pathlib.Path(tempfile.mkdtemp(prefix="metodo-falso-")).resolve()
+        self.addCleanup(tirar_dir, falso)
+        for f in RAIZ.iterdir():
+            if f.name not in ("scripts", ".git"):
+                (falso / f.name).symlink_to(f)
+        (falso / "scripts").mkdir()
+        for f in SCRIPTS.iterdir():
+            if f.name != "_contrato.py" or contrato is None:
+                (falso / "scripts" / f.name).symlink_to(f)
+        if contrato is not None:
+            (falso / "scripts" / "_contrato.py").write_text(contrato)
+        d = TestElRojoQueElAcusadoNoPodiaLeer.proyecto(self)
+        bin_ = TestElReintentoDeTestsConvergeConLaMutacion.agente(self, d)
+        prompts, inicial = d.parent / "prompts.txt", d.parent / "inicial.txt"
+        r = correr(f'PATH="{bin_}:$PATH" PROMPTS="{prompts}" INICIAL="{inicial}" PROYECTO=. '
+                   f'LIMITE_AGENTE=60 REINTENTOS_TESTS=1 AGENTES="{falso}" '
+                   f'AUTOR_TESTS=chico bash "{falso}/scripts/escribir-tests.sh" T01b', d)
+        return r.stdout + r.stderr
+
+    def test_un_cruce_que_no_pudo_hacerse_es_rojo(self):
+        salida = self.correr_con(
+            "print('  ⊘ no pude leer las columnas del esquema')\nraise SystemExit(2)\n")
+        self.assertRegex(salida, r"✗ no pude cruzar el contrato del test .*\(rc=2\)", salida)
+        self.assertNotIn("aceptado y copiado", salida)
+
+    def test_el_control_con_el_productor_de_verdad_no_cae_ahi(self):
+        salida = self.correr_con(None)
+        self.assertNotIn("no pude cruzar el contrato", salida, salida)
+
+
 class TestLaLecturaFueraDelWorktreeEsUnIntentoFallido(unittest.TestCase):
     """T34. En la tanda 5 del banco (T04, 2026-12-05) 6 de 9 corridas de tres modelos de
     NVIDIA murieron porque el agente quiso leer fuera de su worktree —el método que lo juzga,
@@ -6462,6 +6502,70 @@ class TestUnTestDeclaradoYAusenteNoEsUnTestQuePasa(CasoBase):
                 i, j = s.index("RUTA_DECLARADA="), s.index('case "$RC" in')
                 self.assertLess(i, j, "el chequeo va ANTES del case: con la suite en verde, "
                                       "el caso 0 pasaba sin mirar el test declarado")
+
+
+class TestLaIntegracionJuzgaElCheckoutLimpio(unittest.TestCase):
+    """La integración no puede tomar como verdad un archivo ignorado que quedó en el tronco.
+
+    El fixture hace que la implementación incompleta pase sólo con ese residuo. La suite se
+    ejecuta en la integración real para distinguir el estado sucio del checkout versionado.
+    """
+
+    def preparar(self, implementacion_correcta, con_residuo):
+        p = Proyecto()
+        self.addCleanup(p.tirar)
+        p.implementar()
+        p.git("add -A"); p.git("commit -qm 'implementación base'")
+        (p.repo / ".gitignore").write_text((p.repo / ".gitignore").read_text()
+                                                + "residuo.sqlite3\n")
+        p.git("add .gitignore"); p.git("commit -qm 'ignorar estado local'")
+        tronco = p.git("branch --show-current").stdout.strip()
+        p.git("switch -qc tarea/T01")
+        if implementacion_correcta:
+            p.implementar()
+        else:
+            p.implementar(
+                "from pathlib import Path\n\n"
+                "def f():\n"
+                "    return 42 if Path('residuo.sqlite3').exists() else 0\n")
+        (p.dir / "tests" / "test_integracion.py").write_text(
+            "import unittest\nfrom src.cosa import f\n\n"
+            "class TestIntegracion(unittest.TestCase):\n"
+            "    def test_funciona(self):\n        self.assertEqual(f(), 42)\n")
+        p.git("add -A")
+        p.git("commit -qm 'implementar tarea'")
+        p.git(f"switch -q {tronco}")
+        if con_residuo:
+            (p.dir / "residuo.sqlite3").write_text("estado heredado\n")
+        log = p.repo.parent / "trabajo-T01"
+        if log.exists():
+            tirar_dir(log)
+        log.mkdir()
+        self.addCleanup(tirar_dir, log)
+        (log / ".tarea.log").write_text("=== gate ===\nGATE VERDE\n=== rc=0\n=== fin T01\n")
+        self.assertEqual(p.git("status --porcelain").stdout.strip(), "",
+                         f"el fixture tiene que llegar con el tronco limpio: "
+                         f"{p.git('status --porcelain').stdout}")
+        return p
+
+    def integrar(self, p):
+        return correr(f'bash "{SCRIPTS / "integrar.sh"}" T01', p.dir)
+
+    def test_la_omision_que_solo_pasa_con_residuo_se_rechaza(self):
+        p = self.preparar(implementacion_correcta=False, con_residuo=True)
+        r = self.integrar(p)
+        self.assertNotEqual(r.returncode, 0,
+                            f"la omisión pasó porque la suite leyó el residuo ignorado:\n{r.stdout}")
+        self.assertIn("checkout limpio", (r.stdout + r.stderr).lower(),
+                      f"el diagnóstico tiene que distinguir la evaluación limpia:\n{r.stdout}")
+        self.assertIn("residuo.sqlite3", r.stdout + r.stderr,
+                      f"tiene que nombrar el residuo que explica la diferencia:\n{r.stdout}")
+
+    def test_la_implementacion_correcta_sin_residuos_sigue_integrando(self):
+        """Control discriminante: no alcanza con hacer fallar toda integración."""
+        p = self.preparar(implementacion_correcta=True, con_residuo=False)
+        r = self.integrar(p)
+        self.assertEqual(r.returncode, 0, f"el control correcto quedó rechazado:\n{r.stdout}{r.stderr}")
 
 
 class TestEditarUnScriptEnCursoNoPuedeQuedarCallado(unittest.TestCase):
@@ -11064,6 +11168,53 @@ class TestElPaso6NoLlamaVerdeAHaberCorridoCero(CasoBase):
             "import unittest\n\n\nclass TestComposicion(unittest.TestCase):\n"
             "    def test_invariante(self):\n        self.assertEqual(1, 2)\n")
         self.assertIn("✗", tramo, f"una suite reservada que falla tiene que dar ROJO:\n{tramo}")
+
+    def test_un_subtest_omitido_no_descuenta_otro_subtest_ejecutado(self):
+        """`skipped=N` cuenta también subtests, pero `Ran N test` cuenta métodos completos."""
+        tramo, junto = self.paso6(
+            "import unittest\n\n\nclass TestComposicion(unittest.TestCase):\n"
+            "    def test_mixto(self):\n"
+            "        with self.subTest(caso='ejecutado'):\n"
+            "            self.assertEqual(2 + 2, 4)\n"
+            "        with self.subTest(caso='omitido'):\n"
+            "            self.skipTest('no aplica este subcaso')\n")
+        self.assertIn("✓", tramo,
+                      f"la aserción del subtest ejecutado no puede desaparecer del conteo:\n{tramo}")
+
+    def test_un_caso_completo_omitido_sigue_sin_contar(self):
+        """Un método entero omitido no puede hacer pasar una suite sin aserciones ejecutadas."""
+        tramo, junto = self.paso6(
+            "import unittest\n\n\nclass TestComposicion(unittest.TestCase):\n"
+            "    @unittest.skip('no aplica este caso')\n"
+            "    def test_omitido(self):\n        self.fail('no debe correr')\n")
+        self.assertIn("Ran 1 test", junto, junto[-900:])
+        self.assertIn("skipped=1", junto, junto[-900:])
+        self.assertNotIn("✓", tramo, f"un caso enteramente omitido no verifica nada:\n{tramo}")
+        self.assertIn("⊘", tramo, f"la causa es que el corredor no ejecutó aserciones:\n{tramo}")
+
+    def test_una_suite_solo_con_fallas_esperadas_no_da_verde(self):
+        """El código 0 de unittest no alcanza si todos los casos son expectedFailure."""
+        tramo, junto = self.paso6(
+            "import unittest\n\n\nclass TestComposicion(unittest.TestCase):\n"
+            "    @unittest.expectedFailure\n"
+            "    def test_invariante(self):\n        self.assertEqual(1, 2)\n")
+        self.assertNotIn("✓", tramo,
+                         f"un fallo esperado no aprobó ninguna aserción:\n{tramo}")
+        self.assertIn("✗", tramo,
+                      f"la suite reservada no puede autorizar con cero casos aprobados:\n{tramo}")
+
+    def test_un_metodo_con_todos_los_subtests_omitidos_no_da_verde(self):
+        """Un método ejecutado no prueba nada si todos sus subtests se saltearon."""
+        tramo, junto = self.paso6(
+            "import unittest\n\n\nclass TestComposicion(unittest.TestCase):\n"
+            "    def test_solo_omitidos(self):\n"
+            "        for caso in ('uno', 'dos'):\n"
+            "            with self.subTest(caso=caso):\n"
+            "                self.skipTest('no aplica')\n")
+        self.assertNotIn("✓", tramo,
+                         f"los subtests omitidos no aprobaron ninguna aserción:\n{tramo}")
+        self.assertIn("✗", tramo,
+                      f"una suite sin una sola aserción aprobada no da verde:\n{tramo}")
 
     def test_los_tres_gates_tienen_la_guarda(self):
         """El reparto. La guarda sirve de nada en la plantilla si los gates de los ejemplos

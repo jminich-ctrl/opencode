@@ -126,6 +126,21 @@ class TestSuiteReservadaSinTestsEsRoja(unittest.TestCase):
         self.assertIn(self.MOTIVO, r.stdout, r.stdout[-1500:])
         self.assertNotIn("GATE VERDE", r.stdout)
 
+    def test_una_suite_toda_salteada_tampoco_corrio(self):
+        """Revisión G2 de Codex, 2026-12-25: «Ran 1 test … OK (skipped=1)» daba verde."""
+        r = self.gate("import unittest\n\nclass TestC(unittest.TestCase):\n"
+                      "    def test_c(self):\n        self.skipTest('después')\n")
+        self.assertIn(self.MOTIVO, r.stdout, r.stdout[-1500:])
+        self.assertNotIn("de composición", r.stdout, r.stdout[-1500:])
+
+    def test_un_salteado_entre_otros_que_corren_no_la_vacia(self):
+        """El par: con un caso que corre, el salteado no convierte la suite en vacía."""
+        r = self.gate("import unittest\n\nclass TestC(unittest.TestCase):\n"
+                      "    def test_c(self):\n        self.assertTrue(True)\n"
+                      "    def test_d(self):\n        self.skipTest('después')\n")
+        self.assertNotIn("no ejecutó ni un test", r.stdout, r.stdout[-1500:])
+        self.assertIn("de composición", r.stdout, r.stdout[-1500:])
+
     def test_una_suite_que_corre_no_cae_en_ese_motivo(self):
         """El control: el rojo de arriba es por los cero tests, no por tener suite."""
         r = self.gate("import unittest\n\nclass TestC(unittest.TestCase):\n"

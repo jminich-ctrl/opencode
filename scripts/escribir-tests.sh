@@ -1128,8 +1128,11 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
     if [ "$RC_C" = "1" ]; then
       malo "el test obliga un contrato que el enunciado no declara" "$SAL_C"
       printf '%s\n' "$SAL_C" | sed 's/^  /     /'
-    elif [ "$RC_C" = "2" ]; then
-      echo "  ⊘ no pude cruzar el contrato del test contra el enunciado y el esquema"
+    elif [ "$RC_C" != "0" ]; then
+      # Rojo, no ⊘: «un chequeo que no pudo ejecutarse sigue dando rojo (rc=2)» es la regla de
+      # este script (ver `declinado`), y este caso imprimía ⊘ sin sumar a `fallos`, así que el
+      # test se aceptaba con el cruce sin hacer (revisión G2 de Codex, 2026-12-25).
+      malo "no pude cruzar el contrato del test contra el enunciado y el esquema (rc=$RC_C): sin el cruce el test no se acepta" "$SAL_C"
       printf '%s\n' "$SAL_C" | sed 's/^  /     /'
     fi
     fi
