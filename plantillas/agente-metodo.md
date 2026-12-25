@@ -42,6 +42,13 @@ encargo como supuesto, dicho así. No investigues lo que el usuario ya decidió.
 
 <Lo que NO se hace ahora.>
 
+**Interfaz:** <web | terminal | canvas | ninguna>
+
+## Cómo se tiene que ver
+
+<Sólo si tiene interfaz y el usuario dijo algo del aspecto: tono, colores, una referencia. Si no
+dijo nada, no preguntes más de una vez y borrá esta sección: el plan usa un diseño por omisión.>
+
 ## Decisiones cerradas
 
 <Lo que ya está decidido: lenguaje, dependencias, módulos si el usuario los sabe.>

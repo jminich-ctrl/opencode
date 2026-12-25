@@ -7216,6 +7216,105 @@ class TestValidarPlan(CasoBase):
         p.write_text(p.read_text().replace(fila, fila * 2))
         self.assertRojo(self.validar(), "filas repetidas")
 
+    ROLES = ("fondo", "superficie", "borde", "texto", "texto-secundario", "acento", "foco",
+             "peligro", "deshabilitado", "tipo", "espacio")
+
+    def con_interfaz(self, interfaz, diseno=None):
+        """El encargo declara la interfaz; el plan trae (o no) «## Diseño» con esos roles."""
+        (self.p.dir / "OBJETIVO.md").write_text(
+            f"# Algo\n\nUn programa.\n\n**Interfaz:** {interfaz}\n")
+        if diseno is not None:
+            p = self.p.dir / "PLAN.md"
+            lineas = "".join(f"- {r}: por omisión\n" for r in diseno)
+            p.write_text(p.read_text().rstrip("\n") + f"\n\n## Diseño\n\n{lineas}")
+
+    def test_una_interfaz_sin_diseno_en_el_plan_da_rojo(self):
+        """FORMA.md regla 17. Sin el brief en el plan, el diseño lo inventa el test de la tarea
+        de estilos: en clasificados, `#333333` y `"Arial"`, que no declara ningún contrato."""
+        self.con_interfaz("web")
+        self.assertRojo(self.validar(), "no tiene «## Diseño»")
+
+    def test_el_par_con_los_roles_declarados_valida_y_lo_dice(self):
+        self.con_interfaz("web", self.ROLES)
+        r = self.validar()
+        self.assertVerde(r)
+        self.assertIn("11 roles declarados", r.stdout, "el chequeo que pasa dice qué miró")
+
+    def test_un_rol_que_falta_se_nombra(self):
+        self.con_interfaz("terminal", [x for x in self.ROLES if x != "foco"])
+        self.assertRojo(self.validar(), "no declara foco")
+
+    def test_sin_interfaz_no_hace_falta_diseno(self):
+        self.con_interfaz("ninguna")
+        self.assertVerde(self.validar())
+
+    def test_un_encargo_que_no_declara_interfaz_es_no_verificado_y_no_pase(self):
+        """Los proyectos de antes de la regla no la traen: no se los rompe, pero el validador
+        dice que no miró, en vez de callarse como si hubiera mirado."""
+        (self.p.dir / "OBJETIVO.md").write_text("# Algo\n\nUn programa.\n")
+        r = self.validar()
+        self.assertVerde(r)
+        # Como AVISO, que el resumen cuenta: una línea suelta en la salida no la ve el que lee
+        # «sin errores de forma» y se lleva la idea de que el diseño se miró.
+        self.assertRegex(r.stdout, r"· aviso: ⊘ \S+ no declara «\*\*Interfaz:\*\*».*no verifiqué el diseño")
+
+    def test_la_plantilla_sin_completar_no_pasa_por_una_interfaz(self):
+        """`**Interfaz:** web | terminal | canvas | ninguna` es la línea de la plantilla tal cual:
+        quedó sin elegir."""
+        self.con_interfaz("web | terminal | canvas | ninguna", self.ROLES)
+        self.assertRojo(self.validar(), "va una sola")
+
+    def test_un_color_que_el_encargo_no_trae_lo_invento_el_plan(self):
+        """El defecto de T13 con otro autor: si el plan elige `#333333`, el test lo copia y ya
+        es un contrato que nadie pidió. El par: el mismo color, si lo trae el encargo, pasa."""
+        self.con_interfaz("web", self.ROLES)
+        p = self.p.dir / "PLAN.md"
+        p.write_text(p.read_text().replace("- texto: por omisión", "- texto: #333333"))
+        self.assertRojo(self.validar(), "declara #333333, que OBJETIVO.md no trae")
+        e = self.p.dir / "OBJETIVO.md"
+        e.write_text(e.read_text() + "\n## Cómo se tiene que ver\n\nTexto en #333333.\n")
+        self.assertVerde(self.validar())
+
+    def test_la_linea_con_vineta_y_comentario_cuenta_como_declarada(self):
+        """`- **Interfaz:** web (una SPA)` es la misma declaración: si cayera en ⊘ el chequeo
+        se apagaría con cualquier desvío de la plantilla."""
+        (self.p.dir / "OBJETIVO.md").write_text("# Algo\n\n- **Interfaz:** web (una SPA)\n")
+        self.assertRojo(self.validar(), "no tiene «## Diseño»")
+
+    def test_sin_encargo_el_diseno_no_se_verifico(self):
+        (self.p.dir / "OBJETIVO.md").unlink(missing_ok=True)
+        r = self.validar()
+        self.assertRegex(r.stdout, r"· aviso: ⊘ no encontré el encargo")
+
+    def test_un_rol_sin_valor_no_esta_declarado(self):
+        self.con_interfaz("canvas", self.ROLES)
+        p = self.p.dir / "PLAN.md"
+        p.write_text(p.read_text().replace("- foco: por omisión", "- **foco**:"))
+        self.assertRojo(self.validar(), "declara foco sin valor")
+
+    def test_lo_por_omision_que_no_se_anota_en_decisiones_abiertas_avisa(self):
+        """El par: el mismo plan con la decisión anotada no avisa."""
+        self.con_interfaz("web", self.ROLES)
+        p = self.p.dir / "PLAN.md"
+        self.assertNotIn("## Decisiones abiertas", p.read_text(), "el andamio cambió: el par no mide")
+        self.assertIn("Decisiones abiertas» no lo anota", self.validar().stdout)
+        p.write_text(p.read_text() + "\n## Decisiones abiertas\n\n- El diseño queda por omisión.\n")
+        self.assertNotIn("Decisiones abiertas» no lo anota", self.validar().stdout)
+
+    def test_los_roles_son_los_mismos_en_el_validador_forma_y_la_plantilla(self):
+        """La lista vive en `validar-plan.py`; FORMA.md la explica y la plantilla la trae. Tres
+        copias del mismo juicio derivan si nadie las cruza."""
+        codigo = (SCRIPTS / "validar-plan.py").read_text()
+        m = re.search(r"ROLES_DE_DISENO = \(([^)]*)\)", codigo)
+        del_validador = tuple(re.findall(r'"([^"]+)"', m.group(1)))
+        self.assertEqual(self.ROLES, del_validador)
+        forma = (RAIZ / "plantillas" / "FORMA.md").read_text()
+        regla = forma[forma.index("17. **"):]
+        self.assertEqual(list(self.ROLES), re.findall(r"`([a-z-]+)`", regla)[:11])
+        plantilla = (RAIZ / "plantillas" / "PLAN.md").read_text()
+        seccion = plantilla[plantilla.index("## Diseño"):plantilla.index("## Decisiones cerradas en G0")]
+        self.assertEqual(list(self.ROLES), re.findall(r"^- ([a-z-]+):", seccion, re.M))
+
     def test_arreglar_quita_la_fila_duplicada(self):
         p = self.p.dir / "PLAN.md"
         fila = "| T01 | Una cosa | — | src/cosa.py | pendiente |\n"

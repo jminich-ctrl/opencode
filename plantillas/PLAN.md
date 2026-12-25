@@ -28,6 +28,23 @@ Esta sección es la mitad del bucle que `OBJETIVO.md` describe: el plan las abre
 las contesta en la sección «Decisiones cerradas» de `OBJETIVO.md`, y el plan se rehace con
 ellas cerradas. Es la parte del método que **no se automatiza**.
 
+## Diseño
+
+Sólo si el encargo declara una interfaz que no es `ninguna` (FORMA.md, regla 17). Un rol por
+línea; el valor sale del encargo, o es `por omisión` y va a «Decisiones abiertas».
+
+- fondo: <valor o «por omisión»>
+- superficie: <valor o «por omisión»>
+- borde: <valor o «por omisión»>
+- texto: <valor o «por omisión»>
+- texto-secundario: <valor o «por omisión»>
+- acento: <valor o «por omisión»>
+- foco: <valor o «por omisión»>
+- peligro: <valor o «por omisión»>
+- deshabilitado: <valor o «por omisión»>
+- tipo: <escala de tipo o «por omisión»>
+- espacio: <escala de espacio o «por omisión»>
+
 ## Decisiones cerradas en G0
 
 Vacío mientras el plan sea borrador. Acá baja lo que la persona cerró al firmar G0, con el

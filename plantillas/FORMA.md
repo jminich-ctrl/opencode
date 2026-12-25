@@ -97,3 +97,17 @@ bien y falló en cuatro de estas reglas, las cuatro por no tenerlas.
     de los commits de integración y de cierre, aparece todo lo de un área.
     Pocos segmentos y estables: un código por área, no por tarea. Si una tarea lo declara, lo
     declaran todas; a medias es rojo en el validador.
+
+## El diseño, si hay interfaz
+
+17. **Si el encargo declara `**Interfaz:**` web, terminal o canvas, `PLAN.md` lleva `## Diseño`**
+    con una línea por rol, `- <rol>: <valor>`, para estos once: `fondo`, `superficie`, `borde`,
+    `texto`, `texto-secundario`, `acento`, `foco`, `peligro`, `deshabilitado`, `tipo` y
+    `espacio`. El valor sale de lo que el encargo dice en «Cómo se tiene que ver»; si no dice
+    nada, es `por omisión` y lo anotás en «Decisiones abiertas»: no lo inventes. Un rol que esa
+    interfaz no tiene es `no aplica`. Un color literal (`#…`, `rgb(…)`) que el encargo no trae
+    es rojo: lo eligió el plan. Con `**Interfaz:** ninguna` la sección no va.
+    Un test de estilo verifica PROPIEDADES contra esos roles —que el texto use el rol `texto`,
+    que el par texto/fondo tenga contraste—, nunca un color, una fuente o un tamaño que el
+    plan no declare: ese valor lo inventaría el test, y obligaría a toda implementación a
+    adivinarlo.

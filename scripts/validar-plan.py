@@ -1063,6 +1063,79 @@ if vacios:
                   f"({', '.join(sorted(vacios)[:3])}{'...' if len(vacios) > 3 else ''}): el "
                   f"gate lee ese campo, conviene que diga «Ninguno» en vez de quedar vacío")
 
+# ── El diseño, si el encargo declara una interfaz (FORMA.md, regla 17)
+# Nadie decidía cómo se ve lo que el método genera, y el diseño lo inventaba el test de la
+# tarea de estilos: en clasificados, `#333333` y `"Arial"`, que ningún contrato declara
+# (experimentos/preregistro-diseno-visual.md). El plan lo declara por ROLES, una vez, y los
+# tests verifican contra eso. La lista vive acá y la cruzan FORMA.md y la plantilla del plan.
+ROLES_DE_DISENO = ("fondo", "superficie", "borde", "texto", "texto-secundario", "acento",
+                   "foco", "peligro", "deshabilitado", "tipo", "espacio")
+INTERFACES = ("web", "terminal", "canvas", "ninguna")
+_encargo = RAIZ / os.environ.get("ENCARGO", "OBJETIVO.md")
+# Un color literal: lo único de un valor de diseño que se puede rastrear sin juicio. Si el plan lo
+# declara y el encargo no lo trae, lo inventó el planificador, que es el defecto de arriba con
+# otro autor.
+COLOR_LITERAL = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|oklch)\([^)]*\)")
+_secciones_diseno = re.findall(r"^#{2,3}[ \t]*Diseño\b[^\n]*(?:\n|\Z)(.*?)(?=^#{1,3}[ \t]|\Z)",
+                               texto, re.M | re.S | re.I)
+if not _encargo.is_file():
+    avisos.append(f"⊘ no encontré el encargo {_encargo.name}: no verifiqué el diseño del plan "
+                  f"(FORMA.md, regla 17)")
+else:
+    _texto_encargo = _encargo.read_text()
+    _decl = re.findall(r"^[ \t]*(?:[-*][ \t]+)?\*\*Interfaz:\*\*[ \t]*(.*?)[ \t\r]*$",
+                       _texto_encargo, re.M)
+    _valor = _decl[0].strip("` .") .lower() if len(_decl) == 1 else ""
+    _interfaz = (re.match(r"[a-zñ]+", _valor) or [""])[0]
+    if not _decl:
+        avisos.append(f"⊘ {_encargo.name} no declara «**Interfaz:**» ({', '.join(INTERFACES)}): "
+                      f"no verifiqué el diseño del plan (FORMA.md, regla 17)")
+    elif len(_decl) > 1:
+        errores.append(f"{_encargo.name} declara «**Interfaz:**» {len(_decl)} veces: va una sola "
+                       f"(FORMA.md, regla 17)")
+    elif "|" in _valor or _interfaz not in INTERFACES:
+        errores.append(f"{_encargo.name} declara «**Interfaz:** {_decl[0].strip()}»: tiene que ser "
+                       f"una de {', '.join(INTERFACES)}, elegida (FORMA.md, regla 17)")
+    elif _interfaz == "ninguna":
+        if _secciones_diseno:
+            avisos.append(f"{_encargo.name} dice «Interfaz: ninguna» y {PLAN.name} trae «## Diseño»: "
+                          f"sobra (FORMA.md, regla 17)")
+    elif not _secciones_diseno:
+        errores.append(f"{_encargo.name} declara «Interfaz: {_interfaz}» y {PLAN.name} no "
+                       f"tiene «## Diseño»: sin eso el diseño lo inventa el test de la tarea de "
+                       f"estilos. Un rol por línea —{', '.join(ROLES_DE_DISENO)}—, con el valor "
+                       f"del encargo, «por omisión» o «no aplica» (FORMA.md, regla 17)")
+    else:
+        _lineas = re.findall(r"^[ \t]*[-*][ \t]+\**`?([A-Za-zñ-]+)`?\**[ \t]*:[ \t]*(.*?)[ \t\r]*$",
+                             "\n".join(_secciones_diseno), re.M)
+        _valores = {}
+        for _r, _v in _lineas:
+            _valores.setdefault(_r.lower(), _v)
+        _faltan = [r for r in ROLES_DE_DISENO if r not in _valores]
+        _vacios = [r for r in ROLES_DE_DISENO if r in _valores and not _valores[r].strip()]
+        _en_encargo = {c.lower().replace(" ", "") for c in COLOR_LITERAL.findall(_texto_encargo)}
+        _inventados = sorted({c for v in _valores.values() for c in COLOR_LITERAL.findall(v)
+                              if c.lower().replace(" ", "") not in _en_encargo})
+        if _faltan:
+            errores.append(f"«## Diseño» de {PLAN.name} no declara {', '.join(_faltan)}: un rol por "
+                           f"línea, «- rol: valor», con el valor del encargo, «por omisión» o "
+                           f"«no aplica» (FORMA.md, regla 17)")
+        if _vacios:
+            errores.append(f"«## Diseño» de {PLAN.name} declara {', '.join(_vacios)} sin valor: va el "
+                           f"del encargo, «por omisión» o «no aplica» (FORMA.md, regla 17)")
+        if _inventados:
+            errores.append(f"«## Diseño» de {PLAN.name} declara {', '.join(_inventados)}, que "
+                           f"{_encargo.name} no trae: el valor sale del encargo o es «por "
+                           f"omisión», no lo elige el plan (FORMA.md, regla 17)")
+        if not (_faltan or _vacios or _inventados):
+            print(f"  · diseño: {len(ROLES_DE_DISENO)} roles declarados para interfaz {_interfaz}")
+            _por_omision = [r for r in ROLES_DE_DISENO if "omisi" in _valores[r].lower()]
+            _abiertas = re.search(r"^## Decisiones abiertas[^\n]*\n(.*?)(?=^## |\Z)", texto, re.M | re.S)
+            if _por_omision and not (_abiertas and re.search(r"diseño", _abiertas.group(1), re.I)):
+                avisos.append(f"«## Diseño» deja {len(_por_omision)} rol(es) por omisión y «Decisiones "
+                              f"abiertas» no lo anota: quien cierra el plan no se entera de que "
+                              f"el aspecto no lo decidió nadie (FORMA.md, regla 17)")
+
 for e in errores:
     print(f"  ✗ {e}")
 for a in avisos:

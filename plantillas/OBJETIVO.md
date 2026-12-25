@@ -32,6 +32,12 @@ mirar el repo.
 - <la restricción que si se rompe hay que rehacer todo>
 - <lo que no se sube si no se puede revertir>
 
+**Interfaz:** web | terminal | canvas | ninguna
+
+Si tiene interfaz y te importa cómo se ve, decilo en una sección «## Cómo se tiene que ver»:
+sobrio, colorido, oscuro, como tal sitio, los colores de la marca. Si no decís nada, el plan
+usa un diseño por omisión y lo anota como decisión abierta.
+
 ## Lo que ya está
 
 Lo que el planificador se va a encontrar: estructura de carpetas, servicios instalados,
