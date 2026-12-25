@@ -1643,6 +1643,11 @@ firma_mutantes() {
 # enunciado) y el único rojo del gate fue la mutación. Si la base se movió, el parche se
 # escribió contra otro contrato y se arranca de cero.
 #
+# Al lado del parche, en `<ruta>.mutantes`, los mutantes que ese gate dejó vivos (una línea por
+# mutante, de `firma_mutantes`). Medido el 2026-12-25 en un examen de lectura a los modelos reales:
+# el pedido del reintento decía «el gate sólo encontró mutantes vivos» sin decir cuáles, y pedido
+# que nombrara una, el ejecutor inventó una línea «Sobra» del enunciado (2 de 2).
+#
 # Y si el intento anterior NO califica, el último intento CONSERVADO que sí (3er argumento: el
 # id de la tarea). Medido el 2026-12-25 en T04 de clasificados-v2: dos intentos llegaron a
 # «sólo sobreviven mutantes»; el tercero, reanudado sobre ellos, rompió un test y dejó un
@@ -1659,6 +1664,7 @@ parche_reanudable() {
     if [ -n "$base" ] && [ "$base" = "$actual" ]; then
       tmp="$(mktemp)" || return 1
       if parche_del_worktree "$wt" > "$tmp" && [ -s "$tmp" ]; then
+        firma_mutantes "$wt/.tarea.log" > "$tmp.mutantes"
         printf '%s\n' "$tmp"
         return 0
       fi
@@ -1684,7 +1690,7 @@ parche_reanudable() {
     [ "${#base}" -ge 7 ] || continue
     case "$actual" in "$base"*) ;; *) continue ;; esac
     tmp="$(mktemp)" || return 1
-    cp "$dir/parche-$ts.diff" "$tmp" && { printf '%s\n' "$tmp"; return 0; }
+    cp "$dir/parche-$ts.diff" "$tmp" && { firma_mutantes "$log" > "$tmp.mutantes"; printf '%s\n' "$tmp"; return 0; }
     rm -f "$tmp"
     return 1
   done

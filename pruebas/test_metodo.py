@@ -4776,6 +4776,52 @@ class TestElReintentoReanudaCuandoSoloFallaLaMutacion(CasoBase):
         self.addCleanup(lambda: pathlib.Path(ruta).unlink(missing_ok=True))
         self.assertEqual("el parche bueno\n", pathlib.Path(ruta).read_text())
 
+    def test_el_intento_guardado_trae_sus_mutantes(self):
+        padre = pathlib.Path(tempfile.mkdtemp(prefix="prueba-reanudar-mut-")).resolve()
+        self.addCleanup(tirar_dir, padre)
+        raiz = padre / "repo"; raiz.mkdir()
+        correr("git init -q && git -c user.email=a@b -c user.name=c commit -q --allow-empty -m base", raiz)
+        sha = correr("git rev-parse HEAD", raiz).stdout.strip()
+        fall = padre / "fallidos-T01"; fall.mkdir()
+        gate = self.GATE_SOLO_MUTACION.replace(
+            "=== gate ===\n", f"=== gate ===\nbase del diff: {sha[:12]} — fijada por el runner\n", 1).replace(
+            "verifica su comportamiento\n",
+            "verifica su comportamiento\n          → src/cosa.py:7  [borrar la sentencia]   self.send_header(\"X\", \"y\")\n")
+        (fall / "intento-20261225T000000Z.log").write_text("=== T01\n" + gate)
+        (fall / "parche-20261225T000000Z.diff").write_text("el parche\n")
+        r = subprocess.run(
+            ["bash", "-c", f'. "{SCRIPTS}/_comun.sh" >/dev/null 2>&1; RAIZ="$R"; '
+                           f'parche_reanudable "$R/../no-hay" "$R" T01'],
+            capture_output=True, text=True, env={**os.environ, "R": str(raiz)})
+        ruta = r.stdout.strip()
+        self.assertTrue(ruta, r.stderr)
+        self.addCleanup(lambda: [pathlib.Path(x).unlink(missing_ok=True) for x in (ruta, ruta + ".mutantes")])
+        self.assertIn('self.send_header("X", "y")', pathlib.Path(ruta + ".mutantes").read_text())
+
+    def test_el_reintento_dice_que_mutantes_quedaron_vivos(self):
+        """Examen de lectura, 2026-12-25: sin la lista, el ejecutor inventó una línea «Sobra» del
+        enunciado cuando se le pidió nombrar un mutante (2 de 2)."""
+        padre, repo = self.preparar()
+        self.correr_tarea(padre, repo, "intento-1")
+        self.dejar_gate(padre, self.GATE_SOLO_MUTACION.replace(
+            "verifica su comportamiento\n",
+            "verifica su comportamiento\n          → src/cosa.py:2  [borrar la sentencia]   hilo.start()\n"))
+        self.correr_tarea(padre, repo, "intento-2", motivo="sobreviven mutantes")
+        pedido = (padre / "pedido-intento-2").read_text()
+        self.assertIn("Los mutantes que quedaron vivos", pedido)
+        self.assertIn("hilo.start()", pedido, "la sentencia del gate no llegó al ejecutor")
+        self.assertIn("src/cosa.py", pedido)
+
+    def test_sin_mutantes_nombrados_no_promete_una_lista(self):
+        """El control: un gate sin líneas «→» no produce una lista vacía en el pedido."""
+        padre, repo = self.preparar()
+        self.correr_tarea(padre, repo, "intento-1")
+        self.dejar_gate(padre, self.GATE_SOLO_MUTACION)
+        self.correr_tarea(padre, repo, "intento-2", motivo="sobreviven mutantes")
+        pedido = (padre / "pedido-intento-2").read_text()
+        self.assertIn("Tu intento anterior ya está aplicado", pedido)
+        self.assertNotIn("Los mutantes que quedaron vivos", pedido)
+
     def test_un_fallo_sin_su_cruz_no_cuenta_como_solo_mutacion(self):
         """Si el gate contó más fallos que los ✗ del paso 4b —un ⊘ que cuenta como fallo,
         por ejemplo— no se puede afirmar que el único rojo fue la mutación."""

@@ -143,11 +143,14 @@ lanzar() {
   if [ -n "$reanudar" ]; then
     if git -C "$wt" apply --binary "$reanudar" 2>/dev/null; then
       AVISO_REANUDADO="Tu intento anterior ya está aplicado en este worktree: pasó la suite y el alcance, y el gate sólo encontró mutantes vivos. Partí de ese código y no lo reescribas desde cero. "
+      if [ -s "$reanudar.mutantes" ]; then
+        AVISO_REANUDADO="${AVISO_REANUDADO}Los mutantes que quedaron vivos —sentencias que los tests ejecutan y no verifican— son éstos (archivo, cambio, sentencia; el número de línea puede haber cambiado): $(head -20 "$reanudar.mutantes" | tr '\n' ';') Para cada uno: si el contrato y las decisiones no piden esa conducta, sacala; si la piden, dejala y nombrala en tu resumen. No toques los tests. "
+      fi
       echo "  · $id: reanuda sobre el parche del intento anterior cuyo único rojo fue la mutación (misma base)"
     else
       echo "  ⊘ $id: el parche del intento anterior no se pudo aplicar: arranca de cero"
     fi
-    rm -f "$reanudar"
+    rm -f "$reanudar" "$reanudar.mutantes"
   fi
 
   # Modo manual: el método no depende de que haya una IA disponible. Preparamos el
