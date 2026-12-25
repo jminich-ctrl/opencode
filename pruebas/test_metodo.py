@@ -4325,6 +4325,46 @@ class TestUnTestQueFallaSinMutarNoPideMutantes(unittest.TestCase):
         self.assertNotIn("NO EJECUTA", salida, salida)
 
 
+class TestElContratoQueNoSePudoCruzarNoSeAcepta(unittest.TestCase):
+    """Revisión G2 de Codex, 2026-12-25: `_contrato.py` con 2 imprimía ⊘ sin sumar a `fallos`, y
+    el test se aceptaba con el cruce sin hacer. La regla del script es que un chequeo que no pudo
+    ejecutarse da rojo. Mismo andamio que el 4 de `mutar.py`: copia del método con enlaces y el
+    productor reemplazado; el control es el mismo método con el productor de verdad."""
+
+    IMPL = TestElReintentoDeTestsConvergeConLaMutacion.IMPL
+    TEST = TestElReintentoDeTestsConvergeConLaMutacion.TEST
+
+    def correr_con(self, contrato):
+        falso = pathlib.Path(tempfile.mkdtemp(prefix="metodo-falso-")).resolve()
+        self.addCleanup(tirar_dir, falso)
+        for f in RAIZ.iterdir():
+            if f.name not in ("scripts", ".git"):
+                (falso / f.name).symlink_to(f)
+        (falso / "scripts").mkdir()
+        for f in SCRIPTS.iterdir():
+            if f.name != "_contrato.py" or contrato is None:
+                (falso / "scripts" / f.name).symlink_to(f)
+        if contrato is not None:
+            (falso / "scripts" / "_contrato.py").write_text(contrato)
+        d = TestElRojoQueElAcusadoNoPodiaLeer.proyecto(self)
+        bin_ = TestElReintentoDeTestsConvergeConLaMutacion.agente(self, d)
+        prompts, inicial = d.parent / "prompts.txt", d.parent / "inicial.txt"
+        r = correr(f'PATH="{bin_}:$PATH" PROMPTS="{prompts}" INICIAL="{inicial}" PROYECTO=. '
+                   f'LIMITE_AGENTE=60 REINTENTOS_TESTS=1 AGENTES="{falso}" '
+                   f'AUTOR_TESTS=chico bash "{falso}/scripts/escribir-tests.sh" T01b', d)
+        return r.stdout + r.stderr
+
+    def test_un_cruce_que_no_pudo_hacerse_es_rojo(self):
+        salida = self.correr_con(
+            "print('  ⊘ no pude leer las columnas del esquema')\nraise SystemExit(2)\n")
+        self.assertRegex(salida, r"✗ no pude cruzar el contrato del test .*\(rc=2\)", salida)
+        self.assertNotIn("aceptado y copiado", salida)
+
+    def test_el_control_con_el_productor_de_verdad_no_cae_ahi(self):
+        salida = self.correr_con(None)
+        self.assertNotIn("no pude cruzar el contrato", salida, salida)
+
+
 class TestLaLecturaFueraDelWorktreeEsUnIntentoFallido(unittest.TestCase):
     """T34. En la tanda 5 del banco (T04, 2026-12-05) 6 de 9 corridas de tres modelos de
     NVIDIA murieron porque el agente quiso leer fuera de su worktree —el método que lo juzga,

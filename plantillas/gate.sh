@@ -1376,12 +1376,18 @@ if [ -z "${TAREA:-}" ]; then
     # `correr-suite.sh` ya tenía exactamente esta guarda —«Ran 0 tests» es código 2— y este
     # paso no la usaba porque invoca al corredor directo: el arreglo vivía en un hermano y no
     # en el otro, que es la familia dominante de este repo.
+    # Y sin los SALTEADOS: «Ran 1 test … OK (skipped=1)» no ejecutó ninguna aserción, y contarlo
+    # como corrido era el mismo verde sobre nada por otra puerta (revisión G2 de Codex,
+    # 2026-12-25). pytest ya no los cuenta: su «N passed» es sólo de los que pasaron.
     corridos_de() {
-      printf '%s\n' "$1" \
+      local n s
+      n="$(printf '%s\n' "$1" \
         | sed -n -e 's/^Ran \([0-9]\{1,\}\) test.*/\1/p' \
                  -e 's/.*[^0-9]\([0-9]\{1,\}\) passed.*/\1/p' \
                  -e 's/^\([0-9]\{1,\}\) passed.*/\1/p' \
-        | head -1
+        | head -1)"
+      s="$(printf '%s\n' "$1" | sed -n 's/.*skipped=\([0-9]\{1,\}\).*/\1/p' | tail -1)"
+      [ -n "$n" ] && echo $(( n - ${s:-0} ))
     }
     nada_corrio() {
       vacuo "la suite reservada existe ($N_RES archivo/s) y este corredor no ejecutó ni un test"
