@@ -1300,6 +1300,12 @@ if [ -n "${TAREA:-}" ] && [ "${FALLOS:-0}" = "0" ]; then
          echo "     Si mockeás lo que esta tarea define, estás reemplazando lo que vino a probar." ;;
       1) vivos "sobreviven mutantes: $CLASE_M cubre esas líneas y no verifica su comportamiento"
          printf '%s\n' "$SAL_M" | grep -E '→|lo mata ' | sed 's/^/     /' ;;
+      # El 4 no habla de los mutantes: la clase ya falla sin mutar. Si el paso 1 la dio por
+      # buena, uno de los dos miente —el test no es determinista, o el paso 1 no reconoció la
+      # falla como de esta tarea—, y cualquiera de las dos es un rojo, pero con su nombre.
+      4) rojo "$CLASE_M falla SIN mutar (al calibrar la mutación): no hay mutantes que juzgar"
+         printf '%s\n' "$SAL_M" | sed 's/^/     /'
+         echo "     Si el paso 1 la dio en verde, la falla no es determinista o no se atribuyó a esta tarea." ;;
       *) vacuo "mutar.py no pudo correr (código $RC_M)"
          printf '%s\n' "$SAL_M" | sed 's/^/     /' ;;
     esac

@@ -107,6 +107,12 @@ if [ -n "$SUCIO" ] && [ "$SOLO_VER" != "1" ]; then
   exit 1
 fi
 
+# Los jueces que corren en el proyecto son los del método que corre, no los del día en que se
+# armó el esqueleto (`jueces_al_dia`, en _comun.sh).
+if [ "$SOLO_VER" != "1" ]; then
+  jueces_al_dia "$BASE" "$AQUI/.." || exit 1
+fi
+
 # Y la forma del plan, antes de gastar una sola llamada al modelo.
 echo "══ verificando el plan antes de arrancar"
 (cd "$BASE" && PLAN=PLAN.md python3 "$AQUI/validar-plan.py") || {

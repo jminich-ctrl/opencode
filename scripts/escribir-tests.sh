@@ -1463,6 +1463,13 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
           printf '%s\n' "$SALIDA_MUT" | sed 's/^/     /'
           dim mutantes ⊘
           exigir_valor_sin_mutantes
+        elif [ "$RC_MUT" = "4" ]; then
+          # Pasó los dos primeros pasos y falla corrido otra vez, sin mutar nada: el test (o la
+          # referencia) no es determinista. No hay mutantes vivos que pedir.
+          paso mutantes
+          malo "tu test falla corrido otra vez sin cambiar nada: no es determinista (puerto, reloj, orden, un proceso que quedó vivo)" \
+               "$(printf '%s\n' "$SALIDA_MUT" | grep '^ *|' | sed 's/^ *| //' | tail -10)"
+          printf '%s\n' "$SALIDA_MUT" | sed 's/^/     /'
         else
           # El detalle sale de la MISMA corrida, así que no puede desaparecer ni contradecirla.
           SOBREVIVEN="$(printf '%s\n' "$SALIDA_MUT" | grep '→' | head -3 | tr '\n' ' ' | cut -c1-400)"

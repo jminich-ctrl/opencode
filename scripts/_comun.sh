@@ -741,6 +741,51 @@ asegurar_forma() {
   return 1
 }
 
+# Los jueces que el esqueleto copió al proyecto (`metodo`, `armar_si_falta`) los mantiene el
+# MÉTODO, pero la copia se hacía una sola vez y nunca se actualizaba. Medido el 2026-12-25 en
+# clasificados-v2, T04: el proyecto corría el `gate.sh` del día en que se armó, sin el arreglo
+# del 2026-12-23 que corre el selector de la tarea cuando la falla no se atribuye por nombre.
+# El paso 1 dio verde con la clase en rojo, la mutación la encontró roja al calibrar, y la
+# tarea llegó a punto muerto pidiéndole al arquitecto mutantes que no existían.
+#
+# Se actualiza sólo la copia que es, byte a byte, una versión ANTERIOR de la plantilla: su
+# blob está en la historia de `plantillas/<f>`. Una copia adaptada (los ejemplos marcan sus
+# bloques `DIFERENCIA`) no es ninguna versión, y no se pisa: se dice que el juez que corre no
+# es el del método. El commit lleva sólo esos archivos; lo demás del tronco no se toca.
+#   $1 = raíz del proyecto, $2 = raíz del método. Devuelve 1 sólo si no pudo commitear.
+jueces_al_dia() {
+  local proy="$1" metodo="$2" f origen destino rel blob actualizados=()
+  git -C "$metodo" rev-parse --git-dir >/dev/null 2>&1 || {
+    echo "  ⊘ el método no es un repo de git: no verifiqué si los jueces del proyecto están al día"
+    return 0; }
+  for f in gate.sh _arquitectura.py pre-deploy.sh; do
+    origen="$metodo/plantillas/$f"; destino="$proy/scripts/$f"; rel="scripts/$f"
+    [ -f "$origen" ] && [ -f "$destino" ] || continue
+    cmp -s "$origen" "$destino" && continue
+    if ! git -C "$proy" diff --quiet HEAD -- "$rel" 2>/dev/null; then
+      echo "  ⊘ $rel tiene cambios sin commitear: no lo comparo con el del método"
+      continue
+    fi
+    blob="$(git -C "$proy" hash-object "$rel")"
+    if git -C "$metodo" log --format= --raw --no-abbrev -- "plantillas/$f" 2>/dev/null \
+         | awk '{ print $4 }' | grep -qxF "$blob"; then
+      cp "$origen" "$destino" && actualizados+=("$rel")
+    else
+      echo "  ⊘ $rel no es ninguna versión de plantillas/$f: es una copia adaptada y no la piso."
+      echo "     El juez que corre en este proyecto no es el del método."
+    fi
+  done
+  [ "${#actualizados[@]}" -gt 0 ] || return 0
+  if git -C "$proy" add -- "${actualizados[@]}" && git -C "$proy" -c user.name="${GIT_AUTHOR_NAME:-metodo}" \
+       -c user.email="${GIT_AUTHOR_EMAIL:-metodo@local}" commit -q -m "Jueces del método al día (metodo)" \
+       -- "${actualizados[@]}"; then
+    echo "  ✓ jueces del método al día: ${actualizados[*]} (eran una versión vieja de la plantilla)"
+  else
+    echo "✗ actualicé ${actualizados[*]} y no pude commitearlos: el worktree de cada tarea sale de HEAD" >&2
+    return 1
+  fi
+}
+
 modelo_del_agente() {
   # El ID corto se conserva para métricas. Las sondas piden el identificador completo.
   local agente="${1:-ejecutor}" formato="${2:-id}" cfg="${CONFIG_OC:-$HOME/.config/opencode/opencode.json}"

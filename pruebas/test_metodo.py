@@ -4290,6 +4290,41 @@ class TestElReintentoDeTestsConvergeConLaMutacion(unittest.TestCase):
                         "el detalle del intento anterior puede llegar con un rojo nuevo")
 
 
+class TestUnTestQueFallaSinMutarNoPideMutantes(unittest.TestCase):
+    """El 4 de `mutar.py` del lado del arquitecto: su test pasó los dos primeros pasos y falla
+    corrido otra vez sin mutar nada. Pedirle «agregá la aserción de cada línea viva» es mandarlo
+    a buscar lo que no hay. Se lo dice como lo que es, con lo que falló. El método es una copia
+    con enlaces y un `mutar.py` que sale con 4: lo que se prueba es la lectura."""
+
+    IMPL = TestElReintentoDeTestsConvergeConLaMutacion.IMPL
+    TEST = TestElReintentoDeTestsConvergeConLaMutacion.TEST
+
+    def test_el_rojo_dice_que_no_es_determinista(self):
+        falso = pathlib.Path(tempfile.mkdtemp(prefix="metodo-falso-")).resolve()
+        self.addCleanup(tirar_dir, falso)
+        for f in RAIZ.iterdir():
+            if f.name not in ("scripts", ".git"):
+                (falso / f.name).symlink_to(f)
+        (falso / "scripts").mkdir()
+        for f in SCRIPTS.iterdir():
+            if f.name != "mutar.py":
+                (falso / "scripts" / f.name).symlink_to(f)
+        (falso / "scripts" / "mutar.py").write_text(
+            "print('  ✗ la suite ya está en rojo sin mutar: no hay contra qué comparar un mutante')\n"
+            "print('     | FAIL: test_que_se_cae_la_segunda_vez')\nraise SystemExit(4)\n")
+        d = TestElRojoQueElAcusadoNoPodiaLeer.proyecto(self)
+        bin_ = TestElReintentoDeTestsConvergeConLaMutacion.agente(self, d)
+        prompts, inicial = d.parent / "prompts.txt", d.parent / "inicial.txt"
+        r = correr(f'PATH="{bin_}:$PATH" PROMPTS="{prompts}" INICIAL="{inicial}" PROYECTO=. '
+                   f'LIMITE_AGENTE=60 REINTENTOS_TESTS=1 AGENTES="{falso}" '
+                   f'AUTOR_TESTS=chico bash "{falso}/scripts/escribir-tests.sh" T01b', d)
+        salida = r.stdout + r.stderr
+        self.assertIn("no es determinista", salida, salida)
+        self.assertIn("test_que_se_cae_la_segunda_vez", salida, "sin lo que falló no se arregla")
+        self.assertNotIn("sobreviven mutantes", salida, salida)
+        self.assertNotIn("NO EJECUTA", salida, salida)
+
+
 class TestLaLecturaFueraDelWorktreeEsUnIntentoFallido(unittest.TestCase):
     """T34. En la tanda 5 del banco (T04, 2026-12-05) 6 de 9 corridas de tres modelos de
     NVIDIA murieron porque el agente quiso leer fuera de su worktree —el método que lo juzga,
@@ -10613,6 +10648,66 @@ class TestLosDosJuecesDeG0CuentanLoMismo(unittest.TestCase):
                                  f"{consumidor} parsea la tabla por su cuenta: dos censos del "
                                  f"mismo conjunto es el defecto que esto arregla")
 
+
+
+class TestLosJuecesDelProyectoSonLosDelMetodo(CasoBase):
+    """`jueces_al_dia` (_comun.sh). El esqueleto copiaba `gate.sh` una vez y no lo volvía a
+    mirar: en clasificados-v2 T04 corrió el gate del día en que se armó el proyecto, sin un
+    arreglo de dos días después, y llegó a punto muerto por un verde falso del paso 1."""
+
+    def version_vieja(self):
+        hashes = correr("git log --format=%H -n 2 -- plantillas/gate.sh", RAIZ).stdout.split()
+        if len(hashes) < 2:
+            self.skipTest("sin historia de plantillas/gate.sh (clon superficial)")
+        return correr(f"git show {hashes[1]}:plantillas/gate.sh", RAIZ).stdout
+
+    def poner_gate(self, texto):
+        (self.p.dir / "scripts" / "gate.sh").write_text(texto)
+        self.p.git("add -A"); self.p.git('commit -qm "gate del esqueleto"')
+
+    def al_dia(self):
+        return correr(f'. "{SCRIPTS}/_comun.sh" >/dev/null 2>&1; jueces_al_dia "$PWD" "{RAIZ}"',
+                      self.p.dir)
+
+    def test_una_version_vieja_de_la_plantilla_se_actualiza_y_se_commitea(self):
+        self.poner_gate(self.version_vieja())
+        r = self.al_dia()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("jueces del método al día: scripts/gate.sh", r.stdout)
+        self.assertEqual((PLANTILLAS / "gate.sh").read_text(),
+                         (self.p.dir / "scripts" / "gate.sh").read_text())
+        tocados = self.p.git("show --name-only --format= HEAD").stdout.split()
+        self.assertEqual([t.split("/")[-2] + "/" + t.split("/")[-1] for t in tocados],
+                         ["scripts/gate.sh"], "el commit lleva sólo el juez")
+        self.assertEqual("", self.p.git("status --porcelain --untracked-files=no").stdout)
+
+    def test_el_par_una_copia_adaptada_no_se_pisa_y_se_dice(self):
+        adaptada = self.version_vieja() + "# una línea del proyecto\n"
+        self.poner_gate(adaptada)
+        r = self.al_dia()
+        self.assertIn("⊘ scripts/gate.sh no es ninguna versión", r.stdout)
+        self.assertEqual(adaptada, (self.p.dir / "scripts" / "gate.sh").read_text())
+
+    def test_un_juez_con_cambios_sin_commitear_no_se_toca(self):
+        self.poner_gate(self.version_vieja())
+        sucio = self.version_vieja() + "# a medio editar\n"
+        (self.p.dir / "scripts" / "gate.sh").write_text(sucio)
+        r = self.al_dia()
+        self.assertIn("tiene cambios sin commitear", r.stdout)
+        self.assertEqual(sucio, (self.p.dir / "scripts" / "gate.sh").read_text())
+
+    def test_el_corredor_de_etapas_lo_llama_antes_de_lanzar(self):
+        """Con el plan inválido `correr-todo.sh` sale en «verificando el plan», que va después:
+        así se ve la llamada sin lanzar ningún agente."""
+        self.poner_gate(self.version_vieja())
+        p = self.p.dir / "PLAN.md"
+        fila = "| T01 | Una cosa | — | src/cosa.py | pendiente |\n"
+        p.write_text(p.read_text().replace(fila, fila * 2))
+        self.p.git("add -A"); self.p.git('commit -qm "plan roto a propósito"')
+        r = correr(f"bash {SCRIPTS}/correr-todo.sh", self.p.dir, AUTONOMO_LOCAL="1",
+                   AGENTES=str(RAIZ))
+        self.assertIn("jueces del método al día", r.stdout + r.stderr, r.stdout + r.stderr)
+        self.assertNotEqual(r.returncode, 0)
 
 
 class TestElArquitectoTieneSusReglasDeFormaDentroDelProyecto(unittest.TestCase):
@@ -21554,6 +21649,57 @@ class TestElGateNoPreguntabaSiElTestDistingueESTAImplementacion(CasoBase):
             "    def test_tope_pasa(self):\n        self.assertEqual(tope(5), 5)\n")
         self.assertIn("4b.", r.stdout, f"el paso no corrió:\n{r.stdout}")
         self.assertIn("los mutantes de esta implementación mueren", r.stdout, f"\n{r.stdout}")
+
+    def test_una_clase_que_falla_sin_mutar_no_es_un_mutante_vivo(self):
+        """Medido el 2026-12-25 en clasificados-v2, T04: la clase fallaba al calibrar la
+        mutación, `mutar.py` salía con el mismo 1 que «sobreviven», y el gate escribió
+        «sobreviven mutantes: cubre esas líneas» sin una sola línea viva. La vuelta al
+        arquitecto le pidió mutantes que no existían hasta el punto muerto. El productor es
+        un `mutar.py` falso con el 4; lo que se prueba es que el gate lo lee."""
+        falso = pathlib.Path(tempfile.mkdtemp(prefix="metodo-falso-"))
+        try:
+            (falso / "scripts").mkdir()
+            for f in SCRIPTS.iterdir():
+                if f.is_file() and f.name != "mutar.py":
+                    (falso / "scripts" / f.name).symlink_to(f)
+            (falso / "scripts" / "mutar.py").write_text(
+                "print('  ✗ la suite ya está en rojo sin mutar: no hay contra qué comparar un mutante')\n"
+                "print('     | FAIL: test_algo')\nraise SystemExit(4)\n")
+            (self.p.dir / "tests" / "test_cosa.py").write_text(
+                "import unittest\nfrom src.cosa import f\n\n"
+                "class TestCosa(unittest.TestCase):\n"
+                "    def test_f(self):\n        self.assertEqual(f(), 42)\n")
+            self.p.git("add -A"); self.p.git('commit -qm "tests de la etapa anterior"')
+            self.p.implementar()
+            r = correr("bash scripts/gate.sh", self.p.dir, TAREA="T01", AGENTES=str(falso))
+        finally:
+            shutil.rmtree(falso, ignore_errors=True)
+        self.assertIn("4b.", r.stdout, f"el paso no corrió:\n{r.stdout}")
+        bloque = r.stdout[r.stdout.index("4b."):]
+        self.assertNotIn("sobreviven mutantes", bloque, f"\n{bloque}")
+        # Un ✗, no un ⊘: «no pude juzgar» saldría verde con un aviso, y la clase está roja.
+        self.assertRegex(bloque, r"✗ \S+ falla SIN mutar", f"\n{bloque}")
+        self.assertIn("FAIL: test_algo", bloque, "y muestra lo que falló, no sólo el titular")
+        self.assertNotEqual(r.returncode, 0, "una clase roja no es un verde")
+
+    def test_mutar_sale_con_su_propio_codigo_si_la_suite_ya_falla(self):
+        """El productor: el 4 y la cola de la salida de la suite como testigo. El par es el
+        mismo escenario con la suite verde, que no puede dar 4."""
+        (self.p.dir / "tests" / "test_cosa.py").write_text(
+            "import unittest\nfrom src.cosa import f\n\n"
+            "class TestCosa(unittest.TestCase):\n"
+            "    def test_f(self):\n        self.assertEqual(f(), 42)\n")
+        self.p.git("add -A"); self.p.git('commit -qm "tests"')
+        self.p.implementar()
+        base = dict(BASE="HEAD", CODIGO="src", ARCHIVOS="src/cosa.py\n")
+        rojo = correr(f"python3 {SCRIPTS}/mutar.py", self.p.dir,
+                      SUITE="echo 'FAIL: test_que_se_cae'; exit 1", **base)
+        self.assertEqual(rojo.returncode, 4, rojo.stdout)
+        self.assertIn("ya está en rojo", rojo.stdout)
+        self.assertIn("| FAIL: test_que_se_cae", rojo.stdout, "sin testigo no se sabe qué falló")
+        verde = correr(f"python3 {SCRIPTS}/mutar.py", self.p.dir,
+                       SUITE="python3 -m unittest discover -s tests -t . -q", **base)
+        self.assertNotEqual(verde.returncode, 4, verde.stdout)
 
     def test_una_linea_que_el_test_no_ejecuta_se_informa_como_tal(self):
         """El otro veredicto, el que se separó esta mañana: si la línea NO se ejecuta, el

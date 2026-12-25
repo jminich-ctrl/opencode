@@ -7,6 +7,11 @@ tests verifican una. Mutar contesta la pregunta por pieza.
 
   BASE=HEAD~1 python3 scripts/mutar.py        # sale 0 si todos los mutantes mueren
 
+Códigos: 0 mueren todos · 1 sobreviven · 3 sobreviven y hay líneas que la suite no ejecuta ·
+2 no se pudo decidir (nada que mutar, tope inválido) · 4 la suite ya falla SIN mutar. El 4 es
+propio porque no dice nada de los mutantes: compartía el 1 y el gate lo informaba como
+«sobreviven mutantes», sin una sola línea viva (clasificados-v2, T04, 2026-12-25).
+
 Las decisiones de diseño salen de los dos sistemas de mutación medidos a escala —el de
 Google sobre 16,9 millones de mutantes en 10 lenguajes, y el estudio de acoplamiento a
 fallas reales de FSE 2014— y no de lo que hacen las librerías de mutación de Python:
@@ -541,6 +546,9 @@ def fallas_regresion(tope):
     return {re.sub(r"^(?:FAIL|ERROR):\s*", "", l.strip()) for l in salida.splitlines() if l.strip()}
 
 
+SALIDA_BASE = [""]
+
+
 def calibrar_tope():
     """Mide la suite sin mutar y fija el tope en 10x, con un piso de 60 s.
 
@@ -550,7 +558,9 @@ def calibrar_tope():
     """
     import time
     t0 = time.monotonic()
-    ok = subprocess.run(SUITE, shell=True, capture_output=True, text=True).returncode == 0
+    corrida = subprocess.run(SUITE, shell=True, capture_output=True, text=True)
+    ok = corrida.returncode == 0
+    SALIDA_BASE[0] = (corrida.stdout or "") + (corrida.stderr or "")
     tardo = time.monotonic() - t0
     # Configurable para poder MEDIR el tope sin esperarlo: sin esto, un test del propio
     # método que verifique el timeout tarda un minuto por mutante.
@@ -681,8 +691,12 @@ def main():
     if verde == "tope":
         return 2
     if not verde:
-        print("  ✗ la suite ya está en rojo: arreglala antes de mutar")
-        return 1
+        print("  ✗ la suite ya está en rojo sin mutar: no hay contra qué comparar un mutante")
+        print(f"     suite: {SUITE}")
+        cola = [l for l in SALIDA_BASE[0].splitlines() if l.strip()][-15:]
+        for l in cola:
+            print(f"     | {l[:200]}")
+        return 4
     print(f"  · la suite sin mutar tarda {tardo:.2f}s; tope por mutante: {TOPE[0]:.0f}s")
 
     todos = []
