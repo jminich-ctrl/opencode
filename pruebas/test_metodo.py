@@ -4751,6 +4751,31 @@ class TestElReintentoReanudaCuandoSoloFallaLaMutacion(CasoBase):
         salida, inicial = self.tres_intentos(padre, repo, self.GATE_SOLO_MUTACION)
         self.assertNotIn("intento-1", inicial, f"reaplicó un parche sin base conocida:\n{salida}")
 
+    def test_el_intento_guardado_se_encuentra_aunque_la_ruta_tenga_espacios(self):
+        """Revisión G2 de Qwen: el barrido iteraba la salida de `ls` y partía la ruta."""
+        padre = pathlib.Path(tempfile.mkdtemp(prefix="prueba reanudar ")).resolve()
+        self.addCleanup(tirar_dir, padre)
+        raiz = padre / "un repo"
+        raiz.mkdir()
+        correr("git init -q && git -c user.email=a@b -c user.name=c commit -q --allow-empty -m base", raiz)
+        sha = correr("git rev-parse HEAD", raiz).stdout.strip()
+        fall = padre / "fallidos-T01"
+        fall.mkdir()
+        gate = self.GATE_SOLO_MUTACION.replace(
+            "=== gate ===\n", f"=== gate ===\nbase del diff: {sha[:12]} — fijada por el runner\n", 1)
+        (fall / "intento-20261225T000000Z.log").write_text("=== T01\n" + gate)
+        (fall / "parche-20261225T000000Z.diff").write_text("el parche bueno\n")
+        (fall / "intento-20261225T000100Z.log").write_text("=== T01\n=== gate ===\n  ✗ otra cosa\n")
+        (fall / "parche-20261225T000100Z.diff").write_text("el parche malo\n")
+        r = subprocess.run(
+            ["bash", "-c", f'. "{SCRIPTS}/_comun.sh" >/dev/null 2>&1; RAIZ="$R"; '
+                           f'parche_reanudable "$R/../no-hay-worktree" "$R" T01'],
+            capture_output=True, text=True, env={**os.environ, "R": str(raiz)})
+        ruta = r.stdout.strip()
+        self.assertTrue(ruta, f"no encontró el intento guardado:\n{r.stderr}")
+        self.addCleanup(lambda: pathlib.Path(ruta).unlink(missing_ok=True))
+        self.assertEqual("el parche bueno\n", pathlib.Path(ruta).read_text())
+
     def test_un_fallo_sin_su_cruz_no_cuenta_como_solo_mutacion(self):
         """Si el gate contó más fallos que los ✗ del paso 4b —un ⊘ que cuenta como fallo,
         por ejemplo— no se puede afirmar que el único rojo fue la mutación."""

@@ -1668,12 +1668,19 @@ parche_reanudable() {
   [ -n "$id" ] || return 1
   dir="$(carpeta_fallidos_para_leer "$id")"
   [ -d "$dir" ] || return 1
-  for log in $(ls -1 "$dir"/intento-*.log 2>/dev/null | sort -r); do
+  # El glob, no `ls`: una ruta con espacios se partía en el `for` (revisión G2 de Qwen). Ordena
+  # ascendente y el timestamp es de ancho fijo: se recorre de atrás para adelante.
+  local logs i
+  logs=("$dir"/intento-*.log)
+  for (( i = ${#logs[@]} - 1; i >= 0; i-- )); do
+    log="${logs[$i]}"
+    [ -f "$log" ] || continue
     ts="${log##*/intento-}"; ts="${ts%.log}"
     [ -s "$dir/parche-$ts.diff" ] || continue
     solo_rojo_de_mutacion "$log" || continue
-    base="$(sed 's/\x1b\[[0-9;]*m//g' "$log" | awk '$0 == "=== gate ===" { g = 1; next }
-             g && /^base del diff: [0-9a-f]+/ { b = $4 } END { print b }')"
+    base="$(awk '{ gsub(/\033\[[0-9;]*m/, "") }
+             $0 == "=== gate ===" { g = 1; next }
+             g && /^base del diff: [0-9a-f]+/ { b = $4 } END { print b }' "$log")"
     [ "${#base}" -ge 7 ] || continue
     case "$actual" in "$base"*) ;; *) continue ;; esac
     tmp="$(mktemp)" || return 1
