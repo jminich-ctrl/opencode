@@ -4701,6 +4701,56 @@ class TestElReintentoReanudaCuandoSoloFallaLaMutacion(CasoBase):
         self.correr_tarea(padre, repo, "intento-2")
         self.assertNotIn("intento-1", (padre / "inicial-intento-2").read_text())
 
+    def gate_con_base(self, repo, gate=None):
+        """La línea que el gate imprime: la base fijada por el runner en el worktree."""
+        sha = (repo.parent / "trabajo-T01" / ".base-ref").read_text().strip()[:12]
+        return (gate or self.GATE_SOLO_MUTACION).replace(
+            "=== gate ===\n", f"=== gate ===\nbase del diff: {sha} — fijada por el runner\n", 1)
+
+    def tres_intentos(self, padre, repo, gate_1, antes_del_3=None):
+        """Intento 1 con el gate que se le pase; el 2 retrocede (la mutación y además un rojo
+        de tests); el 3 es el que se mira. El conservador nombra por segundo: se espera uno."""
+        self.correr_tarea(padre, repo, "intento-1")
+        self.dejar_gate(padre, gate_1(repo) if callable(gate_1) else gate_1)
+        base = (padre / "trabajo-T01" / ".base-ref").read_text().strip()
+        time.sleep(1.1)
+        self.correr_tarea(padre, repo, "intento-2", motivo="sobreviven mutantes")
+        # El agente falso da verde, y un verde con motivo commitea su memoria en el tronco.
+        # Los intentos que esto imita fueron rojos y el tronco no se movió: se lo devuelve.
+        correr(f"git reset -q --hard {base}", repo)
+        self.dejar_gate(padre, self.gate_con_base(repo, self.GATE_SOLO_MUTACION
+                        .replace("  ✓ Ran 3 tests", "  ✗ los tests de T01 siguen fallando:")
+                        .replace("(1 fallo/s)", "(2 fallo/s)")))
+        time.sleep(1.1)
+        if antes_del_3:
+            antes_del_3()
+        r = self.correr_tarea(padre, repo, "intento-3", motivo="los tests siguen fallando")
+        return r.stdout + r.stderr, (padre / "inicial-intento-3").read_text()
+
+    def test_un_retroceso_reanuda_desde_el_ultimo_intento_solo_por_mutacion(self):
+        """T04 de clasificados-v2, 2026-12-25: el intento reanudado rompió un test, y el
+        siguiente arrancó de cero aunque el parche que sólo dejaba mutantes estaba guardado."""
+        padre, repo = self.preparar()
+        salida, inicial = self.tres_intentos(padre, repo, self.gate_con_base)
+        self.assertIn("intento-1", inicial, f"no partió del último intento bueno:\n{salida}")
+        self.assertIn("Tu intento anterior ya está aplicado",
+                      (padre / "pedido-intento-3").read_text())
+
+    def test_el_intento_guardado_con_otra_base_no_se_reaplica(self):
+        padre, repo = self.preparar()
+
+        def mover():
+            (repo / "proyecto" / "NOTA.md").write_text("la base se movió\n")
+            correr("git add -A && git -c user.email=a@b -c user.name=c commit -qm mover", repo)
+        salida, inicial = self.tres_intentos(padre, repo, self.gate_con_base, mover)
+        self.assertNotIn("intento-1", inicial, f"reaplicó un parche de otra base:\n{salida}")
+
+    def test_el_intento_guardado_sin_base_en_su_log_no_se_reaplica(self):
+        """Sin la línea «base del diff» no se puede afirmar que sea el mismo contrato."""
+        padre, repo = self.preparar()
+        salida, inicial = self.tres_intentos(padre, repo, self.GATE_SOLO_MUTACION)
+        self.assertNotIn("intento-1", inicial, f"reaplicó un parche sin base conocida:\n{salida}")
+
     def test_un_fallo_sin_su_cruz_no_cuenta_como_solo_mutacion(self):
         """Si el gate contó más fallos que los ✗ del paso 4b —un ⊘ que cuenta como fallo,
         por ejemplo— no se puede afirmar que el único rojo fue la mutación."""

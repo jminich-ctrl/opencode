@@ -53,7 +53,7 @@ lanzar() {
   # exige la misma base fijada que el HEAD de hoy. Se lee ANTES de borrar el worktree.
   local reanudar=""
   if [ -n "${MOTIVO:-}" ] && [ "${REANUDAR:-1}" = "1" ]; then
-    reanudar="$(parche_reanudable "$wt" "$RAIZ")" || reanudar=""
+    reanudar="$(parche_reanudable "$wt" "$RAIZ" "$id")" || reanudar=""
   fi
   # El transcript del intento anterior, ANTES de borrar el worktree. Es el único lugar
   # donde está escrito por qué falló. Lo agregué primero a escribir-tests.sh y no acá, y
@@ -143,7 +143,7 @@ lanzar() {
   if [ -n "$reanudar" ]; then
     if git -C "$wt" apply --binary "$reanudar" 2>/dev/null; then
       AVISO_REANUDADO="Tu intento anterior ya está aplicado en este worktree: pasó la suite y el alcance, y el gate sólo encontró mutantes vivos. Partí de ese código y no lo reescribas desde cero. "
-      echo "  · $id: reanuda sobre el parche del intento anterior (misma base; sólo había sobrevivido la mutación)"
+      echo "  · $id: reanuda sobre el parche del intento anterior cuyo único rojo fue la mutación (misma base)"
     else
       echo "  ⊘ $id: el parche del intento anterior no se pudo aplicar: arranca de cero"
     fi

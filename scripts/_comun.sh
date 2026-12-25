@@ -1642,19 +1642,46 @@ firma_mutantes() {
 # mismo problema: la base fijada del intento es el HEAD de hoy (mismos tests, mismo
 # enunciado) y el único rojo del gate fue la mutación. Si la base se movió, el parche se
 # escribió contra otro contrato y se arranca de cero.
+#
+# Y si el intento anterior NO califica, el último intento CONSERVADO que sí (3er argumento: el
+# id de la tarea). Medido el 2026-12-25 en T04 de clasificados-v2: dos intentos llegaron a
+# «sólo sobreviven mutantes»; el tercero, reanudado sobre ellos, rompió un test y dejó un
+# archivo fuera del alcance, y el cuarto arrancó de cero porque sólo se miraba el intento
+# inmediatamente anterior: el mejor parche estaba en el disco y nadie lo leyó. La guarda es la
+# misma —un gate cuyo único rojo fue la mutación, contra la misma base que el HEAD de hoy—, y
+# la base se lee del log («base del diff: <sha>»), que es lo que el gate juzgó.
 parche_reanudable() {
-  local wt="$1" raiz="$2" base actual tmp
-  [ -d "$wt" ] || return 1
-  solo_rojo_de_mutacion "$wt/.tarea.log" || return 1
-  base="$(cat "$wt/.base-ref" 2>/dev/null)"
+  local wt="$1" raiz="$2" id="${3:-}" base actual tmp dir log ts
   actual="$(git -C "$raiz" rev-parse HEAD 2>/dev/null)"
-  [ -n "$base" ] && [ "$base" = "$actual" ] || return 1
-  tmp="$(mktemp)" || return 1
-  if ! parche_del_worktree "$wt" > "$tmp" || [ ! -s "$tmp" ]; then
+  [ -n "$actual" ] || return 1
+  if [ -d "$wt" ] && solo_rojo_de_mutacion "$wt/.tarea.log"; then
+    base="$(cat "$wt/.base-ref" 2>/dev/null)"
+    if [ -n "$base" ] && [ "$base" = "$actual" ]; then
+      tmp="$(mktemp)" || return 1
+      if parche_del_worktree "$wt" > "$tmp" && [ -s "$tmp" ]; then
+        printf '%s\n' "$tmp"
+        return 0
+      fi
+      rm -f "$tmp"
+    fi
+  fi
+  [ -n "$id" ] || return 1
+  dir="$(carpeta_fallidos_para_leer "$id")"
+  [ -d "$dir" ] || return 1
+  for log in $(ls -1 "$dir"/intento-*.log 2>/dev/null | sort -r); do
+    ts="${log##*/intento-}"; ts="${ts%.log}"
+    [ -s "$dir/parche-$ts.diff" ] || continue
+    solo_rojo_de_mutacion "$log" || continue
+    base="$(sed 's/\x1b\[[0-9;]*m//g' "$log" | awk '$0 == "=== gate ===" { g = 1; next }
+             g && /^base del diff: [0-9a-f]+/ { b = $4 } END { print b }')"
+    [ "${#base}" -ge 7 ] || continue
+    case "$actual" in "$base"*) ;; *) continue ;; esac
+    tmp="$(mktemp)" || return 1
+    cp "$dir/parche-$ts.diff" "$tmp" && { printf '%s\n' "$tmp"; return 0; }
     rm -f "$tmp"
     return 1
-  fi
-  printf '%s\n' "$tmp"
+  done
+  return 1
 }
 
 # EL MISMO REANUDAR, DEL LADO DE LOS TESTS (T27).
