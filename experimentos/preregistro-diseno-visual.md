@@ -38,7 +38,7 @@ diseño fijo mejore lo que genera un modelo chico **no lo midió nadie**: es la 
   espacio en múltiplos de 4 px. La regla la verifica un test, así que también la cumple N. `scripts/tokens.py` (biblioteca estándar) emite lo que la interfaz
   declarada usa: custom properties CSS para `web`, una constante para JS o Python, pares de
   color por rol para `terminal`. Una hoja base propia, sin clases, sin dependencias.
-- **E4, el revisor.** `scripts/revisar-estilo.py` (biblioteca estándar), lista cerrada:
+- **E4, el revisor.** Un script de revisión de estilo en `scripts/` (biblioteca estándar; se escribe en E4), lista cerrada:
   (1) color literal en una hoja o atributo que no es un valor de los tokens; (2) atributo
   `style=` en el HTML; (3) `font-size` fuera de la escala; (4) contraste WCAG 2.2 AA en los
   pares de roles que el brief declara adyacentes, en los dos temas; (5) falta de
@@ -141,3 +141,15 @@ en E5; roles completos y el brief vacío con su fallback; E4 enumerado y todo co
 el método A congelado por hash; terminal fuera de la afirmación. No incorporado: validar el
 juez con pares «del tipo E6», porque no hay verdad conocida sobre cuál de dos generaciones es
 mejor; queda dicho como límite en la pregunta 1.
+
+## Enmienda del 2026-12-25 (antes de cualquier corrida de E5 o E6)
+
+- **E2 ya está en main** (e174293): la regla 17 de FORMA.md, la sección «## Diseño» del plan y
+  el chequeo de `validar-plan.py`. Es antes de la decisión de E6, así que el brazo **A** no es
+  «main el día de E6» sino el método congelado en **d5e576b** (el commit de este pre-registro,
+  sin E2). Si B no gana, E2 se revierte con el resto de B; no se queda porque ya estaba.
+- **E3 entra apagado**: `sembrar_diseno` (scripts/_comun.sh) sólo actúa con `METODO_DISENO=1`,
+  que es como se prende el brazo B. Sin la variable el método no deja nada en `diseno/`.
+- Los valores por omisión de `plantillas/diseno/tokens.json` quedan fijados con este commit y
+  su regla la verifica `scripts/tokens.py verificar` (contrastes medidos: el par más justo es
+  borde/superficie, 3,56 en claro y 3,88 en oscuro, contra un mínimo de 3).

@@ -9553,6 +9553,9 @@ class TestElGateNoCastigaNadaQueElAgenteNoHayaLeido(unittest.TestCase):
         "rompiste tests que andaban": "tests que andaban",
         "los tests que el arquitecto actualizó para": "actualizó para tu tarea",
         "el .gitignore esconde archivos que": "escondas con el .gitignore",
+        # La clase de la tarea falla corrida otra vez: la implementación no la pasa de forma
+        # estable, y eso el agente lo puede evitar (regla 3).
+        "falla SIN mutar": "el que está mal es el código",
     }
 
     def rojos_del_gate(self):
@@ -21685,7 +21688,7 @@ class TestElGateNoPreguntabaSiElTestDistingueESTAImplementacion(CasoBase):
             self.p.implementar()
             r = correr("bash scripts/gate.sh", self.p.dir, TAREA="T01", AGENTES=str(falso))
         finally:
-            shutil.rmtree(falso, ignore_errors=True)
+            tirar_dir(falso)
         self.assertIn("4b.", r.stdout, f"el paso no corrió:\n{r.stdout}")
         bloque = r.stdout[r.stdout.index("4b."):]
         self.assertNotIn("sobreviven mutantes", bloque, f"\n{bloque}")
