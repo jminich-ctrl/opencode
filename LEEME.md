@@ -83,6 +83,8 @@ plantillas/REVISION.md    checklist del gate humano
 plantillas/opencode-metodo.json  la config de OpenCode que genera `scripts/metodo`
 plantillas/agente-metodo.md  el prompt del agente «metodo», el que conversa
 plantillas/opencode-avisos.js  el plugin que pasa los hitos de la corrida a la conversación
+plantillas/diseno/tokens.json  el diseño por roles (color, tipo, espacio): la única fuente
+plantillas/diseno/base.css  la hoja base sin clases: todo valor sale de los tokens
 scripts/metodo            la puerta conversacional: abre OpenCode y lanza cada paso
 scripts/declarar-corredor.sh  el arquitecto declara el corredor del stack; el método lo verifica
 scripts/correr-tarea.sh   lanza tareas, cada una en su worktree y en paralelo
@@ -94,7 +96,7 @@ scripts/ensayo.sh         ensaya el pipeline ENTERO con un agente determinista, 
 ```
 
 > La lista tenía cinco entradas y **no incluía `gate.sh`**, que es la pieza que la idea en tres
-> líneas de arriba nombra: «la decide un comando». Son 17 plantillas, no 3.
+> líneas de arriba nombra: «la decide un comando». Son 19 plantillas, no 3.
 
 ## El ejemplo
 
