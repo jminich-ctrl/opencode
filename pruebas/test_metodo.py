@@ -6458,6 +6458,70 @@ class TestUnTestDeclaradoYAusenteNoEsUnTestQuePasa(CasoBase):
                                       "el caso 0 pasaba sin mirar el test declarado")
 
 
+class TestLaIntegracionJuzgaElCheckoutLimpio(unittest.TestCase):
+    """La integración no puede tomar como verdad un archivo ignorado que quedó en el tronco.
+
+    El fixture hace que la implementación incompleta pase sólo con ese residuo. La suite se
+    ejecuta en la integración real para distinguir el estado sucio del checkout versionado.
+    """
+
+    def preparar(self, implementacion_correcta, con_residuo):
+        p = Proyecto()
+        self.addCleanup(p.tirar)
+        p.implementar()
+        p.git("add -A"); p.git("commit -qm 'implementación base'")
+        (p.repo / ".gitignore").write_text((p.repo / ".gitignore").read_text()
+                                                + "residuo.sqlite3\n")
+        p.git("add .gitignore"); p.git("commit -qm 'ignorar estado local'")
+        tronco = p.git("branch --show-current").stdout.strip()
+        p.git("switch -qc tarea/T01")
+        if implementacion_correcta:
+            p.implementar()
+        else:
+            p.implementar(
+                "from pathlib import Path\n\n"
+                "def f():\n"
+                "    return 42 if Path('residuo.sqlite3').exists() else 0\n")
+        (p.dir / "tests" / "test_integracion.py").write_text(
+            "import unittest\nfrom src.cosa import f\n\n"
+            "class TestIntegracion(unittest.TestCase):\n"
+            "    def test_funciona(self):\n        self.assertEqual(f(), 42)\n")
+        p.git("add -A")
+        p.git("commit -qm 'implementar tarea'")
+        p.git(f"switch -q {tronco}")
+        if con_residuo:
+            (p.dir / "residuo.sqlite3").write_text("estado heredado\n")
+        log = p.repo.parent / "trabajo-T01"
+        if log.exists():
+            tirar_dir(log)
+        log.mkdir()
+        self.addCleanup(tirar_dir, log)
+        (log / ".tarea.log").write_text("=== gate ===\nGATE VERDE\n=== rc=0\n=== fin T01\n")
+        self.assertEqual(p.git("status --porcelain").stdout.strip(), "",
+                         f"el fixture tiene que llegar con el tronco limpio: "
+                         f"{p.git('status --porcelain').stdout}")
+        return p
+
+    def integrar(self, p):
+        return correr(f'bash "{SCRIPTS / "integrar.sh"}" T01', p.dir)
+
+    def test_la_omision_que_solo_pasa_con_residuo_se_rechaza(self):
+        p = self.preparar(implementacion_correcta=False, con_residuo=True)
+        r = self.integrar(p)
+        self.assertNotEqual(r.returncode, 0,
+                            f"la omisión pasó porque la suite leyó el residuo ignorado:\n{r.stdout}")
+        self.assertIn("checkout limpio", (r.stdout + r.stderr).lower(),
+                      f"el diagnóstico tiene que distinguir la evaluación limpia:\n{r.stdout}")
+        self.assertIn("residuo.sqlite3", r.stdout + r.stderr,
+                      f"tiene que nombrar el residuo que explica la diferencia:\n{r.stdout}")
+
+    def test_la_implementacion_correcta_sin_residuos_sigue_integrando(self):
+        """Control discriminante: no alcanza con hacer fallar toda integración."""
+        p = self.preparar(implementacion_correcta=True, con_residuo=False)
+        r = self.integrar(p)
+        self.assertEqual(r.returncode, 0, f"el control correcto quedó rechazado:\n{r.stdout}{r.stderr}")
+
+
 class TestEditarUnScriptEnCursoNoPuedeQuedarCallado(unittest.TestCase):
     """bash lee el script por POSICIÓN mientras ejecuta: si el archivo cambia a mitad de
     corrida, los offsets se corren y el intérprete ejecuta pedazos de otro programa. La regla
