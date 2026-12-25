@@ -1,0 +1,44 @@
+/* Hoja base del método: sin clases, sólo elementos, y todo valor sale de tokens.css (generado
+   por scripts/tokens.py). Va DESPUÉS de tokens.css. Un proyecto la extiende con sus reglas; no
+   cambia acá un color ni un tamaño: ésos se cambian en tokens.json. */
+*, *::before, *::after { box-sizing: border-box; }
+html { font-family: var(--tipo-familia); font-size: var(--tipo-0); line-height: 1.5;
+       color: var(--color-texto); background: var(--color-fondo); -webkit-text-size-adjust: 100%; }
+body { margin: 0 auto; max-width: 72ch; padding: var(--espacio-6) var(--espacio-4); }
+h1, h2, h3, h4 { line-height: 1.2; margin: var(--espacio-8) 0 var(--espacio-3); font-weight: 650; }
+h1 { font-size: var(--tipo-4); margin-top: 0; }
+h2 { font-size: var(--tipo-3); }
+h3 { font-size: var(--tipo-2); }
+h4 { font-size: var(--tipo-1); }
+p, ul, ol, dl, table, form, fieldset, pre, blockquote { margin: 0 0 var(--espacio-4); }
+small, figcaption { font-size: var(--tipo-menos1); color: var(--color-texto-secundario); }
+a { color: var(--color-acento); text-underline-offset: 0.15em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--color-foco); outline-offset: 2px; }
+hr { border: 0; border-top: 1px solid var(--color-borde); margin: var(--espacio-8) 0; }
+img, svg, video { max-width: 100%; height: auto; }
+header, nav, main, section, article, aside, footer { display: block; }
+article, aside, section > article { background: var(--color-superficie); border: 1px solid var(--color-borde);
+  border-radius: var(--espacio-2); padding: var(--espacio-4); margin: 0 0 var(--espacio-4); }
+nav ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--espacio-4); }
+label { display: block; font-weight: 600; margin: 0 0 var(--espacio-1); }
+input, select, textarea, button { font: inherit; color: inherit; }
+input:not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]), select, textarea {
+  display: block; width: 100%; padding: var(--espacio-2) var(--espacio-3); margin: 0 0 var(--espacio-4);
+  background: var(--color-fondo); border: 1px solid var(--color-borde); border-radius: var(--espacio-1); }
+textarea { min-height: calc(var(--espacio-16) * 2); resize: vertical; }
+button, input[type=submit], input[type=button] {
+  padding: var(--espacio-2) var(--espacio-4); border: 1px solid var(--color-acento); border-radius: var(--espacio-1);
+  background: var(--color-acento); color: var(--color-fondo); font-weight: 600; cursor: pointer; }
+button:hover, input[type=submit]:hover { filter: brightness(1.1); }
+:disabled, [aria-disabled=true] { color: var(--color-deshabilitado); border-color: var(--color-deshabilitado);
+  background: var(--color-superficie); cursor: not-allowed; filter: none; }
+fieldset { border: 1px solid var(--color-borde); border-radius: var(--espacio-2); padding: var(--espacio-4); }
+legend { padding: 0 var(--espacio-2); font-weight: 600; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: var(--espacio-2) var(--espacio-3); border-bottom: 1px solid var(--color-borde); }
+th { font-weight: 650; }
+code, pre, kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
+pre { background: var(--color-superficie); padding: var(--espacio-3); border-radius: var(--espacio-1); overflow-x: auto; }
+[role=alert] { color: var(--color-peligro); }
+@media (max-width: 480px) { body { padding: var(--espacio-4) var(--espacio-3); } h1 { font-size: var(--tipo-3); } }

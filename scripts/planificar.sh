@@ -652,6 +652,8 @@ fi
 # sale del subshell y el script sigue como si nada. Un guardia con el rechazo silenciado es
 # exactamente lo que este repo tiene medido nueve veces y lo que no hay que agregar.
 asegurar_forma "$BASE" || exit 1
+# El sustrato de diseño, sólo en el brazo que lo prende (METODO_DISENO=1; sembrar_diseno).
+PEDIDO_DISENO="$(ENCARGO="$ENCARGO" sembrar_diseno "$BASE" "$AQUI/..")" || exit 1
 
 while [ "$YA_VALIDA" -eq 0 ] && [ "$vuelta" -lt "$INTENTOS" ]; do
   vuelta=$((vuelta+1))
@@ -662,6 +664,8 @@ while [ "$YA_VALIDA" -eq 0 ] && [ "$vuelta" -lt "$INTENTOS" ]; do
   # la primera tarea murió en punto muerto. Con el corredor declarado (declarar-corredor.sh) se
   # le pasa su forma; validar-plan.py la hace cumplir.
   FORMA_TESTS="$(cd "$BASE" && bash scripts/correr-suite.sh --forma 2>/dev/null)" || FORMA_TESTS=""
+  [ -n "$PEDIDO_DISENO" ] && pedido="$pedido
+$PEDIDO_DISENO"
   if [ -n "$FORMA_TESTS" ]; then
     pedido="$pedido
 Los tests de este proyecto se escriben así (lo declara scripts/correr-suite.sh --forma): cada archivo de test sigue el patrón «tests=», y lo que la tarea llama «clase» es el nombre del grupo que encuentra «agrupador=». Las líneas «nota=» dicen cómo cargan los tests el código del producto.

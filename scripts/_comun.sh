@@ -791,6 +791,53 @@ jueces_al_dia() {
   fi
 }
 
+# El sustrato de diseño (E3 de experimentos/preregistro-diseno-visual.md), sólo con
+# METODO_DISENO=1: es el brazo B del A/B y no entra por omisión hasta que E6 decida. Con una
+# interfaz declarada en el encargo deja en `diseno/` la fuente (`tokens.json`, que el proyecto
+# cambia) y lo que se genera de ella para esa interfaz —web: tokens.css y base.css; canvas:
+# tokens.js; terminal: colores.py—, y lo commitea, como el esqueleto. Lo generado se rehace
+# siempre desde tokens.json: un valor no puede estar en el CSS y no en los tokens.
+#   $1 = raíz del proyecto, $2 = raíz del método. Imprime la línea para el pedido del plan.
+sembrar_diseno() {
+  local proy="$1" metodo="$2" interfaz encargo="$1/${ENCARGO:-OBJETIVO.md}" f tocados=()
+  [ "${METODO_DISENO:-}" = 1 ] || return 0
+  [ -f "$encargo" ] || return 0
+  interfaz="$(sed -n 's/^[[:blank:]]*\(- \)\{0,1\}\*\*Interfaz:\*\*[[:blank:]]*`\{0,1\}\([A-Za-zñ]*\).*/\2/p' "$encargo" | head -1 | tr 'A-Z' 'a-z')"
+  case "$interfaz" in web|canvas|terminal) ;; *) return 0 ;; esac
+  mkdir -p "$proy/diseno"
+  [ -f "$proy/diseno/tokens.json" ] || { cp "$metodo/plantillas/diseno/tokens.json" "$proy/diseno/"; tocados+=(diseno/tokens.json); }
+  if ! python3 "$metodo/scripts/tokens.py" verificar "$proy/diseno/tokens.json" >&2; then
+    echo "✗ diseno/tokens.json no cumple la regla de los tokens: no genero nada" >&2; return 1
+  fi
+  # A un temporal y después al lugar: con `>` directo, un generador que se cae deja el archivo
+  # truncado, y ese vacío se commiteaba (revisión G2 de Qwen).
+  generar() {  # <formato> <archivo>
+    local tmp; tmp="$(mktemp)"
+    if python3 "$metodo/scripts/tokens.py" "$1" "$proy/diseno/tokens.json" > "$tmp"; then
+      mv "$tmp" "$proy/$2" && tocados+=("$2")
+    else
+      rm -f "$tmp"; echo "✗ tokens.py $1 falló: no dejé $2" >&2; return 1
+    fi
+  }
+  case "$interfaz" in
+    web)      generar css diseno/tokens.css || return 1
+              [ -f "$proy/diseno/base.css" ] || { cp "$metodo/plantillas/diseno/base.css" "$proy/diseno/"; tocados+=(diseno/base.css); } ;;
+    canvas)   generar js diseno/tokens.js || return 1 ;;
+    terminal) generar python diseno/tokens.py && generar terminal diseno/colores.py || return 1 ;;
+  esac
+  git -C "$proy" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
+    echo "⊘ $proy no es un repo de git: dejé diseno/ sin commitear" >&2; return 0; }
+  git -C "$proy" add -- "${tocados[@]}" >/dev/null 2>&1
+  if ! git -C "$proy" diff --cached --quiet -- "${tocados[@]}" 2>/dev/null; then
+    git -C "$proy" -c user.name="${GIT_AUTHOR_NAME:-metodo}" -c user.email="${GIT_AUTHOR_EMAIL:-metodo@local}" \
+      commit -q -m "Diseño del método (metodo)" -- "${tocados[@]}" \
+      || { echo "✗ no pude commitear diseno/" >&2; return 1; }
+    echo "· dejé el diseño por omisión en diseno/ (${tocados[*]}) y lo commiteé" >&2
+  fi
+  local generados; generados="$(printf '%s\n' "${tocados[@]}" | grep -v '^diseno/tokens.json$' | paste -sd' ' -)"
+  printf '%s' "El diseño del proyecto ya existe en diseno/: tokens.json es la fuente, y ${generados} lo que el método armó para la interfaz ${interfaz}. En «## Diseño» cada rol es «por omisión — diseno/tokens.json» salvo que el encargo diga otra cosa, y la tarea que arma la interfaz usa esos archivos (enlazarlos o importarlos) en vez de escribir colores o tamaños: un test de estilo verifica que se usen, no un valor."
+}
+
 modelo_del_agente() {
   # El ID corto se conserva para métricas. Las sondas piden el identificador completo.
   local agente="${1:-ejecutor}" formato="${2:-id}" cfg="${CONFIG_OC:-$HOME/.config/opencode/opencode.json}"
