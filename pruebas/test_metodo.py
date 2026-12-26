@@ -607,6 +607,24 @@ class TestGate(CasoBase):
         self.assertRojo(r, "el archivo no está en el alcance", motivo="fuera del alcance")
         self.assertNotIn("Revisá el criterio de terminado", r.stdout,
                          "no hay motivo para sospechar del plan acá")
+        self.assertNotIn("lo escribió la suite", r.stdout, "lo escribió el agente, a mano")
+
+    def test_un_archivo_que_escribio_la_suite_fuera_del_alcance_se_explica(self):
+        """T04 de clasificados-v2 (2026-12-26): la implementación guardaba en el proyecto por su
+        cuenta, la suite dejó `datos/avisos.json`, y el ejecutor creyó que lo pedía el contrato."""
+        (self.p.dir / "tests" / "test_cosa.py").write_text(
+            "import unittest\nfrom src.cosa import f\n\n"
+            "class TestCosa(unittest.TestCase):\n"
+            "    def test_f(self):\n        self.assertEqual(f(), 1)\n")
+        self.p.git("add -A"); self.p.git('commit -qm "test de la tarea"')
+        (self.p.dir / ".tests-base").write_text("")
+        self.p.implementar("import pathlib\n\ndef f():\n"
+                           "    pathlib.Path('datos').mkdir(exist_ok=True)\n"
+                           "    pathlib.Path('datos/guardado.json').write_text('[]')\n"
+                           "    return 1\n")
+        r = self.p.gate("T01")
+        self.assertRojo(r, "el archivo no está en el alcance", motivo="fuera del alcance")
+        self.assertIn("lo escribió la suite al correr: datos/guardado.json", r.stdout, r.stdout)
 
     def test_infraestructura_del_runner_no_cuenta_como_fuera_de_alcance(self):
         """`.base-ref` lo escribe el runner y ponía en ROJO toda tarea."""

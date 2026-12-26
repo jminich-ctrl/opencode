@@ -307,7 +307,12 @@ fi
 #
 # Los códigos de salida son contrato: 0 verde, 1 rojo, 2 no corrió ningún test, 3 falta el
 # corredor. Los tres últimos son ROJO, y el 3 dice que el defecto es del método.
+# Lo que la suite escribe en el proyecto mientras corre (lo usa el paso 2: un archivo fuera del
+# alcance que apareció así no se escribió a mano). Sin lista: lo más nuevo que la marca.
+MARCA_SUITE="$(mktemp)"
 SALIDA="$(bash scripts/correr-suite.sh 2>&1)"; RC=$?
+ESCRITOS_SUITE="$(find . -path ./.git -prune -o -type f -newer "$MARCA_SUITE" -print 2>/dev/null | sed 's|^\./||')"
+rm -f "$MARCA_SUITE"
 
 # En modo tarea el veredicto se mide contra una LÍNEA BASE. El método es tests-first: al
 # empezar la etapa el tronco tiene los tests de todas sus tareas y la implementación de
@@ -873,6 +878,21 @@ else
         echo "     OJO: eso parece andamiaje de un test. Revisá el criterio de terminado de"
         echo "     $TAREA: si pide crear algo que el alcance no permite, la tarea se contradice"
         echo "     y el defecto es del plan. Un archivo que un test necesita lo crea el test."
+      fi
+      # Un archivo que escribió la suite no lo escribió nadie a mano. T04 de
+      # clasificados-v2 (2026-12-26): la implementación armó su propia ruta de datos en vez de usar
+      # la capa que los tests redirigen a un temporal, la suite escribió `datos/avisos.json` en el
+      # proyecto, y el ejecutor concluyó que el archivo «lo pide el contrato» y lo dejó.
+      # Sólo los que la suite del paso 1 escribió: un archivo nuevo escrito a mano también está
+      # sin versionar, y una pista que aparece siempre no es una pista.
+      SUELTOS=""
+      for f in $FUERA; do
+        printf '%s\n' "$ESCRITOS_SUITE" | grep -qxF "$f" && SUELTOS="$SUELTOS $f"
+      done
+      if [ -n "$SUELTOS" ]; then
+        echo "     lo escribió la suite al correr:$SUELTOS. Tu código guarda en el proyecto donde"
+        echo "     los tests no lo redirigen a un temporal: pasá por la capa que nombra el contrato"
+        echo "     (la que los tests redirigen), y borrá el archivo: no se entrega."
       fi
     else verde "todo dentro del alcance declarado"; fi
     # Y que lo que la tarea entrega no lo esconda el .gitignore. Un archivo ignorado no sale en
