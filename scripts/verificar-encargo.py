@@ -102,6 +102,21 @@ FALTA_HERRAMIENTA = (
 )
 
 
+def parecidos(nombre):
+    """Los comandos del PATH cuyo nombre empieza como el que falta: `python` → python3, python3.12.
+    Es la pista para corregir la prueba sin adivinar qué hay instalado."""
+    vistos = set()
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        try:
+            for f in os.listdir(d or "."):
+                if f.startswith(nombre) and f != nombre and os.access(os.path.join(d, f), os.X_OK) \
+                        and not f.endswith("-config"):
+                    vistos.add(f)
+        except OSError:
+            continue
+    return sorted(vistos, key=lambda f: (len(f), f))[:4]
+
+
 def herramientas_faltantes(salida):
     """Los comandos sueltos que la prueba llamó y esta máquina no tiene."""
     faltan = []
@@ -142,6 +157,10 @@ def calibrar():
             print("       con el producto terminado también daría rojo. Usá un comando que esté")
             print("       instalado (y el mismo en el contrato de uso del encargo); si es el")
             print("       programa mismo, llamalo por su ruta en el proyecto: nadie lo instala.")
+            for f in faltan:
+                hay = parecidos(f)
+                if hay:
+                    print(f"       En esta máquina, en lugar de `{f}`, hay: {', '.join(hay)}")
         elif r.returncode == 0 and SIN_PRODUCTO:
             malas.append(clave)
             print(f"  ✗ {nombre:12} pasa sin el producto: no distingue si el requisito anda")

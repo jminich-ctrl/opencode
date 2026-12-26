@@ -400,6 +400,9 @@ case "${1:-abrir}" in
     credencial_presente || exit 1
     ls tareas/T*.md >/dev/null 2>&1 || { echo "✗ no hay tareas: primero metodo planificar" >&2; exit 1; }
     preparar_config || exit 1
+    # Otra vez acá: un proyecto planificado antes de que existiera la calibración, o cuyas
+    # pruebas cambiaron después del plan, llegaba con horas de corrida a un rojo seguro al final.
+    calibrar_pruebas || exit 1
     en_fondo correr "bash $(printf '%q' "$AGENTES/scripts/correr-todo.sh")" ;;
   estado) estado ;;
   pruebas) armar_si_falta; calibrar_pruebas ;;

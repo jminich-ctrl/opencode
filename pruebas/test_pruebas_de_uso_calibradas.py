@@ -66,6 +66,17 @@ class TestCalibrarLasPruebasDeUso(unittest.TestCase):
         self.assertEqual(1, r.returncode, r.stdout)
         self.assertIn("llamalo por su ruta en el proyecto", r.stdout)
 
+    def test_el_rojo_dice_que_hay_instalado_en_su_lugar(self):
+        """Sin adivinar el lenguaje: lo que hay en el PATH que empieza como el que falta."""
+        bin_ = pathlib.Path(tempfile.mkdtemp(prefix="prueba-bin-"))
+        self._dirs = getattr(self, "_dirs", []) + [bin_]
+        (bin_ / f"{NO_EXISTE}9").write_text("#!/bin/sh\n"); (bin_ / f"{NO_EXISTE}9").chmod(0o755)
+        d = self.p({"anotar": f'{NO_EXISTE} prog anotar || falla "anotar"\n'})
+        r = subprocess.run([sys.executable, "-I", str(VERIFICAR), "--calibrar"], cwd=d,
+                           env={**os.environ, "BASE": str(d), "PATH": f"{bin_}:{os.environ['PATH']}"},
+                           capture_output=True, text=True, timeout=120)
+        self.assertIn(f"en lugar de `{NO_EXISTE}`, hay: {NO_EXISTE}9", r.stdout)
+
     def test_el_par_el_producto_que_falta_es_la_falla_esperada(self):
         """Un `./prog` o un `python3 prog.py` que todavía no existen son el producto, no la
         prueba: sin el producto, ésa es justo la falla que tiene que dar."""
@@ -185,6 +196,18 @@ class TestPlanificarCalibraAntes(tc._ConMetodoFalso):
                            cwd=self.dir, env=self.env, capture_output=True, text=True, timeout=120)
         self.assertEqual(1, r.returncode, r.stdout)
         self.assertIn("pasa sin el producto", r.stdout)
+
+    def test_correr_tambien_calibra(self):
+        """Un proyecto ya planificado con pruebas rotas (usuario-1, 2026-12-26) no lanza horas de
+        corrida hacia un rojo seguro."""
+        (self.dir / "tareas").mkdir(exist_ok=True)
+        (self.dir / "tareas" / "T01-x.md").write_text("# T01\n\n**Estado:** pendiente\n")
+        self.prueba(f'{NO_EXISTE} prog.py anotar || falla "anotar"\n')
+        r = subprocess.run(["bash", str(self.agentes / "scripts" / "metodo"), "correr"],
+                           cwd=self.dir, env=self.env, capture_output=True, text=True, timeout=120)
+        self.assertNotEqual(0, r.returncode, r.stdout)
+        self.assertIn("que no está en esta máquina", r.stdout)
+        self.assertFalse((self.dir / ".metodo" / "correr.log").exists(), "lanzó igual")
 
     def test_metodo_pruebas_es_la_misma_calibracion(self):
         self.prueba('echo "✓ ok"\n')
