@@ -195,7 +195,8 @@ def juzgar(d):
 def juez(salida):
     """Corre el juez dos veces sobre cada unidad y su base; escribe `juez.json` sin mutación."""
     for f, h in SHA.items():
-        assert hashlib.sha256(f.read_bytes()).hexdigest().startswith(h), f
+        if not hashlib.sha256(f.read_bytes()).hexdigest().startswith(h):
+            sys.exit(f'el instrumento cambió: {f}')
     mapa = json.loads(MAPA.read_text())
     us = dentro_de(salida)
     copias = {f[k]: salida / 'copias' / f['clave'] / c for f in us
@@ -262,15 +263,21 @@ def controles(salida):
         bases = {f['src_base']: f['clave'] for f in dentro_de(salida) if f['tarea'] == tarea}
         n = sum(usar(salida / 'copias' / c / 'base', PROPIA[tarea]) for c in bases.values())
         print(f'2. bases de {tarea} que ya pasan {PROPIA[tarea]}: {n} de {len(bases)}')
-        ok = ok and n <= 1
-    (salida / 'controles.json').write_text(json.dumps({'ok': ok}))
+        ok = ok and bases and n == 0
+    (salida / 'controles.json').write_text(json.dumps({'ok': bool(ok)}))
     print('controles:', 'pasan' if ok else 'FALLAN')
     return 0 if ok else 1
 
 
+def exigir_controles(salida):
+    """Corta si los controles no pasaron."""
+    if not json.loads((salida / 'controles.json').read_text())['ok']:
+        sys.exit('los controles no pasaron')
+
+
 def uso(salida):
     """Corre las pruebas de uso sobre base y unidad; escribe `uso.json`."""
-    assert json.loads((salida / 'controles.json').read_text())['ok'], 'los controles no pasaron'
+    exigir_controles(salida)
 
     def una(f):
         d = salida / 'copias' / f['clave']
@@ -302,6 +309,7 @@ def decidir(rotas, sanas, uso_r, uso_s, mut_r, mut_s):
 
 def analisis(salida):
     """Cruza verdad, mutación y uso; imprime la tabla y la lectura de la regla."""
+    exigir_controles(salida)
     j, w = (json.loads((salida / f'{n}.json').read_text()) for n in ('juez', 'uso'))
     us = [{**f, **j[f['clave']], **w[f['clave']]} for f in dentro_de(salida)]
     grupos = {'PRIMARIA': [f for f in us if primaria(f)],

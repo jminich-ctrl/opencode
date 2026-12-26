@@ -41,8 +41,8 @@ los sanos.
 ## Controles, antes de leer nada
 
 1. Un servidor que contesta siempre la misma página tiene que fallar las 6 pruebas.
-2. La base de T07b tiene que fallar `buscar`, y la de T08b `ficha`. La base que ya la pase se cuenta;
-   si es más de una por prueba, esa prueba no distingue y se para.
+2. La base de T07b tiene que fallar `buscar`, y la de T08b `ficha`. Ninguna base puede pasar
+   la de su tarea.
 3. El producto con 16/16 de la fase 2 (ola 1, U2) tiene que pasar las 6.
 
 Si un control falla, se para y se informa. Arreglar la prueba obliga a otro pre-registro.
@@ -66,3 +66,19 @@ elegidos, no salen de un cálculo de potencia.
 ser T06a sin prueba propia, y rechaza menos sanas que la mutación.
 
 Script: `experimentos/uso_contra_mutacion.py`. Lo que cambie después de este commit va como desvío.
+
+## Enmienda tras la G2 de Qwen (2026-12-26), antes de correr el juez y las pruebas de uso
+
+Ocho puntos, verificados contra el código y los 149 logs:
+
+- **Aceptados.** 2: el control 2 toleraba una base que ya pasara; ahora ninguna puede. 6: la
+  predicción se separa de la salida de la regla: predigo «no alcanza» o «inconcluso», y aparte, que el
+  uso detecta menos de la mitad de las rotas. 8: el análisis también exige los controles.
+- **No ocurren en los datos.** 1: ninguna unidad adentro tiene la mutación sin evaluar (el inventario
+  las saca). 3 y 4: las marcas del veredicto tienen siempre la misma sangría y el título de la sección
+  es siempre el mismo. 5: el último gate está completo en las 149.
+- **Rechazado.** 7: la señal `⚑` es un mutante vivo; sin el interruptor habría frenado. Contarla como
+  verde mediría el interruptor y no la mutación.
+
+Inventario: 466 parches, 187 del ejecutor, 32 sin mutación evaluada, 6 duplicadas, 149 adentro. Población
+primaria: 66 (T06a 39, T06b 21, T07b 3, T08b 3). Todas las huellas finales coinciden.
