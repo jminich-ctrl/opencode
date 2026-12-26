@@ -177,8 +177,14 @@ cerrar_con_gate() {
 # La parte del agente: todo lo anterior a la ÚLTIMA marca "=== gate ===" (el agente
 # podría imprimir una igual; la del runner siempre es la última).
 parte_del_agente() {
-  awk '{ l[NR] = $0; if ($0 == "=== gate ===") g = NR }
-       END { n = g ? g - 1 : NR; for (i = 1; i <= n; i++) print l[i] }' "$1"
+  # Termina donde el arnés retoma: en la última marca `=== entorno ===` (lo que imprime
+  # preparar-entorno.sh después del agente) si viene antes del gate, o en `=== gate ===`.
+  # Sin la primera, las líneas sangradas de preparar-entorno —«    (tests=…)»— contaban como
+  # trabajo del agente después de su último error, y el discriminante «¿terminó ahí?» de
+  # error_del_agente y corte_de_plataforma no veía nunca un corte (2026-12-25).
+  awk '{ l[NR] = $0; if ($0 == "=== gate ===") g = NR; if ($0 == "=== entorno ===") e = NR }
+       END { n = g ? g - 1 : NR; if (e && (!g || e < g)) n = e - 1
+             for (i = 1; i <= n; i++) print l[i] }' "$1"
 }
 
 # La otra mitad: lo que imprimió el gate final, después del último «=== gate ===». Vacío si el
@@ -583,8 +589,20 @@ error_del_agente() {
     printf '%s\n' "$techo" | cut -c1-200
     return 0
   fi
-  printf '%s\n' "$limpio" \
-    | grep -m1 -oE 'inference timed out[^"]*|SSE read timed out|database is locked|upstream stream ended[^"]*|maximum context length is [0-9]*[^\"]*|Failed to allocate GPU|Failed to start inference server[^\"]*|Bad Gateway|Service Unavailable|Internal Server Error|50[0234] '
+  # La enumeración, para los errores que llegan sin sobre y sin canal, con el MISMO
+  # discriminante que el canal: cuenta sólo si el intento TERMINÓ ahí. Buscada en cualquier
+  # parte, leía el texto del agente como si fuera de la plataforma: medido el 2026-12-25 en
+  # clasificados-v2 (T04), un script del agente imprimía «Cuerpo (primeros 500 chars)», el
+  # `50[0234] ` casó, el intento quedó como «agente: 500» con el gate ROJO por tres motivos
+  # reales, y el reintento recibió «500» como motivo en vez de lo que el gate encontró.
+  local patron nro_enum cola_enum
+  patron='inference timed out[^"]*|SSE read timed out|database is locked|upstream stream ended[^"]*|maximum context length is [0-9]*[^"]*|Failed to allocate GPU|Failed to start inference server[^"]*|Bad Gateway|Service Unavailable|Internal Server Error|50[0234] '
+  nro_enum="$(printf '%s\n' "$limpio" | grep -a -n -E "$patron" | tail -1 | cut -d: -f1)"
+  [ -n "$nro_enum" ] || return 1
+  cola_enum="$(printf '%s\n' "$limpio" | tail -n "+$((nro_enum + 1))" \
+               | grep -v '^[[:space:]]*$' | grep -cv '^[[:space:]]*\(·\|===\)')"
+  [ "${cola_enum:-0}" -eq 0 ] || return 1
+  printf '%s\n' "$limpio" | sed -n "${nro_enum}p" | grep -m1 -oE "$patron"
 }
 
 

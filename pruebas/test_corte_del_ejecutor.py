@@ -36,6 +36,7 @@ CORRER_TAREA = (
     '    aviso) printf "=== $t\\n' + ERR + 'SSE read timed out\\n  ⊘ Corrí los tests y fallaron\\n=== gate ===\\nGATE ROJO (2 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
     '    texto) printf "=== $t\\ncurl devolvió: 500 Internal Server Error\\n=== gate ===\\nGATE ROJO (1 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
     '    rojo) printf "=== $t\\nhice algo\\n=== gate ===\\n  ✗ los tests de $t siguen fallando:\\nGATE ROJO (1 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
+    '    rojo2) printf "=== $t\\nhice otra cosa\\n=== gate ===\\n  ✗ creaste directorios vacíos:\\nGATE ROJO (1 fallo/s)\\n=== rc=1\\n=== fin x\\n" > "$log" ;;\n'
     '    *) printf "=== $t\\nlisto\\n=== gate ===\\nGATE VERDE\\n=== rc=0\\n=== fin x\\n" > "$log" ;;\n'
     '  esac; done\n')
 
@@ -148,3 +149,25 @@ class TestElCorteDelEjecutorNoEsDeLaTarea(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestElReintentandoSoloSiQuedaUnaVuelta(unittest.TestCase):
+    """En la última vuelta decía «falló por otra cosa, reintentando» y la etapa se detenía en la
+    línea siguiente (clasificados-v2, T04, 2026-12-25): el log prometía un intento que no venía."""
+
+    setUp = TestElCorteDelEjecutorNoEsDeLaTarea.setUp
+    correr = TestElCorteDelEjecutorNoEsDeLaTarea.correr
+
+    def test_en_la_ultima_vuelta_no_promete_otro_intento(self):
+        r, n = self.correr("rojo", "rojo2", REINTENTOS="2")
+        salida = r.stdout + r.stderr
+        self.assertEqual(n, 2, salida[-2500:])
+        self.assertNotIn("reintentando", salida)
+        self.assertIn("no quedan reintentos", salida)
+
+    def test_si_queda_una_vuelta_lo_dice(self):
+        r, n = self.correr("rojo", "rojo2", "verde", REINTENTOS="3")
+        salida = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, salida[-2500:])
+        self.assertIn("falló por otra cosa, reintentando", salida)
+        self.assertNotIn("no quedan reintentos", salida)

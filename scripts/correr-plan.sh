@@ -352,7 +352,15 @@ for etapa in "${ETAPAS[@]}"; do
         bash "$AQUI/auditar-muerta.sh" "$t" "$h" || true
         MUERTAS+=("$t")
       else
-        [ -n "$anterior" ] && echo "  · $t: falló por otra cosa, reintentando"
+        if [ -n "$anterior" ]; then
+          # «reintentando» sólo si queda una vuelta: en la última, decía que reintentaba y la
+          # etapa se detenía en la línea siguiente (clasificados-v2, T04, 2026-12-25).
+          if [ "$intento" -lt "$REINTENTOS" ]; then
+            echo "  · $t: falló por otra cosa, reintentando"
+          else
+            echo "  · $t: falló por otra cosa, y no quedan reintentos ($REINTENTOS de $REINTENTOS)"
+          fi
+        fi
         printf '%s' "$h" > "$HUELLAS/$t"
         nuevas+=("$t")
       fi

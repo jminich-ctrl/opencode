@@ -248,6 +248,7 @@ lanzar() {
     # Otra vez, ahora que el agente ya escribió: una tarea de scaffolding CREA el
     # manifiesto (requirements.txt, package.json), y sin instalarlo el gate reprueba por
     # falta de corredor a la tarea que acaba de declararlo bien.
+    echo "=== entorno ===" >> "$log"
     bash "$AQUI/preparar-entorno.sh" "$dir" >> "$log" 2>&1
     local error
     error="$(error_del_agente "$log")"
