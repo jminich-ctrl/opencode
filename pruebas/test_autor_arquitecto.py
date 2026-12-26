@@ -567,6 +567,72 @@ exit 0
         self.assertIn("en esta vuelta no cambiaste", salida, salida[-2500:])
         self.assertNotIn("aceptado y copiado", salida, salida[-2500:])
 
+    # La vuelta real de T04 en clasificados-v2 (2026-12-26): la sesión termina sola, rc 0, sin
+    # tocar el test ni el enunciado; seguida en su sesión (`--continue`), anota la línea que sobra.
+    OPENCODE_VUELTA_CALLADA = r'''#!/usr/bin/env bash
+echo "$*" >> "$OPENCODE_LLAMADO"
+[ "$1" = agent ] && exit 0
+if [ "$1" = run ] && [ "$2" = "--continue" ]; then
+  CASO=sobra exec bash "$CLAUDE_FALSO" -p "${@: -1}"
+fi
+if [ "$1" = run ] && [ "$2" = "--agent" ]; then
+  [ "$VUELTA_CALLADA" = 1 ] && exit 0
+  MODELO_FALSO="$5" exec bash "$CLAUDE_FALSO" -p "${@: -1}"
+fi
+exit 0
+'''
+
+    def _vuelta_callada(self, **env):
+        (self.bin / "opencode").write_text(self.OPENCODE_VUELTA_CALLADA)
+        r, salida = self.correr(CASO="valido")
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        antes = self.opencode.read_text()
+        r, salida = self.correr(CASO="valido", REESCRIBIR_TESTS="1", VUELTA_CALLADA="1",
+                                MOTIVO_EXTERNO_TESTS="✗ sobreviven mutantes: src/servicios/s1.py:5 * por /",
+                                **env)
+        llamadas = [l for l in self.opencode.read_text()[len(antes):].splitlines()
+                    if l.startswith("run ")]
+        return salida, llamadas
+
+    def test_la_vuelta_que_termina_sin_cambiar_el_oraculo_se_sigue_en_su_sesion(self):
+        """En la vuelta el test ya declara el grupo, así que «¿escribió el test?» es cierto de
+        entrada y la sesión que terminó sin tocar nada no se seguía: [C5v] la acusaba hasta el
+        punto muerto. Entregar, en la vuelta, es cambiar el oráculo."""
+        salida, llamadas = self._vuelta_callada()
+        self.assertEqual(2, len(llamadas), llamadas)
+        self.assertTrue(llamadas[1].startswith("run --continue --agent build"), llamadas[1])
+        self.assertIn("- Sobra: <archivo>:<línea>", llamadas[1])
+        self.assertNotIn("en esta vuelta no cambiaste", salida, salida[-2500:])
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+
+    def test_el_par_la_vuelta_callada_sin_seguimientos_sigue_siendo_c5v(self):
+        salida, llamadas = self._vuelta_callada(SEGUIMIENTOS_ARQ=0)
+        self.assertEqual(1, len(llamadas), llamadas)
+        self.assertIn("en esta vuelta no cambiaste ni tests/test_s1.py", salida, salida[-2500:])
+        self.assertNotIn("aceptado y copiado", salida)
+
+    def _cambio(self, dir_, test="tests/t.py", enun="tareas/T.md"):
+        """Corre `vuelta_cambio_el_oraculo` sola, sacada del script; devuelve su código."""
+        import re, subprocess
+        texto = (pathlib.Path(tm.SCRIPTS) / "escribir-tests.sh").read_text()
+        funcion = re.search(r"^vuelta_cambio_el_oraculo\(\) \{\n.*?^\}\n", texto, re.S | re.M)
+        self.assertIsNotNone(funcion)
+        return subprocess.run(["bash", "-c", funcion.group(0) + 'vuelta_cambio_el_oraculo "$@"',
+                               "_", str(dir_), test, enun], capture_output=True).returncode
+
+    def test_un_error_de_git_no_cuenta_como_oraculo_cambiado(self):
+        """Revisión G2 (Qwen): con `! git diff --quiet`, un 128 —no es un repo— era «cambió»."""
+        self.assertEqual(1, self._cambio(self.tmp / "no-es-un-repo"))
+
+    def test_el_par_un_test_cambiado_o_una_sobra_si_cuentan(self):
+        self.assertEqual(1, self._cambio(self.d, "tests/test_viejo.py", "tareas/T01b-cosa.md"))
+        (self.d / "tests" / "test_viejo.py").write_text(VIEJO + "# otro assert\n")
+        self.assertEqual(0, self._cambio(self.d, "tests/test_viejo.py", "tareas/T01b-cosa.md"))
+        tm.correr("git checkout -q -- tests/test_viejo.py", self.d)
+        with open(self.d / "tareas" / "T01b-cosa.md", "a") as f:
+            f.write("- Sobra: src/servicios/s1.py:5 — no lo pide.\n")
+        self.assertEqual(0, self._cambio(self.d, "tests/test_viejo.py", "tareas/T01b-cosa.md"))
+
     def _modelos_de_la_vuelta(self, **env):
         """Corre una pasada y su vuelta por mutantes; devuelve los modelos de cada una."""
         r, salida = self.correr(CASO="valido", **env)

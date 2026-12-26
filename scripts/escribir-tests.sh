@@ -371,6 +371,37 @@ declara_grupo() {
   grep -q -- "$pat" "$archivo" 2>/dev/null
 }
 
+# ¿La vuelta por mutantes cambió el oráculo? <dir del proyecto> <test> <enunciado, relativo>
+# Las dos únicas salidas válidas de la vuelta: el test distinto del tronco, o una línea
+# «- Sobra:» agregada al enunciado. Una sola definición para los dos que la usan: el
+# seguimiento (¿la sesión entregó algo?) y [C5v] (¿se acusa al arquitecto?). Con dos copias,
+# el seguimiento preguntaba sólo «¿el test declara el grupo?», que en la vuelta es cierto de
+# entrada —el test ya está en el tronco—, y una sesión que terminó sin tocar nada no se seguía:
+# medido el 2026-12-26 en T04 de clasificados-v2, dos vueltas de Qwen terminaron solas (rc 0, la
+# última a los 16 minutos de un pedido al modelo sin respuesta) y [C5v] las contó como el
+# arquitecto que eligió no cambiar nada, hasta el punto muerto.
+# Sólo el 1 de `git diff --quiet` es «hay diferencias»: 128 (no es un repo, worktree que ya no
+# está) o 127 (sin git) se leían como «cambió» y la sesión vacía pasaba por entrega (revisión
+# G2 de Qwen, 2026-12-26).
+vuelta_cambio_el_oraculo() {
+  local dir="$1" test="$2" enun="$3" rc
+  git -C "$dir" diff --quiet HEAD -- "$test" 2>/dev/null; rc=$?
+  [ "$rc" = 1 ] && return 0
+  [ "$rc" = 0 ] || return 1
+  git -C "$dir" diff HEAD -- "$enun" 2>/dev/null | grep -qE '^[+]- Sobra:'
+}
+
+# ¿La sesión del arquitecto entregó? <dir del proyecto> <test> <grupo> <enunciado, relativo>
+# Fuera de la vuelta, que el test declare el grupo. En la vuelta, con el test ya en el tronco,
+# además que haya cambiado el oráculo.
+arquitecto_entrego() {
+  local dir="$1" test="$2" grupo="$3" enun="$4"
+  declara_grupo "$dir" "$dir/$test" "$grupo" || return 1
+  [ "${VUELTA:-0}" = 1 ] || return 0
+  git -C "$dir" cat-file -e "HEAD:./$test" 2>/dev/null || return 0
+  vuelta_cambio_el_oraculo "$dir" "$test" "$enun"
+}
+
 # Cómo se declara el grupo, en palabras para el pedido del agente: la forma del corredor si la
 # declara (con sus notas: cómo cargan los tests el código), y si no la tabla de siempre.
 como_se_declara() {  # <dir del proyecto> <grupo>
@@ -707,15 +738,22 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
         # sesión (`--continue`; las sesiones viven en XDG_DATA_HOME, una por worktree), que ya
         # tiene leído lo que necesita. No con un IMPOSIBLE declarado, ni después de un corte.
         seguir=0
+        _enun_rel="tareas/${archivo##*/}"
         while [ "$rc_arq" = 0 ] && [ "$seguir" -lt "${SEGUIMIENTOS_ARQ:-2}" ] \
-              && ! declara_grupo "$wt/$PROYECTO" "$wt/$PROYECTO/$ruta" "$clase" \
+              && ! arquitecto_entrego "$wt/$PROYECTO" "$ruta" "$clase" "$_enun_rel" \
               && ! grep -qE '^ *IMPOSIBLE:' "$log" 2>/dev/null; do
           seguir=$((seguir+1))
-          echo "  ↻ seguimiento $seguir: la sesión terminó sin escribir $ruta; sigue la MISMA sesión"
+          if [ "$VUELTA" = 1 ] && declara_grupo "$wt/$PROYECTO" "$wt/$PROYECTO/$ruta" "$clase"; then
+            echo "  ↻ seguimiento $seguir: la sesión terminó sin cambiar $ruta ni anotar «- Sobra:»; sigue la MISMA sesión"
+            _sigue="Seguí con la vuelta de la tarea $id: tu sesión terminó sin cambiar $ruta y sin agregar ninguna línea «- Sobra:» en «## Decisiones del arquitecto» de $_enun_rel, así que los mutantes siguen vivos. No vuelvas a leer lo que ya leíste. AHORA, por cada línea viva del pedido: agregá en $ruta la aserción que la verifica (con la herramienta edit), o anotá «- Sobra: <archivo>:<línea> \`<la sentencia>\` — <por qué el contrato no la pide>» al final de $_enun_rel. Después corré la suite como dice el pedido."
+          else
+            echo "  ↻ seguimiento $seguir: la sesión terminó sin escribir $ruta; sigue la MISMA sesión"
+            _sigue="Seguí con la tarea $id: tu sesión terminó y $ruta todavía no existe o no declara $clase. No vuelvas a leer lo que ya leíste. Escribilo AHORA con la herramienta write (una primera versión que verifique el contrato), después la referencia, y corré la suite como dice el pedido."
+          fi
           con_limite "${LIMITE_SEGUIMIENTO_ARQ:-900}" \
             env ${ARQ_OPENCODE_CONFIG:+OPENCODE_CONFIG="$ARQ_OPENCODE_CONFIG"} opencode run --continue \
             --agent build --model "$MODELO_ARQ" \
-            "Seguí con la tarea $id: tu sesión terminó y $ruta todavía no existe o no declara $clase. No vuelvas a leer lo que ya leíste. Escribilo AHORA con la herramienta write (una primera versión que verifique el contrato), después la referencia, y corré la suite como dice el pedido." 2>&1 < /dev/null
+            "$_sigue" 2>&1 < /dev/null
           rc_arq=$?
         done
         exit "$rc_arq"
@@ -946,8 +984,7 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
   # Lightning), una vuelta agregó «- Mutantes del gate resueltas: …» a las decisiones, sin
   # tocar el test, y pasaba porque el enunciado había cambiado.
   if [ "$VUELTA" = 1 ] && [ "$fallos" -eq 0 ] && git cat-file -e "HEAD:./$ruta" 2>/dev/null \
-     && git diff --quiet HEAD -- "$ruta" 2>/dev/null \
-     && ! git diff HEAD -- "$ENUNCIADO_REL" 2>/dev/null | grep -qE '^[+]- Sobra:'; then
+     && ! vuelta_cambio_el_oraculo . "$ruta" "$ENUNCIADO_REL"; then
     malo "en esta vuelta no cambiaste ni $ruta ni agregaste ninguna línea «- Sobra:» en «## Decisiones del arquitecto» de $ENUNCIADO_REL (otra nota ahí no cambia el oráculo), así que los mutantes siguen vivos: por cada línea viva, agregá en $ruta la aserción que la verifica, o anotá «- Sobra: <archivo>:<línea> — <por qué>» en esa sección. Cambiar la implementación de referencia no cuenta"
   fi
 
