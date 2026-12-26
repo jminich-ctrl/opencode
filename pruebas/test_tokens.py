@@ -254,9 +254,16 @@ class TestSembrarDiseno(unittest.TestCase):
     def test_a_la_web_se_le_pide_una_pagina_de_hoy(self):
         self.encargo("web")
         r = self.sembrar(METODO_DISENO="1")
-        for pide in ('name=\"viewport\"', "sin atributos style=", 'rel=\"stylesheet\"',
-                     "archivos estáticos", "390 px"):
-            self.assertIn(pide.replace('\\"', '"'), r.stdout)
+        for pide in ('name="viewport"', 'rel="stylesheet"', "ruta ABSOLUTA",
+                     "GET /diseno/tokens.css", "base.css no se toca", "Primero el celular",
+                     'charset="utf-8"', "la lista vacía"):
+            self.assertIn(pide, r.stdout)
+
+    def test_no_y_false_tambien_apagan(self):
+        self.encargo("web")
+        for apagado in ("no", "false"):
+            self.assertEqual("", self.sembrar(METODO_DISENO=apagado).stdout)
+        self.assertFalse((self.d / "diseno").exists())
 
     def test_el_par_a_la_terminal_no_se_le_pide_html(self):
         self.encargo("terminal")

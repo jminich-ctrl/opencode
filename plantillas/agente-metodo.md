@@ -47,8 +47,8 @@ encargo como supuesto, dicho así. No investigues lo que el usuario ya decidió.
 ## Cómo se tiene que ver
 
 <Si tiene interfaz, preguntá una vez por el aspecto: tono, colores, una referencia de un sitio
-que le guste. Si no tiene preferencia, escribí «Moderno y prolijo: el diseño por omisión del
-método, con tema claro y oscuro, y que se lea bien en el celular». Nunca dejes una interfaz sin
+que le guste. Si no tiene preferencia, escribí «Sin preferencia del usuario: el diseño por
+omisión del método, moderno y prolijo, con tema claro y oscuro, y que se lea bien en el celular». Nunca dejes una interfaz sin
 esta sección: sin ella sale una página sin estilo.>
 
 ## Decisiones cerradas

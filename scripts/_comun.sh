@@ -829,7 +829,7 @@ jueces_al_dia() {
 #   $1 = raíz del proyecto, $2 = raíz del método. Imprime la línea para el pedido del plan.
 sembrar_diseno() {
   local proy="$1" metodo="$2" interfaz encargo="$1/${ENCARGO:-OBJETIVO.md}" f tocados=()
-  [ "${METODO_DISENO:-1}" = 0 ] && return 0
+  case "${METODO_DISENO:-1}" in 0|no|false) return 0 ;; esac
   [ -f "$encargo" ] || return 0
   interfaz="$(sed -n 's/^[[:blank:]]*\(- \)\{0,1\}\*\*Interfaz:\*\*[[:blank:]]*`\{0,1\}\([A-Za-zñ]*\).*/\2/p' "$encargo" | head -1 | tr 'A-Z' 'a-z')"
   case "$interfaz" in web|canvas|terminal) ;; *) return 0 ;; esac
@@ -869,7 +869,14 @@ sembrar_diseno() {
   # contraste; lo que se le pide al plan es que la página los USE y que se vea en un celular.
   local arquitectura=""
   case "$interfaz" in
-    web) arquitectura="La interfaz web se arma así, y el plan lo pone en el contrato de la tarea que la sirve: HTML semántico (header, main, form con label por campo, article o li por elemento de una lista), con <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">, sin atributos style= ni colores o tamaños escritos en el HTML; diseno/tokens.css y después diseno/base.css se enlazan con <link rel=\"stylesheet\"> y el servidor los publica como archivos estáticos (una ruta para diseno/, con su Content-Type text/css); lo propio del proyecto va en una hoja aparte que usa las variables de tokens.css (var(--color-…), var(--espacio-…)), con grid o flex para el diseño y que se lea bien a 390 px de ancho. Si el stack tiene plantillas, el HTML va en plantillas y no armado en el código." ;;
+    web) arquitectura="La interfaz web se arma así; el plan lo pone en el contrato de la tarea que sirve la página:
+- <!doctype html>, <html lang>, <meta charset=\"utf-8\">, <title> y <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">.
+- HTML semántico: header, main, form con un label por campo, article o li por elemento de una lista, y un texto para la lista vacía.
+- Tres hojas enlazadas con <link rel=\"stylesheet\"> y ruta ABSOLUTA, en este orden: /diseno/tokens.css, /diseno/base.css y la hoja propia del proyecto. base.css no se toca: lo propio va en la hoja propia, con las variables de tokens.css (var(--color-…), var(--espacio-…)) y sin colores ni tamaños escritos.
+- El contrato de la tarea que sirve la página nombra esas rutas, una por una (GET /diseno/tokens.css, GET /diseno/base.css, GET de la hoja propia), con Content-Type text/css: sin eso, un servidor que sólo sirve / devuelve 404 y la página sale sin estilo.
+- Sin colores ni tamaños en atributos style= del HTML.
+- Primero el celular: el diseño base se lee bien a 390 px de ancho y se ensancha con grid o flex hasta un ancho máximo; no es un breakpoint de 390.
+- Si el stack ya tiene plantillas, el HTML va en plantillas; no se agrega un motor nuevo." ;;
   esac
   printf '%s' "El diseño del proyecto ya existe en diseno/: tokens.json es la fuente, y ${generados} lo que el método armó para la interfaz ${interfaz}. En «## Diseño» cada rol es «por omisión — diseno/tokens.json» salvo que el encargo diga otra cosa, y la tarea que arma la interfaz usa esos archivos (enlazarlos o importarlos) en vez de escribir colores o tamaños: un test de estilo verifica que se usen, no un valor.${arquitectura:+ $arquitectura}"
 }
