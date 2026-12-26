@@ -4652,6 +4652,35 @@ class TestElFormularioQueElTestMandaNoEsContrato(unittest.TestCase):
         self.assertLessEqual({"clave_inventada", "otra_inventada"}, self.claves(texto))
 
 
+class TestLoQueElTestCargaComoDatoNoEsContrato(unittest.TestCase):
+    """usuario-1, T02 (2026-12-26): el test carga gastos en «comida» y «transporte» y espera el
+    total por categoría con esas claves. El cruce lo rechazó dos veces, hasta el punto muerto."""
+
+    claves = TestElFormularioQueElTestMandaNoEsContrato.claves
+
+    def test_las_categorias_que_el_test_cargo_no_se_acusan(self):
+        texto = ("from src.servicios.gastos import registrar_gasto, gasto_por_mes\n"
+                 "def t(self):\n    registrar_gasto(100.0, 'comida', 'a')\n"
+                 "    registrar_gasto(30.0, categoria='transporte')\n"
+                 "    total, por = gasto_por_mes('2026-12')\n"
+                 "    self.assertEqual(por, {'comida': 100.0, 'transporte': 30.0})\n"
+                 "    por['comida']\n")
+        self.assertEqual(set(), self.claves(texto) & {"comida", "transporte"})
+
+    def test_el_par_una_clave_que_el_test_no_cargo_se_sigue_acusando(self):
+        texto = ("from src.servicios.gastos import registrar_gasto, gasto_por_mes\n"
+                 "def t(self):\n    registrar_gasto(100.0, 'comida')\n"
+                 "    self.assertEqual(gasto_por_mes(), {'total_general': 100.0})\n")
+        self.assertIn("total_general", self.claves(texto))
+
+    def test_el_par_la_clave_de_un_dict_que_se_pasa_no_es_un_dato(self):
+        texto = ("from src.cosa import guardar, leer\n"
+                 "def t(self):\n    guardar({'categoria_inventada': 'x'})\n"
+                 "    self.assertEqual(leer(), {'categoria_inventada': 'x', 'otra_clave': 1})\n")
+        self.assertLessEqual({"otra_clave", "categoria_inventada"}, self.claves(texto),
+                             "la clave de lo que se entrega es contrato: hay que conocerla")
+
+
 class TestLaSuiteDeLaEtapaDeTestsTieneLimite(unittest.TestCase):
     """T37. En la tanda 6 del banco (2026-12-05) un test de lightning levantó el servidor y no
     lo apagó, y el paso «pasa con la implementación» esperó 75 minutos hasta que lo maté a

@@ -641,8 +641,37 @@ def claves_que_obliga(texto):
         for k in por_id[i].keys:
             if isinstance(k, ast.Constant) and isinstance(k.value, str):
                 claves.add(k.value)
+    # Lo que el test le DA a la implementación como dato no es una clave que ella tenga que
+    # conocer: `registrar_gasto(100.0, "comida")` y después `{"comida": 150.0}` es el total por
+    # categoría de las categorías que el test mismo cargó. Medido el 2026-12-26 en usuario-1
+    # (T02): el cruce rechazó dos veces, hasta el punto muerto, un test correcto por las claves
+    # `comida` y `transporte`. Sólo los valores: una CLAVE de un dict que se pasa sigue siendo
+    # la ida y vuelta de arriba. Límite: un dato que llega por una variable (un `for` sobre una
+    # lista de categorías) no se sigue.
+    # Sólo las llamadas a lo que el test IMPORTÓ (`f(...)`, `modulo.f(...)`): `algo.get("k")`
+    # también cruza la frontera, pero lee una clave, no entrega un dato.
+    importados = {(a.asname or a.name).split(".")[0] for i in ast.walk(arbol)
+                  if isinstance(i, (ast.Import, ast.ImportFrom)) for a in i.names}
+
+    def llama_a_lo_importado(f):
+        return (isinstance(f, ast.Name) and f.id in importados) or (
+            isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name)
+            and f.value.id in importados)
+
+    datos = set()
+    for n in ast.walk(arbol):
+        if isinstance(n, ast.Call) and not _nombre(n.func).startswith("assert") \
+                and llama_a_lo_importado(n.func) and p.es_de_la_frontera(n.func) \
+                and p._funcion_llamada(n) is None:
+            claves_de_dicts = {id(k) for a in ast.walk(n) if isinstance(a, ast.Dict)
+                               for k in a.keys if k is not None}
+            for a in list(n.args) + [kw.value for kw in n.keywords]:
+                for c in ast.walk(a):
+                    if isinstance(c, ast.Constant) and isinstance(c.value, str) \
+                            and id(c) not in claves_de_dicts:
+                        datos.add(c.value)
     # Sólo las que PARECEN claves de un contrato: identificadores, no rutas ni frases.
-    return {c for c in claves if re.fullmatch(r"[a-z][a-z0-9_]{2,}", c)}
+    return {c for c in claves - datos if re.fullmatch(r"[a-z][a-z0-9_]{2,}", c)}
 
 
 def columnas_del_esquema(proyecto):
