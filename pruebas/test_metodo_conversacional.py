@@ -366,6 +366,34 @@ class _ConMetodoFalso(unittest.TestCase):
         self.fail("la corrida no dejó el aviso de fin")
 
 
+class TestElEstadoDiceQueSigueCorriendo(_ConMetodoFalso):
+    """El 2026-12-26 el guía leyó el rojo de una vuelta intermedia del plan, con el plan todavía
+    corriendo, y dijo «la planificación terminó, pero está en rojo». «corriendo» a secas no
+    alcanzaba: el encabezado dice que lo de abajo es avance y no resultado."""
+
+    def metodo(self, *args):
+        return subprocess.run(["bash", str(self.agentes / "scripts" / "metodo"), *args],
+                              cwd=self.dir, env=self.env, capture_output=True, text=True,
+                              timeout=120)
+
+    def test_mientras_corre_lo_de_abajo_no_es_el_resultado(self):
+        (self.agentes / "scripts" / "planificar.sh").write_text("echo '✗ vuelta 1 en rojo'\nsleep 30\n")
+        self.assertEqual(0, self.metodo("planificar").returncode)
+        import time
+        time.sleep(1)
+        r = self.metodo("estado")
+        self.assertIn("planificar: SIGUE CORRIENDO", r.stdout, r.stdout)
+        self.assertIn("todavía no hay resultado", r.stdout)
+        pid = (self.dir / ".metodo" / "planificar.pid").read_text().strip()
+        subprocess.run(["kill", pid], capture_output=True)
+
+    def test_el_par_cuando_termino_lo_dice(self):
+        self.planificar_y_esperar()
+        r = self.metodo("estado")
+        self.assertIn("planificar: terminó", r.stdout, r.stdout)
+        self.assertNotIn("SIGUE CORRIENDO", r.stdout)
+
+
 class TestLosAvisosDeLaCorrida(_ConMetodoFalso):
     """OpenCode no tiene cron: la corrida deja sus hitos en `.metodo/avisos.log` y el plugin
     `plantillas/opencode-avisos.js` se los pasa al agente. El `planificar.sh` falso imprime

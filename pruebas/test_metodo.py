@@ -5969,6 +5969,38 @@ class TestAmplitudDePatrones(CasoBase):
                                 motivo="señales suprimidas")
 
 
+class TestElEstadoRecienPlanificadoNoAcusaAlTronco(CasoBase):
+    """Recién planificado no hay tronco: ninguna tarea integrada y ni un test. `estado.sh` lo
+    informaba como «✗ rojo — la suite no corrió ningún test» y el guía de `metodo` se lo contó
+    al usuario como fallas del plan (2026-12-26, manejando a `metodo` desde afuera)."""
+
+    def estado(self, **env):
+        return correr(f"bash {SCRIPTS}/estado.sh", self.p.dir, **env)
+
+    def sin_tests(self):
+        correr("git rm -q -r tests && git commit -qm 'sin tests'", self.p.dir)
+
+    def test_sin_tareas_integradas_ni_tests_es_un_no_pude(self):
+        self.sin_tests()
+        r = self.estado()
+        self.assertIn("tronco: ⊘ todavía no hay ninguna tarea integrada ni ningún test", r.stdout,
+                      r.stdout + r.stderr)
+        self.assertNotIn("tronco: ✗", r.stdout)
+
+    def test_el_par_con_un_test_commiteado_el_rojo_sigue(self):
+        r = self.estado()
+        self.assertNotIn("tronco: ⊘", r.stdout)
+        self.assertIn("tronco: ✗ rojo", r.stdout, r.stdout + r.stderr)
+
+    def test_el_material_sin_cosechar_se_calla_solo_si_se_pide(self):
+        fall = self.p.dir.parent / "fallidos-T77"
+        fall.mkdir(exist_ok=True)
+        (fall / "veredicto-20261226T000000Z.txt").write_text("ROJO\n")
+        self.assertIn("todavía no están en el repo", self.estado().stdout)
+        self.assertNotIn("todavía no están en el repo",
+                         self.estado(ESTADO_SIN_COSECHA="1").stdout)
+
+
 class TestElEstadoNoDaUnVeredictoQueNoPuedeFallar(CasoBase):
     """`estado.sh` decía «tronco: ✗ ROJO» durante toda etapa tests-first, porque los tests
     de la etapa se aceptan y commitean antes de que exista la implementación. Un veredicto

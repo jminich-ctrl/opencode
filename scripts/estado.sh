@@ -45,7 +45,20 @@ done
 # Entre "el worktree de la tarea da verde" y "main da verde" hay un paso que no tenía
 # comando, y nos costó tener el repo de ejemplo publicado en rojo (BITACORA §13).
 # Los gates corren por tarea; esto corre sobre lo que está mergeado.
-if [ -x "$BASE/scripts/gate.sh" ]; then
+# Recién planificado no hay tronco que juzgar: ninguna tarea integrada y ni un test en la suite
+# (el corredor lo dice con su 2). Ahí «la suite no corrió ningún test» y «no existe src/» son el
+# estado esperado, y como ✗ acusaban al tronco de algo que nadie hizo: el 2026-12-26 el guía de
+# `metodo` se lo contó al usuario como dos fallas del plan. Con tests ya commiteados (una etapa
+# tests-first) el rojo sí informa, y sigue como estaba.
+_integradas="$(grep -l '^\*\*Estado:\*\* ✅' "$BASE"/tareas/T*.md 2>/dev/null | grep -c .)"
+_suite_vacia=0
+if [ -x "$BASE/scripts/gate.sh" ] && [ "${_integradas:-0}" = 0 ]; then
+  ( cd "$BASE" && bash scripts/correr-suite.sh >/dev/null 2>&1 ); [ $? = 2 ] && _suite_vacia=1
+fi
+if [ -x "$BASE/scripts/gate.sh" ] && [ "$_suite_vacia" = 1 ]; then
+  echo
+  echo "tronco: ⊘ todavía no hay ninguna tarea integrada ni ningún test: no hay nada que juzgar"
+elif [ -x "$BASE/scripts/gate.sh" ]; then
   echo
   # Una sola corrida: estaba corriendo el gate DOS veces —una muda para el if y otra para
   # mostrar el error—, así que la suite del tronco se pagaba dos veces en cada estado.sh.
@@ -191,7 +204,7 @@ while read -r _id _d; do
     [ -f "$RAIZ/experimentos/crudo/fallidos/$_id/$(basename "$_f")" ] || _sin_cosechar=$((_sin_cosechar+1))
   done
 done < <(fallidos_del_proyecto)
-if [ "$_sin_cosechar" -gt 0 ]; then
+if [ "$_sin_cosechar" -gt 0 ] && [ "${ESTADO_SIN_COSECHA:-0}" != 1 ]; then
   echo
   echo "  ⊘ $_sin_cosechar archivo(s) de intentos reprobados todavía no están en el repo."
   echo "    Es material de la fábrica de dataset y vive afuera, donde ya perdimos cosas:"

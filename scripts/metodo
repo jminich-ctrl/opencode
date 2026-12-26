@@ -326,11 +326,16 @@ estado() {
   local paso
   for paso in planificar correr; do
     [ -f ".metodo/$paso.log" ] || continue
-    if corriendo "$paso"; then echo "── $paso: corriendo"; else echo "── $paso: terminó"; fi
+    # «corriendo» a secas no alcanzó: el 2026-12-26 el guía leyó el rojo de una vuelta intermedia
+    # del plan como el resultado y dijo «la planificación terminó, pero está en rojo».
+    if corriendo "$paso"; then
+      echo "── $paso: SIGUE CORRIENDO — lo de abajo es su avance, todavía no hay resultado"
+    else echo "── $paso: terminó"; fi
     grep -E '^ *(✓|✗|⊘|▶|══|──|·)' ".metodo/$paso.log" | tail -12 | cut -c1-160
   done
   if [ -f PLAN.md ] && ls tareas/T*.md >/dev/null 2>&1; then
-    echo "── tareas"; bash "$AGENTES/scripts/estado.sh" 2>/dev/null | head -40
+    # Sin el aviso de material para cosechar: es de quien mantiene el método, no del usuario.
+    echo "── tareas"; ESTADO_SIN_COSECHA=1 bash "$AGENTES/scripts/estado.sh" 2>/dev/null | head -40
   fi
   [ -f .metodo/planificar.log ] || [ -f .metodo/correr.log ] || echo "· todavía no se lanzó nada"
   if [ -f .metodo/avisos.log ]; then echo "── últimos avisos"; tail -8 .metodo/avisos.log; fi
