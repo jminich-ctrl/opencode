@@ -1,4 +1,4 @@
-# Estado — 2026-12-13
+# Estado — 2026-12-26
 
 Dónde está el método hoy, qué se midió y qué falta. Es el único documento de estado: lo que
 estaba en `experimentos/fase2-ta-ESTADO.md` quedó absorbido acá, y los estados, handoffs,
@@ -20,6 +20,26 @@ El método es **un pipeline**: `scripts/correr-todo.sh` corre, etapa por etapa, 
 oráculo), un ejecutor chico implementando contra ellos (`correr-plan.sh`, juzgado por el gate) e
 `integrar.sh`. Lo medido a favor es TA (tabla de abajo); el pipeline unificado corrió de punta a
 punta una vez con agentes reales y todavía no se midió contra las tandas.
+
+## Lo último (2026-12-14 a 2026-12-26)
+
+Leer esto antes de planificar: dos planes propusieron repetir el A/B de la mutación porque su cierre
+no estaba acá.
+
+- **A/B de la mutación (fase 2), cerrado el 2026-12-20:** «refutada por seguridad». La mutación
+  sigue frenando. Los números y sus límites, en [el cierre](experimentos/preregistro-fase2.md).
+- **Tandas 13 a 16, cerradas:** la mediana sigue entre 2 y 2,5 sobre 16. **Gemelos de estado,**
+  cerrada el 2026-12-21. **Genericidad:** la medición 5 también dio 0/21 en las 3 olas.
+- **clasificados-v2:** 3 de 4 tareas. T04 gastó 24,5 h de agente sin cerrar. De sus 30 intentos
+  rechazados, 24 pasan las tres pruebas de uso, que cubren un solo recorrido feliz.
+- **Tope por tarea, simulado sobre los registros (2026-12-26):** ver
+  [el pre-registro y su resultado](experimentos/preregistro-tope-por-tarea.md). No está implementado.
+- **Uso contra mutación (2026-12-26):** ver
+  [el pre-registro](experimentos/preregistro-uso-contra-mutacion.md).
+- **Hasta el 2027-01-23 no entran chequeos nuevos.** Sí se corrigen o se quitan los que dan rojos
+  falsos.
+- **OpenCode queda en 1.19.6.** La 2.x cambia permisos y no corre los plugins de la 1.x; nada de
+  eso se ensayó con el método.
 
 ## Dónde está el método
 

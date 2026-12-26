@@ -19,3 +19,26 @@ ahorrado es lo gastado por encima del tope en todas las tareas, cerradas o no.
 
 **Límites:** los segundos registrados pueden incluir sueño de la Mac, y eso infla el costo. Con tope,
 el arquitecto y el ejecutor podrían haberse comportado distinto: esto no lo simula.
+
+## Resultado (2026-12-26)
+
+`tope_por_tarea.py` leyó 234 registros: 387 tareas con pipeline, 126 cerradas, 295,6 h de agente.
+
+| tope | cerradas que conserva | horas que ahorra |
+|---|---|---|
+| 1 h | 117/126 (93 %) | 143,5 |
+| 2 h | 119/126 (94 %) | 109,3 |
+| 4 h | 121/126 (96 %) | 65,4 |
+
+**Por la regla: 1 h.** Lo que hay que leer con ese número:
+
+- 35,4 h de las ahorradas son de bancos que sólo miden una etapa y no podían cerrar ninguna tarea.
+  Sin ellos, el ahorro es de unas 108 h.
+- **Un tope que sólo corta no entrega nada.** En clasificados-v2 conserva 1 de 3 tareas cerradas: T01
+  tardó 7,8 h, y de ella dependían las demás. El promedio lo dominan proyectos chicos que cierran
+  rápido. Lo que falta definir y medir es qué pasa al llegar al tope (cambiar de modelo, partir la
+  tarea, volver al plan).
+- Casi todas las tareas son de un solo producto, el catálogo, repetido en tandas y bancos.
+- La simulación no dice cómo se habrían portado los agentes con el tope puesto.
+
+El tope no se implementa con esto. Entra como variable del A/B que siga.
