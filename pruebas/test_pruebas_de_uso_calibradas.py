@@ -1,0 +1,150 @@
+"""Las pruebas de uso, calibradas antes de planificar (`verificar-encargo.py --calibrar`).
+
+Medido el 2026-12-26 manejando al agente `metodo` de OpenCode desde afuera, como lo usaría una
+persona: el guía escribió las pruebas de uso con `python gastos.py …` en una máquina que tiene
+`python3` y no `python`, dijo «ahora fallan todas» sin correrlas, y lanzó la planificación. Esas
+pruebas recién se ejecutaban al final (`verificar-encargo.py`), donde iban a dar rojo con el
+producto bien hecho: el rojo que acusa al sujeto equivocado, horas después.
+
+La calibración es el brazo nulo de cada prueba: sin el producto tiene que fallar, y no por una
+herramienta que la máquina no tiene.
+"""
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_metodo_conversacional as tc  # noqa: E402  — el andamio de `metodo`
+
+RAIZ = pathlib.Path(__file__).resolve().parent.parent
+VERIFICAR = RAIZ / "scripts" / "verificar-encargo.py"
+CABEZA = "#!/bin/bash\nset -u\nfalla() { echo \"✗ $*\"; exit 1; }\n"
+NO_EXISTE = "herramienta-que-esta-maquina-no-tiene"
+
+
+def proyecto(pruebas, claves=None):
+    d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-calibrar-"))
+    claves = claves or list(pruebas)
+    lista = "\n".join(f"- `{c}` — lo que sea" for c in claves)
+    (d / "OBJETIVO.md").write_text(f"# x\n\n## Requisitos\n\n{lista}\n")
+    (d / "pruebas-de-uso").mkdir()
+    for nombre, cuerpo in pruebas.items():
+        (d / "pruebas-de-uso" / f"{nombre}.sh").write_text(CABEZA + cuerpo)
+    return d
+
+
+def calibrar(d, *extra):
+    return subprocess.run([sys.executable, "-I", str(VERIFICAR), "--calibrar", *extra], cwd=d,
+                          env={**os.environ, "BASE": str(d)}, capture_output=True, text=True,
+                          timeout=120)
+
+
+class TestCalibrarLasPruebasDeUso(unittest.TestCase):
+    def tearDown(self):
+        for d in getattr(self, "_dirs", []):
+            shutil.rmtree(d, ignore_errors=True)
+
+    def p(self, pruebas, **kw):
+        d = proyecto(pruebas, **kw)
+        self._dirs = getattr(self, "_dirs", []) + [d]
+        return d
+
+    def test_una_herramienta_que_la_maquina_no_tiene_es_rojo_y_la_nombra(self):
+        d = self.p({"anotar": f'{NO_EXISTE} prog.py anotar 10 || falla "anotar"\n'})
+        r = calibrar(d, "--sin-producto")
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn(f"usa `{NO_EXISTE}`, que no está en esta máquina", r.stdout)
+
+    def test_el_programa_llamado_sin_ruta_tambien_es_rojo(self):
+        """Un `prog` suelto no lo encuentra nadie, ni antes ni después: el método no instala."""
+        d = self.p({"anotar": 'prog anotar 10 || falla "anotar"\n'})
+        r = calibrar(d, "--sin-producto")
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("llamalo por su ruta en el proyecto", r.stdout)
+
+    def test_el_par_el_producto_que_falta_es_la_falla_esperada(self):
+        """Un `./prog` o un `python3 prog.py` que todavía no existen son el producto, no la
+        prueba: sin el producto, ésa es justo la falla que tiene que dar."""
+        d = self.p({"anotar": './prog anotar 10 || falla "anotar"\n',
+                    "ver": 'python3 prog.py ver || falla "ver"\n'})
+        r = calibrar(d, "--sin-producto")
+        self.assertEqual(0, r.returncode, r.stdout)
+        self.assertIn("2 de 2 prueba(s) de uso sanas", r.stdout)
+        self.assertIn("falla sin el producto", r.stdout)
+
+    def test_el_par_un_archivo_del_producto_que_falta_tampoco_es_la_herramienta(self):
+        """`cat` sí está; lo que falta es el archivo que el producto todavía no escribió."""
+        d = self.p({"ver": 'cat datos-del-producto.json || falla "ver"\n'})
+        r = calibrar(d, "--sin-producto")
+        self.assertEqual(0, r.returncode, r.stdout)
+
+    def test_un_interprete_de_shebang_que_falta_tambien_se_nombra(self):
+        d = self.p({"ver": f'printf "#!/usr/bin/env {NO_EXISTE}\\n" > /tmp/x-$$; chmod +x /tmp/x-$$; '
+                           f'/tmp/x-$$; rc=$?; rm -f /tmp/x-$$; [ $rc = 0 ] || falla "ver"\n'})
+        r = calibrar(d, "--sin-producto")
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn(f"usa `{NO_EXISTE}`", r.stdout)
+
+    def test_una_prueba_que_pasa_sin_el_producto_no_distingue(self):
+        d = self.p({"anotar": 'echo "✓ anotar ok"\n'})
+        r = calibrar(d, "--sin-producto")
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("pasa sin el producto", r.stdout)
+
+    def test_el_par_con_tareas_ya_hechas_una_que_pasa_puede_ser_legitima(self):
+        d = self.p({"anotar": 'echo "✓ anotar ok"\n'})
+        r = calibrar(d)
+        self.assertEqual(0, r.returncode, r.stdout)
+
+    def test_una_clave_sin_prueba_es_un_aviso_y_no_frena(self):
+        d = self.p({"anotar": './prog anotar || falla "anotar"\n'}, claves=["anotar", "ver"])
+        r = calibrar(d, "--sin-producto")
+        self.assertEqual(0, r.returncode, r.stdout)
+        self.assertIn("⊘ ver", r.stdout)
+
+
+class TestPlanificarCalibraAntes(tc._ConMetodoFalso):
+    """`metodo planificar` corre la calibración antes de lanzar: media hora de plan sobre pruebas
+    que no pueden juzgar es media hora perdida, y el rojo llega recién al final."""
+
+    def setUp(self):
+        super().setUp()
+        for f in ("verificar-encargo.py", "_encargo.py"):
+            shutil.copy(RAIZ / "scripts" / f, self.agentes / "scripts" / f)
+        (self.dir / "OBJETIVO.md").write_text("# x\n\n## Requisitos\n\n- `anotar` — anota\n")
+        (self.dir / "pruebas-de-uso").mkdir()
+
+    def prueba(self, cuerpo):
+        (self.dir / "pruebas-de-uso" / "anotar.sh").write_text(CABEZA + cuerpo)
+
+    def test_una_prueba_rota_no_deja_planificar(self):
+        self.prueba(f'{NO_EXISTE} prog.py anotar || falla "anotar"\n')
+        r = subprocess.run(["bash", str(self.agentes / "scripts" / "metodo"), "planificar"],
+                           cwd=self.dir, env=self.env, capture_output=True, text=True, timeout=120)
+        self.assertNotEqual(0, r.returncode, r.stdout)
+        self.assertIn("que no está en esta máquina", r.stdout)
+        self.assertFalse((self.dir / ".metodo" / "planificar.log").exists(), "lanzó igual")
+
+    def test_el_par_una_prueba_sana_planifica(self):
+        self.prueba('./prog anotar || falla "anotar"\n')
+        self.planificar_y_esperar()
+
+    def test_metodo_pruebas_es_la_misma_calibracion(self):
+        self.prueba('echo "✓ ok"\n')
+        r = subprocess.run(["bash", str(self.agentes / "scripts" / "metodo"), "pruebas"],
+                           cwd=self.dir, env=self.env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("pasa sin el producto", r.stdout)
+
+    def test_el_guia_corre_la_calibracion_en_vez_de_afirmar(self):
+        guia = (RAIZ / "plantillas" / "agente-metodo.md").read_text()
+        self.assertIn("scripts/metodo pruebas", guia)
+        self.assertNotIn("Ahora fallan todas, porque el programa todavía no existe: está bien.", guia)
+
+
+if __name__ == "__main__":
+    unittest.main()

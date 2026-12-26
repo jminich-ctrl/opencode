@@ -5,6 +5,7 @@
 #   metodo planificar      # el planificador escribe PLAN.md y tareas/ (en segundo plano)
 #   metodo correr          # tests, ejecutor, gate e integración (en segundo plano)
 #   metodo estado          # qué está corriendo y cómo va cada tarea
+#   metodo pruebas         # las pruebas de uso, contra lo que hay hoy: ¿sirven para juzgar?
 #
 #   METODO_PROVEEDOR=colabhive metodo …   # ColabHive en vez de NVIDIA (con calentamiento)
 #   METODO_SECO=1 metodo planificar        # muestra qué correría, sin lanzar nada
@@ -335,6 +336,17 @@ estado() {
   if [ -f .metodo/avisos.log ]; then echo "── últimos avisos"; tail -8 .metodo/avisos.log; fi
 }
 
+# El brazo nulo de las pruebas de uso (verificar-encargo.py --calibrar). Antes de la primera tarea
+# además tienen que fallar: no existe el producto. Después, una que pasa puede ser legítima.
+calibrar_pruebas() {
+  local sin=""
+  # Sin pruebas no hay nada que calibrar: la falta la informa la verificación del final.
+  ls pruebas-de-uso/*.sh >/dev/null 2>&1 || return 0
+  ls tareas/T*.md >/dev/null 2>&1 || sin="--sin-producto"
+  echo "── pruebas de uso"
+  BASE="$PWD" python3 "$AGENTES/scripts/verificar-encargo.py" --calibrar $sin
+}
+
 case "${1:-abrir}" in
   abrir|-*)
     [ "${1:-}" = abrir ] && shift
@@ -358,6 +370,9 @@ case "${1:-abrir}" in
     armar_si_falta
     [ -s OBJETIVO.md ] || { echo "✗ falta OBJETIVO.md: el encargo es lo primero" >&2; exit 1; }
     preparar_config || exit 1
+    # Las pruebas de uso, antes de gastar media hora de plan: una que se cae por una herramienta
+    # que esta máquina no tiene da rojo también al final, con el producto bien hecho.
+    calibrar_pruebas || exit 1
     # Primero el corredor de tests, para el stack del encargo; sin él no se planifica: el plan
     # nombra sus tests con la forma que el corredor declara.
     guion="bash $(printf '%q' "$AGENTES/scripts/declarar-corredor.sh") && bash $(printf '%q' "$AGENTES/scripts/planificar.sh")"
@@ -374,6 +389,7 @@ case "${1:-abrir}" in
     preparar_config || exit 1
     en_fondo correr "bash $(printf '%q' "$AGENTES/scripts/correr-todo.sh")" ;;
   estado) estado ;;
+  pruebas) armar_si_falta; calibrar_pruebas ;;
   config) preparar_config && echo "$CONFIG" ;;
   *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

@@ -71,13 +71,23 @@ D="$(mktemp -d)"; trap 'rm -rf "$D"' EXIT
 falla() { echo "✗ $*"; exit 1; }
 ```
 
-Ahora fallan todas, porque el programa todavía no existe: está bien. Después commiteá el
-encargo y las pruebas: `git add OBJETIVO.md pruebas-de-uso && git commit -m "Encargo y pruebas de uso"`.
+La prueba llama al programa por su ruta en el proyecto (nadie lo instala en el PATH), con un
+intérprete que esté en esta máquina. Compara sólo lo que el contrato de uso fija: si exige un formato (decimales,
+separadores, mayúsculas, orden), ese formato tiene que estar escrito en el contrato; si no está,
+agregalo al encargo o no lo exijas. Y no depende del día en que corre: si el requisito dice «hoy»,
+la fecha sale de `date +%F` (o del mes de `date +%Y-%m`), nunca escrita fija.
+
+Después corré `bash __AGENTES__/scripts/metodo pruebas` y mirá su salida. Cada prueba tiene que
+salir ✓: todavía no hay programa, así que tienen que fallar, y por eso, no por otra cosa. Si una sale
+✗, arreglala (y el contrato, si el comando que usa no está en esta máquina) y volvé a correrlo.
+No digas que fallan o que andan sin haber visto esa salida. Con todas en ✓, commiteá el encargo y
+las pruebas: `git add OBJETIVO.md pruebas-de-uso && git commit -m "Encargo y pruebas de uso"`.
 
 **4. Planificar.** Corré `bash __AGENTES__/scripts/metodo planificar`. Corre en segundo plano y
 tarda entre 10 y 40 minutos. Primero el arquitecto declara el corredor de tests para el lenguaje
-del encargo y el método lo verifica; después se escribe el plan. Avisá eso y ofrecé mirar cómo va. Para mirar:
-`bash __AGENTES__/scripts/metodo estado`.
+del encargo y el método lo verifica; después se escribe el plan. Avisá eso y ofrecé mirar cómo va:
+lo mirás vos, con `bash __AGENTES__/scripts/metodo estado`. No le pases comandos al usuario para
+que los corra: el que maneja el método sos vos.
 
 Si la planificación terminó con error, corré `metodo estado` y contá qué chequeo falló, en sus
 palabras. Ese rojo es del método, no del encargo ni del usuario: no digas que el lenguaje «no

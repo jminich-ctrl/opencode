@@ -36,6 +36,7 @@ suite reservada; `--exigir` lo vuelve rojo, para antes de desplegar.
 """
 import os
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -43,6 +44,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _encargo
 
 SOLO_COBERTURA = "--solo-cobertura" in sys.argv
+# --calibrar: el brazo nulo de las pruebas de uso, ANTES de que exista el producto. La prueba la
+# escribe el guía (un modelo), y hasta acá se ejecutaba recién al final: una prueba que pasa sin
+# producto, o que se cae por una herramienta que esta máquina no tiene, daba su veredicto falso
+# después de horas de corrida. Medido el 2026-12-26 manejando a `metodo` desde afuera: el guía
+# escribió `python gastos.py …` en una máquina con `python3` y sin `python`, y dijo «ahora fallan
+# todas» sin correrlas. --sin-producto: además exige que fallen (sólo antes de la primera tarea).
+CALIBRAR = "--calibrar" in sys.argv
+SIN_PRODUCTO = "--sin-producto" in sys.argv
 EXIGIR = SOLO_COBERTURA or "--exigir" in sys.argv
 BASE = pathlib.Path(os.environ.get("BASE", ".")).resolve()
 ENCARGO = BASE / os.environ.get("ENCARGO", "OBJETIVO.md")
@@ -76,6 +85,70 @@ def prueba_de(clave):
                 return cand
     return None
 
+
+# `bash: línea 3: X: command not found` (o «orden no encontrada») y `env: X: No such file or
+# directory` (el shebang `#!/usr/bin/env X`): la herramienta X no está. El «No such file» suelto
+# NO: `cat datos.json` sin el producto también lo imprime, y ésa es la falla esperada. Un `./gastos`
+# que falta es el producto y no casa (el nombre no lleva /). Un `gastos` suelto que falta tampoco
+# es el producto: el método no instala el programa en el PATH, así que la prueba lo llama por su
+# ruta en el proyecto, y un nombre suelto que no está da rojo también al final.
+FALTA_HERRAMIENTA = (
+    re.compile(r"(?:^|: )([A-Za-z0-9_.+-]+): (?:command not found|orden no encontrada)\s*$", re.M),
+    re.compile(r"^env: ([A-Za-z0-9_.+-]+): No such file or directory\s*$", re.M),
+)
+
+
+def herramientas_faltantes(salida):
+    """Los comandos sueltos que la prueba llamó y esta máquina no tiene."""
+    faltan = []
+    for nombre in [n for patron in FALTA_HERRAMIENTA for n in patron.findall(salida)]:
+        if nombre not in faltan:
+            faltan.append(nombre)
+    return faltan
+
+
+def calibrar():
+    """Corre cada prueba de uso como su brazo nulo; devuelve el código de salida."""
+    malas, buenas = [], 0
+    for clave, _resto in reqs:
+        nombre = _encargo.alternativas(clave)[0]
+        prueba = prueba_de(clave)
+        if prueba is None:
+            # Un ⊘ y no un ✗: la falta de prueba la informa la verificación del final, y frenar
+            # acá a un proyecto que nunca las tuvo sería una regresión.
+            print(f"  ⊘ {nombre:12} ninguna prueba de uso en pruebas-de-uso/")
+            continue
+        try:
+            r = subprocess.run(["bash", str(prueba)], cwd=str(BASE), timeout=TOPE_S,
+                               capture_output=True, text=True)
+            salida = (r.stdout + r.stderr).strip()
+        except subprocess.TimeoutExpired:
+            malas.append(clave)
+            print(f"  ✗ {nombre:12} la prueba no terminó en {TOPE_S}s")
+            continue
+        primera = next((l for l in salida.splitlines() if l.strip()), "")
+        faltan = herramientas_faltantes(salida)
+        if faltan:
+            malas.append(clave)
+            print(f"  ✗ {nombre:12} usa {', '.join(f'`{f}`' for f in faltan)}, que no está en esta máquina:")
+            print("       con el producto terminado también daría rojo. Usá un comando que esté")
+            print("       instalado (y el mismo en el contrato de uso del encargo); si es el")
+            print("       programa mismo, llamalo por su ruta en el proyecto: nadie lo instala.")
+        elif r.returncode == 0 and SIN_PRODUCTO:
+            malas.append(clave)
+            print(f"  ✗ {nombre:12} pasa sin el producto: no distingue si el requisito anda")
+            print(f"       {primera[:90]}")
+        else:
+            buenas += 1
+            estado = "falla sin el producto" if r.returncode else "pasa"
+            print(f"  ✓ {nombre:12} {estado} (rc {r.returncode}): {primera[:70]}")
+    print()
+    print(f"  calibración: {buenas} de {len(reqs)} prueba(s) de uso sanas")
+    return 1 if malas else 0
+
+
+if CALIBRAR:
+    sys.exit(calibrar())
 
 verdes, rojos, vacuos = [], [], []
 for clave, _resto in reqs:
