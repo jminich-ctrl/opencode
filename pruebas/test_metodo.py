@@ -22190,6 +22190,53 @@ class TestElPorQueFallaNoPuedeCitarAUnVecino(CasoBase):
         self.assertNotIn("modulo_de_otra_tarea", motivo,
                          f"citó el error de un vecino, que es el defecto:\n{motivo}")
 
+    def _motivo_con(self, cuerpo):
+        (self.p.dir / "tests" / "test_cosa.py").write_text(
+            "import unittest\nfrom src.cosa import f\n\n"
+            "class TestCosa(unittest.TestCase):\n"
+            "    def test_f(self):\n" + cuerpo)
+        self.p.implementar("def f():\n    return {'otra_clave': 1}\n")
+        self.p.git("add -A"); self.p.git('commit -qm "test de la tarea"')
+        (self.p.dir / ".tests-base").write_text("")
+        self.p.implementar("def f():\n    return {'otra_clave': 2}\n")
+        r = self.p.gate("T01")
+        lineas = [l for l in r.stdout.splitlines() if "por qué falla" in l]
+        self.assertTrue(lineas, f"no dio motivo:\n{r.stdout}")
+        return lineas[0]
+
+    def test_en_una_cadena_de_excepciones_el_motivo_es_la_ultima(self):
+        """T04 de clasificados-v2 (2026-12-26): el test atrapa el `HTTPError` 404 a propósito y
+        muere al leer el cuerpo (`ConnectionResetError`). El gate citaba la primera."""
+        motivo = self._motivo_con(
+            "        try:\n            f()['clave_que_falta']\n"
+            "        except KeyError:\n            raise RuntimeError('la que rompió el test')\n")
+        self.assertIn("la que rompió el test", motivo, motivo)
+        self.assertNotIn("clave_que_falta", motivo, motivo)
+
+    def test_el_par_sin_cadena_el_motivo_sigue_siendo_el_error(self):
+        motivo = self._motivo_con("        self.assertEqual(f()['clave_que_falta'], 1)\n")
+        self.assertIn("clave_que_falta", motivo, motivo)
+
+    PYTEST_ENCADENADO = (
+        "___________ TestServidor.test_post_404 ____________\n"
+        ">           with _opener.open(req, timeout=5) as r:\n"
+        "E       urllib.error.HTTPError: HTTP Error 404: Not Found\n"
+        "During handling of the above exception, another exception occurred:\n"
+        "            raise OSError(\"cannot read from timed out object\")\n"
+        "E               ConnectionResetError: [Errno 54] Connection reset by peer\n"
+        "___________ TestServidor.test_otro ____________\n"
+        "E       AssertionError: del otro test\n")
+
+    def test_con_pytest_manda_la_linea_E_de_la_ultima_excepcion(self):
+        """El `awk` del gate, sacado de la plantilla, sobre la forma real del traceback de T04."""
+        fuente = (PLANTILLAS / "gate.sh").read_text()
+        i = fuente.index('PRIMER_ERROR="')
+        programa = re.search(r"awk '\n(.*?)' \\\n", fuente[i:], re.S).group(1)
+        r = subprocess.run(["awk", programa], input=self.PYTEST_ENCADENADO, capture_output=True,
+                           text=True)
+        self.assertEqual("E               ConnectionResetError: [Errno 54] Connection reset by peer",
+                         r.stdout.strip(), r.stdout)
+
     def test_el_motivo_sale_de_una_corrida_acotada_a_la_tarea(self):
         """Se lee del CÓDIGO: los comentarios de este arreglo citan el error ajeno entero."""
         fuente = (PLANTILLAS / "gate.sh").read_text()
