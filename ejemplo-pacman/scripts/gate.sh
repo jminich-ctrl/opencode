@@ -587,8 +587,16 @@ veredicto_con_linea_base() {
     # test de T20 fallaba por `KeyError: 'otro_usuario_id'`, que no matcheaba, y el motivo
     # quedaba para el primer error que SÍ matcheara — el de un vecino. Enumerar lo que puede
     # fallar es una lista que siempre está incompleta.
-    PRIMER_ERROR="$(printf '%s\n' "$SALIDA_MIA" \
-      | grep -m2 -E '^E +|[A-Za-z_]+(Error|Exception)\b|^ *>? *assert ' \
+    # Las líneas `E ` de pytest mandan sobre el resto: en un traceback largo, una línea de código
+    # de la biblioteca (`raise OSError(...)`) también parece un error.
+    PRIMER_ERROR="$(printf '%s\n' "$SALIDA_MIA" | awk '
+      /^_{3,} .* _{3,}$/ || /^(ERROR|FAIL): / { if (ne || ng) exit; next }
+      /During handling of the above exception|The above exception was the direct cause/ {
+        ne = ng = 0; e1 = e2 = g1 = g2 = ""; next }
+      /^E +/ { if (ne < 2) { ne++; if (ne == 1) e1 = $0; else e2 = $0 }; next }
+      /[A-Za-z_]+(Error|Exception)([^A-Za-z_]|$)|^ *>? *assert / {
+        if (ng < 2) { ng++; if (ng == 1) g1 = $0; else g2 = $0 } }
+      END { if (ne) { print e1; if (e2 != "") print e2 } else if (ng) { print g1; if (g2 != "") print g2 } }' \
       | sed 's/^ *//' | tr '\n' ' ' | cut -c1-200)"
     [ -n "$PRIMER_ERROR" ] && echo "     por qué falla: $PRIMER_ERROR"
     return
