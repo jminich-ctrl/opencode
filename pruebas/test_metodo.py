@@ -2333,9 +2333,13 @@ class TestElTranscriptDelFalloSeConserva(unittest.TestCase):
         EXCEPCIONES = {
             "congelar-banco.sh": "el worktree es de CONSTRUCCIÓN del banco de ítems, no el "
                                  "intento de un agente: no hay transcript que conservar",
-            "integrar.sh": "su único worktree es el checkout LIMPIO del tronco que mide la "
-                           "integración (retirar_checkout_limpio), no el intento de un agente: "
-                           "no hay transcript que conservar",
+        }
+        # Acotada a FUNCIONES, no al archivo (revisión G2 de Codex): si mañana integrar.sh
+        # recrea el worktree de un agente fuera de estas dos, el invariante lo ve.
+        ACOTADAS = {
+            "integrar.sh": (("fallas_del_tronco", "retirar_checkout_limpio"),
+                            "el checkout LIMPIO del tronco que mide la integración no es el "
+                            "intento de un agente: no hay transcript que conservar"),
         }
         culpables = []
         for s in sorted(SCRIPTS.glob("*.sh")):
@@ -2346,6 +2350,11 @@ class TestElTranscriptDelFalloSeConserva(unittest.TestCase):
             # formas que los invariantes buscan, así que leer el texto crudo castiga a quien
             # documenta — y, al revés, exime a quien no corresponde.
             texto = codigo_de(s)
+            for funcion in ACOTADAS.get(s.name, ((), ""))[0]:
+                cuerpo = re.search(rf"^{funcion}\(\) {{\n.*?^}}\n", texto, re.M | re.S)
+                self.assertIsNotNone(cuerpo, f"{s.name} ya no define {funcion}: revisá la "
+                                             f"excepción acotada")
+                texto = texto.replace(cuerpo.group(0), "")
             recrea = "worktree add" in texto and ("rm -rf" in texto or "worktree remove" in texto)
             # `conservar_intento` (en _comun.sh) es el que guarda, y guarda el transcript Y el
             # parche. Antes cada script hacía su propio `cp` del log, y esa duplicación es

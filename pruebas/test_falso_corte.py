@@ -48,6 +48,19 @@ class TestLoQueImprimeElAgenteNoEsUnCorte(unittest.TestCase):
         self.assertIn("Bad Gateway", salida)
         self.assertIn("rc=0", salida)
 
+    def test_un_sobre_impreso_por_un_comando_que_el_agente_sobrevivio_no_es_corte(self):
+        salida = self.funcion("error_del_agente",
+                              '=== T04\nError: {"message":"Service Unavailable","type":"api_error"}\n'
+                              "Write src/servidor.py\nListo.\n" + GATE)
+        self.assertEqual("rc=1", salida.strip())
+
+    def test_el_sobre_como_ultima_linea_del_agente_si_es_corte(self):
+        salida = self.funcion("error_del_agente",
+                              '=== T04\nWrite src/x.py\n'
+                              'Error: {"message":"memory_delivery_unavailable","type":"api_error"}\n'
+                              + GATE)
+        self.assertIn("memory_delivery_unavailable", salida)
+
     def test_las_lineas_de_preparar_entorno_no_son_trabajo_del_agente(self):
         salida = self.funcion("corte_de_plataforma",
                               f"=== T04\nWrite src/x.py\n{CANAL}SSE read timed out\n"

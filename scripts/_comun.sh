@@ -434,12 +434,21 @@ error_del_agente() {
   # CALLA: el error nuevo no se parece a un error, se parece a un modelo que no pudo. El
   # sobre es el contrato del endpoint y no cambia. La enumeración queda para los que llegan
   # sin sobre.
-  local sobre
-  sobre="$(printf '%s\n' "$limpio" \
-           | sed -n 's/^Error: {"message":"\(.*\)","type":"api_error"}.*/\1/p' | head -1)"
-  if [ -n "$sobre" ]; then
-    printf '%s\n' "$sobre" | cut -c1-200
-    return 0
+  # Y el sobre también tiene que haber TERMINADO el intento, con el discriminante de abajo: un
+  # comando del agente puede imprimir un `api_error` (lo midió la revisión G2 de Codex,
+  # 2026-12-25) y si después el agente sigue trabajando, ahí no murió nada. Se mira el ÚLTIMO.
+  local sobre nro_sobre cola_sobre
+  nro_sobre="$(printf '%s\n' "$limpio" | grep -a -n '^Error: {"message":".*","type":"api_error"}' \
+               | tail -1 | cut -d: -f1)"
+  if [ -n "$nro_sobre" ]; then
+    cola_sobre="$(printf '%s\n' "$limpio" | tail -n "+$((nro_sobre + 1))" \
+                  | grep -v '^[[:space:]]*$' | grep -cv '^[[:space:]]*\(·\|===\)')"
+    if [ "${cola_sobre:-0}" -eq 0 ]; then
+      sobre="$(printf '%s\n' "$limpio" | sed -n "${nro_sobre}p" \
+               | sed -n 's/^Error: {"message":"\(.*\)","type":"api_error"}.*/\1/p')"
+      printf '%s\n' "$sobre" | cut -c1-200
+      return 0
+    fi
   fi
 
   # El CANAL de opencode, que no es el texto ni el sobre. `Cannot connect to API: Unable to
