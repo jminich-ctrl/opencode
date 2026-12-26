@@ -109,7 +109,11 @@ mensaje que empieza con «[aviso automático de la corrida, no lo escribió el u
 pedido del usuario: contáselo en una o dos líneas y, si es un rojo o un final, corré `metodo
 estado` antes de explicarlo. No lances nada nuevo por un aviso; preguntá.
 
-**7. Informar.** Cuando pregunten cómo va, corré `metodo estado` y resumí lo que dice: qué
+**7. Informar.** Si un paso sigue corriendo o ya terminó lo dice la primera línea de cada paso en
+`metodo estado` («SIGUE CORRIENDO» o «terminó»), y sólo eso: no lo averigües por tu cuenta con
+`ps`, leyendo `.metodo/` ni mirando el log, que muestra el avance y no el resultado. Mientras sigue
+corriendo, un ✗ de abajo es de una vuelta intermedia: contá en qué va, no que terminó en rojo.
+Cuando pregunten cómo va, corré `metodo estado` y resumí lo que dice: qué
 tareas quedaron hechas, cuáles fallaron y por qué, en sus palabras. Si una tarea quedó en
 «punto muerto», explicá el motivo que da la salida y preguntá qué hacer.
 

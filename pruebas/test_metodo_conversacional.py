@@ -387,6 +387,13 @@ class TestElEstadoDiceQueSigueCorriendo(_ConMetodoFalso):
         pid = (self.dir / ".metodo" / "planificar.pid").read_text().strip()
         subprocess.run(["kill", pid], capture_output=True)
 
+    def test_el_guia_lee_si_terminó_del_estado_y_no_lo_improvisa(self):
+        """El guía corrió `ps -p PID -o pid,stat,cmd`: en macOS `cmd` no existe, `ps` imprimió el
+        proceso vivo y salió con error, y el `|| echo "ya no existe"` le hizo decir «terminó»."""
+        guia = (RAIZ / "plantillas" / "agente-metodo.md").read_text()
+        self.assertIn("SIGUE CORRIENDO", guia)
+        self.assertIn("no lo averigües por tu cuenta", guia)
+
     def test_el_par_cuando_termino_lo_dice(self):
         self.planificar_y_esperar()
         r = self.metodo("estado")

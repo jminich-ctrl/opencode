@@ -92,9 +92,13 @@ def prueba_de(clave):
 # que falta es el producto y no casa (el nombre no lleva /). Un `gastos` suelto que falta tampoco
 # es el producto: el método no instala el programa en el PATH, así que la prueba lo llama por su
 # ruta en el proyecto, y un nombre suelto que no está da rojo también al final.
+# Y las formas de otros shells que una prueba puede invocar (G2 de Qwen): `sh: 1: X: not found`
+# (dash, el /bin/sh de Debian, el de las recetas de make) y `zsh: command not found: X`.
 FALTA_HERRAMIENTA = (
     re.compile(r"(?:^|: )([A-Za-z0-9_.+-]+): (?:command not found|orden no encontrada)\s*$", re.M),
     re.compile(r"^env: ([A-Za-z0-9_.+-]+): No such file or directory\s*$", re.M),
+    re.compile(r"^\S+: \d+: ([A-Za-z0-9_.+-]+): not found\s*$", re.M),
+    re.compile(r"^zsh: command not found: ([A-Za-z0-9_.+-]+)\s*$", re.M),
 )
 
 
@@ -118,16 +122,20 @@ def calibrar():
             # acá a un proyecto que nunca las tuvo sería una regresión.
             print(f"  ⊘ {nombre:12} ninguna prueba de uso en pruebas-de-uso/")
             continue
+        # stdin cerrado: una prueba que pregunta algo se colgaba hasta el tope y se comía lo que
+        # se tipeara en la terminal. Y bytes que no son UTF-8 no tumban al calibrador (G2 de Qwen).
         try:
             r = subprocess.run(["bash", str(prueba)], cwd=str(BASE), timeout=TOPE_S,
-                               capture_output=True, text=True)
-            salida = (r.stdout + r.stderr).strip()
+                               capture_output=True, text=True, errors="replace",
+                               stdin=subprocess.DEVNULL)
+            salida = (r.stdout.strip() + "\n" + r.stderr.strip()).strip()
         except subprocess.TimeoutExpired:
             malas.append(clave)
             print(f"  ✗ {nombre:12} la prueba no terminó en {TOPE_S}s")
             continue
         primera = next((l for l in salida.splitlines() if l.strip()), "")
-        faltan = herramientas_faltantes(salida)
+        # Sólo si la prueba falló: una que sondea una herramienta opcional y sigue no es rota.
+        faltan = herramientas_faltantes(salida) if r.returncode else []
         if faltan:
             malas.append(clave)
             print(f"  ✗ {nombre:12} usa {', '.join(f'`{f}`' for f in faltan)}, que no está en esta máquina:")

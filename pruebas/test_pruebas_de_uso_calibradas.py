@@ -89,6 +89,34 @@ class TestCalibrarLasPruebasDeUso(unittest.TestCase):
         self.assertEqual(1, r.returncode, r.stdout)
         self.assertIn(f"usa `{NO_EXISTE}`", r.stdout)
 
+    def test_una_herramienta_opcional_ausente_en_una_prueba_que_pasa_no_es_rota(self):
+        d = self.p({"ver": f'{NO_EXISTE} --version 2>&1 || echo "sin la opcional"\nexit 0\n'})
+        r = calibrar(d)
+        self.assertEqual(0, r.returncode, r.stdout)
+
+    def test_el_mensaje_de_dash_tambien_nombra_la_herramienta(self):
+        d = self.p({"ver": f'echo "sh: 1: {NO_EXISTE}: not found" >&2; exit 127\n'})
+        r = calibrar(d, "--sin-producto")
+        self.assertIn(f"usa `{NO_EXISTE}`", r.stdout)
+
+    def test_una_prueba_que_pregunta_no_se_cuelga(self):
+        """Con una entrada abierta, como la terminal de quien corre `metodo planificar`."""
+        d = self.p({"ver": 'read -r x || falla "sin entrada"\n'})
+        p = subprocess.Popen([sys.executable, "-I", str(VERIFICAR), "--calibrar", "--sin-producto"],
+                             cwd=d, env={**os.environ, "BASE": str(d), "TOPE_PRUEBA_S": "5"},
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            salida = p.stdout.read()
+        finally:
+            p.stdin.close(); p.wait(timeout=60)
+        self.assertEqual(0, p.returncode, salida)
+        self.assertIn("falla sin el producto", salida)
+
+    def test_bytes_que_no_son_utf8_no_tumban_al_calibrador(self):
+        d = self.p({"ver": 'printf "\\377\\376 basura\\n"; exit 1\n'})
+        r = calibrar(d, "--sin-producto")
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+
     def test_una_prueba_que_pasa_sin_el_producto_no_distingue(self):
         d = self.p({"anotar": 'echo "✓ anotar ok"\n'})
         r = calibrar(d, "--sin-producto")
@@ -132,6 +160,31 @@ class TestPlanificarCalibraAntes(tc._ConMetodoFalso):
     def test_el_par_una_prueba_sana_planifica(self):
         self.prueba('./prog anotar || falla "anotar"\n')
         self.planificar_y_esperar()
+
+    def test_con_tareas_planificadas_y_ninguna_integrada_tienen_que_fallar(self):
+        """Un replan (INSTRUCCION=…) ya tiene tareas/, pero todavía no hay producto."""
+        (self.dir / "tareas").mkdir(exist_ok=True)
+        (self.dir / "tareas" / "T01-x.md").write_text("# T01\n\n**Estado:** pendiente\n")
+        self.prueba('echo "✓ ok"\n')
+        r = subprocess.run(["bash", str(self.agentes / "scripts" / "metodo"), "pruebas"],
+                           cwd=self.dir, env=self.env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(1, r.returncode, r.stdout)
+
+    def test_el_par_con_una_tarea_integrada_una_que_pasa_vale(self):
+        (self.dir / "tareas").mkdir(exist_ok=True)
+        (self.dir / "tareas" / "T01-x.md").write_text("# T01\n\n**Estado:** ✅ hecha\n")
+        self.prueba('echo "✓ ok"\n')
+        r = subprocess.run(["bash", str(self.agentes / "scripts" / "metodo"), "pruebas"],
+                           cwd=self.dir, env=self.env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(0, r.returncode, r.stdout)
+
+    def test_la_forma_de_carpeta_tambien_se_calibra(self):
+        (self.dir / "pruebas-de-uso" / "anotar").mkdir()
+        (self.dir / "pruebas-de-uso" / "anotar" / "prueba.sh").write_text(CABEZA + 'echo "✓"\n')
+        r = subprocess.run(["bash", str(self.agentes / "scripts" / "metodo"), "pruebas"],
+                           cwd=self.dir, env=self.env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("pasa sin el producto", r.stdout)
 
     def test_metodo_pruebas_es_la_misma_calibracion(self):
         self.prueba('echo "✓ ok"\n')

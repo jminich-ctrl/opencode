@@ -341,13 +341,21 @@ estado() {
   if [ -f .metodo/avisos.log ]; then echo "── últimos avisos"; tail -8 .metodo/avisos.log; fi
 }
 
-# El brazo nulo de las pruebas de uso (verificar-encargo.py --calibrar). Antes de la primera tarea
-# además tienen que fallar: no existe el producto. Después, una que pasa puede ser legítima.
+# El brazo nulo de las pruebas de uso (verificar-encargo.py --calibrar). Antes de integrar la
+# primera tarea además tienen que fallar: no existe el producto. Después, una que pasa puede ser
+# legítima. Límites declarados (G2 de Qwen): una prueba que se traga el mensaje del shell, o un
+# envoltorio que lo reformula (make, xargs, subprocess), no deja ver la herramienta que falta; y
+# la prueba corre de verdad, igual que en la verificación del final.
 calibrar_pruebas() {
   local sin=""
-  # Sin pruebas no hay nada que calibrar: la falta la informa la verificación del final.
-  ls pruebas-de-uso/*.sh >/dev/null 2>&1 || return 0
-  ls tareas/T*.md >/dev/null 2>&1 || sin="--sin-producto"
+  # Sin pruebas no hay nada que calibrar: la falta la informa la verificación del final. Las dos
+  # formas que acepta verificar-encargo.py (G2 de Qwen: con sólo `*.sh` la otra se salteaba).
+  local f hay=0
+  for f in pruebas-de-uso/*.sh pruebas-de-uso/*/prueba.sh; do [ -f "$f" ] && hay=1; done
+  [ "$hay" = 1 ] || return 0
+  # «Todavía no hay producto» = ninguna tarea integrada, la misma regla que estado.sh. Con
+  # «no hay tareas/» un replan (INSTRUCCION=…) dejaba de exigir que fallen (G2 de Qwen).
+  grep -l '^\*\*Estado:\*\* ✅' tareas/T*.md >/dev/null 2>&1 || sin="--sin-producto"
   echo "── pruebas de uso"
   BASE="$PWD" python3 "$AGENTES/scripts/verificar-encargo.py" --calibrar $sin
 }
