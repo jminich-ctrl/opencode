@@ -29,6 +29,13 @@ class TestLaClaseSaleDeLaEstructura(unittest.TestCase):
         self.assertEqual("oráculo", self.clase("ROJO", "escribir-tests", motivo))
         self.assertEqual("ejecutor-rojo", self.clase("ROJO", "implementacion", motivo))
 
+    def test_un_rojo_por_nuestro_reloj_es_tiempo_y_no_oraculo(self):
+        self.assertEqual("tiempo", self.clase(
+            "ROJO", "escribir-tests", "el agente no respondió: cortado por tiempo"))
+        # La otra mitad del par: un rojo del oráculo sigue siendo del oráculo.
+        self.assertEqual("oráculo", self.clase(
+            "ROJO", "escribir-tests", "el test PASA con el código de antes: no prueba nada"))
+
     def test_un_motivo_que_es_texto_del_agente_no_cambia_una_clase_estructural(self):
         self.assertEqual("oráculo", self.clase("ROJO", "escribir-tests", "print(f ✗ {msg} )"))
         self.assertEqual("ejecutor-rojo", self.clase("ROJO", "implementacion", "✗ mv src/x.py /tmp"))

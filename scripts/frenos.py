@@ -63,6 +63,14 @@ def clasificar(veredicto, etapa, motivo):
     if v == "VERDE":
         return "sin-freno", "veredicto VERDE"
     if v == "ROJO":
+        # Un ROJO cuyo motivo es nuestro reloj o la plataforma no es un juicio sobre el oráculo
+        # ni sobre el ejecutor: el arnés escribió ROJO porque el agente no llegó a entregar.
+        # Medido el 2026-12-26: 13 filas ROJO de la etapa de tests de clasificados-v2 decían
+        # «el agente no respondió: cortado por tiempo» y la regla estructural las daba
+        # «oráculo». Sólo estas dos categorías ganan: son frases del arnés, no del modelo.
+        causa = DE_ATRIBUCION.get(de_quien_es(m))
+        if causa in ("tiempo", "plataforma"):
+            return causa, f"ROJO con motivo de {causa}: el agente no llegó a entregar"
         if MUTACION.search(m):
             return "mutación", "el rojo nombra mutantes vivos"
         if (etapa or "").strip() == ETAPA_DE_TESTS:
