@@ -2312,6 +2312,13 @@ anotar_intento() {
   # T02 quedó con el motivo «print(f ✗ {msg} ) sys.exit(1)», un pedazo de código. Un motivo
   # en una fila verde es un dato que dice que algo falló cuando no falló nada.
   [ "$ver" = VERDE ] && motivo=""
+  # Un intento que no dio verde y llega sin motivo no puede quedar con el campo vacío: vacío se
+  # lee como «nada que decir», y es «nadie dejó la causa». Medido el 2026-12-26 con
+  # scripts/frenos.py: 10 ERROR de mi-proyecto (instrumento 28a7b29) sin motivo, imposibles de
+  # atribuir. La marca no inventa una causa: dice que falta.
+  if [ "$ver" != VERDE ] && [ -z "$(printf '%s' "$motivo" | tr -d '[:space:]')" ]; then
+    motivo="sin causa registrada: ni el gate ni el arnés dejaron motivo"
+  fi
   mkdir -p "$(dirname "$reg")"
   # `concurrencia`: corridas de agente vivas al arrancar ésta. Va como COLUMNA y no como nota
   # al pie porque es lo que decide si la fila sirve para medir tiempo: el mismo modelo pasa de

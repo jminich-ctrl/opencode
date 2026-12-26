@@ -50,7 +50,11 @@ REGLAS = (
     ("nuestro_instrumento", r"permiso denegado por el arn[eé]s"),
     ("del_modelo",          r"<tool_call>|llamada a herramienta como TEXTO"),
     # Nuestro propio reloj. Cuatro de los 25 «errores de plataforma» eran esto.
-    ("nuestro_techo",       r"l[ií]mite total \d+s|inactividad \d+s|no respondi[oó]: l[ií]mite"),
+    # «cortado por tiempo» es el texto de respaldo de `motivo_del_corte` cuando el guardián no
+    # dejó su archivo: el mismo reloj, sin la cifra. Medido el 2026-12-26: 3 ERROR en
+    # clasificados-v2 y mi-proyecto quedaban `sin_clasificar` por esto.
+    ("nuestro_techo",       r"l[ií]mite total \d+s|inactividad \d+s|no respondi[oó]: l[ií]mite"
+                            r"|no respondi[oó]: cortado por tiempo"),
     # Nosotros mandamos más contexto que la ventana del modelo. El patrón corta en «leng»
     # A PROPÓSITO: el motivo se guarda truncado —`cut -c1-120`— y dos de las filas reales
     # terminan en «maximum context lengt», con la palabra partida. Un patrón que exige la
