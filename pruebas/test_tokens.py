@@ -2,7 +2,8 @@
 
 `scripts/tokens.py` es un juez (verificar) y un generador. Cada chequeo tiene su par: la
 plantilla cumple y la misma plantilla con un defecto sembrado no. `sembrar_diseno` (_comun.sh)
-sólo actúa con METODO_DISENO=1: es el brazo B del A/B y no entra por omisión.
+está prendido por omisión desde el 2026-12-26 (decisión de Jose, enmienda del pre-registro);
+METODO_DISENO=0 lo apaga, que es como corre el brazo A.
 """
 import json
 import os
@@ -235,11 +236,32 @@ class TestSembrarDiseno(unittest.TestCase):
         return correr(["bash", "-c", f'. "{SCRIPTS}/_comun.sh" >/dev/null 2>&1; '
                        f'sembrar_diseno "$PWD" "{RAIZ}"'], self.d, **env)
 
-    def test_apagado_por_omision(self):
+    def test_prendido_por_omision(self):
         self.encargo("web")
-        r = self.sembrar(METODO_DISENO="")
+        r = correr(["env", "-u", "METODO_DISENO", "bash", "-c",
+                    f'. "{SCRIPTS}/_comun.sh" >/dev/null 2>&1; sembrar_diseno "$PWD" "{RAIZ}"'],
+                   self.d)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((self.d / "diseno" / "tokens.css").is_file(),
+                        "una interfaz web sin diseño es un sitio de los 90")
+
+    def test_el_par_con_cero_se_apaga(self):
+        self.encargo("web")
+        r = self.sembrar(METODO_DISENO="0")
         self.assertEqual((r.returncode, r.stdout), (0, ""))
-        self.assertFalse((self.d / "diseno").exists(), "el brazo B no entra sin que E6 decida")
+        self.assertFalse((self.d / "diseno").exists(), "el brazo A corre sin diseño")
+
+    def test_a_la_web_se_le_pide_una_pagina_de_hoy(self):
+        self.encargo("web")
+        r = self.sembrar(METODO_DISENO="1")
+        for pide in ('name=\"viewport\"', "sin atributos style=", 'rel=\"stylesheet\"',
+                     "archivos estáticos", "390 px"):
+            self.assertIn(pide.replace('\\"', '"'), r.stdout)
+
+    def test_el_par_a_la_terminal_no_se_le_pide_html(self):
+        self.encargo("terminal")
+        r = self.sembrar(METODO_DISENO="1")
+        self.assertNotIn("viewport", r.stdout)
 
     def test_web_deja_la_fuente_y_lo_generado_commiteados(self):
         self.encargo("web")
@@ -285,10 +307,6 @@ class TestSembrarDiseno(unittest.TestCase):
         self.assertFalse((self.d / "diseno" / "tokens.css").exists())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestElPlanificadorSiembraElDisenoSoloEnElBrazoB(unittest.TestCase):
     """De punta a punta con el andamio de test_objeciones_g0: el pedido del planificador nombra
     `diseno/` sólo con METODO_DISENO=1, y el proyecto queda con lo sembrado commiteado."""
@@ -317,7 +335,18 @@ class TestElPlanificadorSiembraElDisenoSoloEnElBrazoB(unittest.TestCase):
         self.assertIn("Diseño del método (metodo)", log)
 
     def test_el_par_sin_el_brazo_b_no_hay_diseno(self):
-        r = self.caso.planificar()
+        r = self.caso.planificar(METODO_DISENO="0")
         self.assertTrue(self.pedidos(), r.stdout[-2000:] + r.stderr[-2000:])
         self.assertNotIn("diseno/", self.pedidos())
         self.assertFalse((self.caso.proy / "diseno").exists())
+
+
+class TestElGuiaNoDejaUnaInterfazSinAspecto(unittest.TestCase):
+    def test_sin_preferencia_escribe_el_diseno_por_omision(self):
+        guia = " ".join((RAIZ / "plantillas" / "agente-metodo.md").read_text().split())
+        self.assertIn("Nunca dejes una interfaz sin esta sección", guia)
+        self.assertNotIn("borrá esta sección", guia)
+
+
+if __name__ == "__main__":
+    unittest.main()

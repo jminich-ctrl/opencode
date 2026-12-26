@@ -153,3 +153,21 @@ mejor; queda dicho como límite en la pregunta 1.
 - Los valores por omisión de `plantillas/diseno/tokens.json` quedan fijados con este commit y
   su regla la verifica `scripts/tokens.py verificar` (contrastes medidos: el par más justo es
   borde/superficie, 3,56 en claro y 3,88 en oscuro, contra un mínimo de 3).
+
+## Enmienda del 2026-12-26: el sustrato entra por omisión, por decisión y no por medición
+
+Jose, viendo que clasificados-v2 iba camino a una página sin estilo: «tenemos que planificar mejor
+con estilos modernos y técnicas nuevas, arquitecturas modernas; si no hacemos un sitio de los
+90s». Es una decisión del dueño del producto, no un resultado: **E6 no corrió y esto no afirma
+que B mejore lo que se ve**. Lo que cambia:
+
+- `sembrar_diseno` actúa por omisión; `METODO_DISENO=0` lo apaga. El brazo A sigue siendo el
+  método congelado en d5e576b, así que E6 se puede correr igual.
+- El pedido del plan, para `web`, agrega cómo se arma una página de hoy, dicho como propiedades y
+  no como un stack: HTML semántico, viewport, sin `style=`, tokens.css y base.css publicados como
+  estáticos y enlazados, hoja propia sobre las variables, grid o flex, legible a 390 px.
+- El guía pregunta una vez por el aspecto y, sin preferencia, escribe el diseño por omisión en
+  «Cómo se tiene que ver» en vez de borrar la sección.
+
+E5 (¿hay un juez que vea diseño?) sigue siendo lo próximo que se mide: sin él, «se ve mejor» lo
+dice sólo quien hace de Jose mirando la captura.

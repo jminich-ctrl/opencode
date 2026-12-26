@@ -818,8 +818,10 @@ jueces_al_dia() {
   fi
 }
 
-# El sustrato de diseño (E3 de experimentos/preregistro-diseno-visual.md), sólo con
-# METODO_DISENO=1: es el brazo B del A/B y no entra por omisión hasta que E6 decida. Con una
+# El sustrato de diseño (E3 de experimentos/preregistro-diseno-visual.md). PRENDIDO por omisión
+# desde el 2026-12-26, por decisión de Jose («si no hacemos un sitio de los 90»; enmienda del
+# pre-registro): E6 sigue pendiente como medición, no como permiso. METODO_DISENO=0 lo apaga
+# (así corre el brazo A). Con una
 # interfaz declarada en el encargo deja en `diseno/` la fuente (`tokens.json`, que el proyecto
 # cambia) y lo que se genera de ella para esa interfaz —web: tokens.css y base.css; canvas:
 # tokens.js; terminal: colores.py—, y lo commitea, como el esqueleto. Lo generado se rehace
@@ -827,7 +829,7 @@ jueces_al_dia() {
 #   $1 = raíz del proyecto, $2 = raíz del método. Imprime la línea para el pedido del plan.
 sembrar_diseno() {
   local proy="$1" metodo="$2" interfaz encargo="$1/${ENCARGO:-OBJETIVO.md}" f tocados=()
-  [ "${METODO_DISENO:-}" = 1 ] || return 0
+  [ "${METODO_DISENO:-1}" = 0 ] && return 0
   [ -f "$encargo" ] || return 0
   interfaz="$(sed -n 's/^[[:blank:]]*\(- \)\{0,1\}\*\*Interfaz:\*\*[[:blank:]]*`\{0,1\}\([A-Za-zñ]*\).*/\2/p' "$encargo" | head -1 | tr 'A-Z' 'a-z')"
   case "$interfaz" in web|canvas|terminal) ;; *) return 0 ;; esac
@@ -862,7 +864,14 @@ sembrar_diseno() {
     echo "· dejé el diseño por omisión en diseno/ (${tocados[*]}) y lo commiteé" >&2
   fi
   local generados; generados="$(printf '%s\n' "${tocados[@]}" | grep -v '^diseno/tokens.json$' | paste -sd' ' -)"
-  printf '%s' "El diseño del proyecto ya existe en diseno/: tokens.json es la fuente, y ${generados} lo que el método armó para la interfaz ${interfaz}. En «## Diseño» cada rol es «por omisión — diseno/tokens.json» salvo que el encargo diga otra cosa, y la tarea que arma la interfaz usa esos archivos (enlazarlos o importarlos) en vez de escribir colores o tamaños: un test de estilo verifica que se usen, no un valor."
+  # Cómo se arma una interfaz de hoy, dicho como propiedades y no como un stack: vale con la
+  # biblioteca estándar y con un framework. El diseño ya trae el tema oscuro, la escala y el
+  # contraste; lo que se le pide al plan es que la página los USE y que se vea en un celular.
+  local arquitectura=""
+  case "$interfaz" in
+    web) arquitectura="La interfaz web se arma así, y el plan lo pone en el contrato de la tarea que la sirve: HTML semántico (header, main, form con label por campo, article o li por elemento de una lista), con <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">, sin atributos style= ni colores o tamaños escritos en el HTML; diseno/tokens.css y después diseno/base.css se enlazan con <link rel=\"stylesheet\"> y el servidor los publica como archivos estáticos (una ruta para diseno/, con su Content-Type text/css); lo propio del proyecto va en una hoja aparte que usa las variables de tokens.css (var(--color-…), var(--espacio-…)), con grid o flex para el diseño y que se lea bien a 390 px de ancho. Si el stack tiene plantillas, el HTML va en plantillas y no armado en el código." ;;
+  esac
+  printf '%s' "El diseño del proyecto ya existe en diseno/: tokens.json es la fuente, y ${generados} lo que el método armó para la interfaz ${interfaz}. En «## Diseño» cada rol es «por omisión — diseno/tokens.json» salvo que el encargo diga otra cosa, y la tarea que arma la interfaz usa esos archivos (enlazarlos o importarlos) en vez de escribir colores o tamaños: un test de estilo verifica que se usen, no un valor.${arquitectura:+ $arquitectura}"
 }
 
 modelo_del_agente() {

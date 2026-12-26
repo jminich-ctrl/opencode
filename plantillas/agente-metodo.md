@@ -46,8 +46,10 @@ encargo como supuesto, dicho así. No investigues lo que el usuario ya decidió.
 
 ## Cómo se tiene que ver
 
-<Sólo si tiene interfaz y el usuario dijo algo del aspecto: tono, colores, una referencia. Si no
-dijo nada, no preguntes más de una vez y borrá esta sección: el plan usa un diseño por omisión.>
+<Si tiene interfaz, preguntá una vez por el aspecto: tono, colores, una referencia de un sitio
+que le guste. Si no tiene preferencia, escribí «Moderno y prolijo: el diseño por omisión del
+método, con tema claro y oscuro, y que se lea bien en el celular». Nunca dejes una interfaz sin
+esta sección: sin ella sale una página sin estilo.>
 
 ## Decisiones cerradas
 
