@@ -22227,15 +22227,71 @@ class TestElPorQueFallaNoPuedeCitarAUnVecino(CasoBase):
         "___________ TestServidor.test_otro ____________\n"
         "E       AssertionError: del otro test\n")
 
-    def test_con_pytest_manda_la_linea_E_de_la_ultima_excepcion(self):
-        """El `awk` del gate, sacado de la plantilla, sobre la forma real del traceback de T04."""
+    def _awk(self, entrada):
+        """El `awk` del gate, sacado de la plantilla, sobre una salida de test."""
         fuente = (PLANTILLAS / "gate.sh").read_text()
         i = fuente.index('PRIMER_ERROR="')
         programa = re.search(r"awk '\n(.*?)' \\\n", fuente[i:], re.S).group(1)
-        r = subprocess.run(["awk", programa], input=self.PYTEST_ENCADENADO, capture_output=True,
-                           text=True)
+        return subprocess.run(["awk", programa], input=entrada, capture_output=True,
+                              text=True).stdout.strip()
+
+    def test_con_pytest_manda_la_linea_E_de_la_ultima_excepcion(self):
+        """Sobre la forma real del traceback de T04."""
         self.assertEqual("E               ConnectionResetError: [Errno 54] Connection reset by peer",
-                         r.stdout.strip(), r.stdout)
+                         self._awk(self.PYTEST_ENCADENADO))
+
+    UNITTEST_ENCADENADO = (
+        "FAIL: test_post (tests.test_s.T.test_post)\n----\n"
+        "Traceback (most recent call last):\n  File \"t.py\", line 9, in test_post\n"
+        "urllib.error.HTTPError: HTTP Error 404: Not Found\n\n"
+        "During handling of the above exception, another exception occurred:\n\n"
+        "Traceback (most recent call last):\n  File \"t.py\", line 11, in test_post\n"
+        "    raise ServidorNoLeyo('x')\nServidorNoLeyo: contestó sin leer el pedido\n")
+
+    def test_en_unittest_vale_la_linea_que_cierra_el_traceback(self):
+        """Revisión G2 de Qwen: una excepción cuyo nombre no termina en Error tampoco se pierde."""
+        self.assertEqual("ServidorNoLeyo: contestó sin leer el pedido",
+                         self._awk(self.UNITTEST_ENCADENADO))
+
+    def test_en_unittest_la_excepcion_manda_sobre_la_linea_del_assert(self):
+        self.assertEqual("AssertionError: {} != {'c': 1}", self._awk(
+            "FAIL: test_a (x)\nTraceback (most recent call last):\n  File \"t.py\"\n"
+            "    self.assertEqual(f()['k'], {'c': 1})\nAssertionError: {} != {'c': 1}\n"))
+
+    def test_si_tras_la_cadena_no_queda_nada_vale_lo_de_antes(self):
+        self.assertEqual("E       KeyError: 'k'", self._awk(
+            "___ T.test_a ___\nE       KeyError: 'k'\n"
+            "During handling of the above exception, another exception occurred:\n    x = 1\n"))
+
+    def test_un_bloque_sin_motivo_no_cita_al_vecino(self):
+        self.assertEqual("", self._awk(
+            "___ T.test_a ___\n    x = 1\n___ T.test_b ___\nE       TypeError: del vecino\n"))
+
+    def test_la_frase_de_la_cadena_en_la_salida_capturada_no_reinicia(self):
+        self.assertEqual("E       ValueError: el real", self._awk(
+            "___ T.test_a ___\nE       ValueError: el real\n--- Captured stdout call ---\n"
+            "WARN During handling of the above exception, x\nRuntimeError: del log\n"))
+
+    def test_en_un_error_de_import_vale_la_causa_y_no_el_envoltorio(self):
+        self.assertEqual("ModuleNotFoundError: No module named 'requests'", self._awk(
+            "ERROR: test_cosa (unittest.loader._FailedTest)\n----\n"
+            "ImportError: Failed to import test module: test_cosa\n"
+            "Traceback (most recent call last):\n  File \"loader.py\", line 154\n"
+            "    module = __import__(module_name)\n"
+            "ModuleNotFoundError: No module named 'requests'\n"))
+
+    def test_lo_que_sigue_al_traceback_no_es_el_motivo(self):
+        self.assertEqual("AssertionError: 1 != 2", self._awk(
+            "FAIL: test_a (x)\nTraceback (most recent call last):\n  File \"t.py\"\n"
+            "AssertionError: 1 != 2\n\nStdout:\nlisto\n"))
+
+    def test_una_linea_E_vacia_no_cuenta(self):
+        self.assertEqual("E       AssertionError: assert 1 == 2\nE         Omit 1", self._awk(
+            "___ T.test_a ___\nE       AssertionError: assert 1 == 2\nE         \nE         Omit 1\n"))
+
+    def test_los_separadores_de_frames_de_pytest_no_son_encabezados(self):
+        self.assertEqual("E       OSError: de abajo", self._awk(
+            "___ T.test_a ___\n    x = 1\n_ _ _ _ _ _ _ _ _ _ _ _\nE       OSError: de abajo\n"))
 
     def test_el_motivo_sale_de_una_corrida_acotada_a_la_tarea(self):
         """Se lee del CÓDIGO: los comentarios de este arreglo citan el error ajeno entero."""

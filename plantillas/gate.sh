@@ -602,15 +602,24 @@ veredicto_con_linea_base() {
     # atrapa a propósito— cuando el test murió por `ConnectionResetError` al leer el cuerpo,
     # y el ejecutor fue a buscar un 404 que estaba bien.
     # Las líneas `E ` de pytest mandan sobre el resto: en un traceback largo, una línea de código
-    # de la biblioteca (`raise OSError(...)`) también parece un error.
+    # de la biblioteca (`raise OSError(...)`) también parece un error. Sin pytest (unittest), manda
+    # la línea de la excepción en columna 0 que cierra un `Traceback` (en un error de
+    # import, la causa y no el envoltorio `Failed to import test module`). Revisión G2 de
+    # Qwen: el bloque termina en el siguiente encabezado aunque no haya dado nada (no se cita al
+    # test vecino); el aviso de la cadena va en columna 0, como lo imprime Python; y si después de
+    # la cadena no queda nada reconocible, vale lo que había antes. Límites: con `subTest` se cita
+    # el primer subtest; sin encabezados de bloque (`--tb=line`) se barre toda la salida.
     PRIMER_ERROR="$(printf '%s\n' "$SALIDA_MIA" | awk '
-      /^_{3,} .* _{3,}$/ || /^(ERROR|FAIL): / { if (ne || ng) exit; next }
-      /During handling of the above exception|The above exception was the direct cause/ {
-        ne = ng = 0; e1 = e2 = g1 = g2 = ""; next }
-      /^E +/ { if (ne < 2) { ne++; if (ne == 1) e1 = $0; else e2 = $0 }; next }
-      /[A-Za-z_]+(Error|Exception)([^A-Za-z_]|$)|^ *>? *assert / {
-        if (ng < 2) { ng++; if (ng == 1) g1 = $0; else g2 = $0 } }
-      END { if (ne) { print e1; if (e2 != "") print e2 } else if (ng) { print g1; if (g2 != "") print g2 } }' \
+      function tomar(t) { if (n[t] < 2) { n[t]++; a[t, n[t]] = $0 } }
+      function mejor(  t) { for (t = 1; t <= 3; t++) if (n[t]) return a[t, 1] (n[t] > 1 ? "\n" a[t, 2] : ""); return "" }
+      /^___+ .* ___+$/ || /^(ERROR|FAIL): / { if (blk) exit; blk = 1; tb = 0; next }
+      /^(During handling of the above exception|The above exception was the direct cause)/ {
+        m = mejor(); if (m != "") previa = m; split("", n); tb = 0; next }
+      /^Traceback \(most recent call last\):/ { tb = 1; next }
+      /^E +[^ ]/ { tomar(1); next }
+      tb && /^[A-Za-z_][A-Za-z0-9_.]*(: |$)/ { tomar(2); tb = 0; next }
+      /[A-Za-z_]+(Error|Exception)([^A-Za-z_]|$)|^ *>? *assert / { tomar(3) }
+      END { m = mejor(); if (m == "") m = previa; if (m != "") print m }' \
       | sed 's/^ *//' | tr '\n' ' ' | cut -c1-200)"
     [ -n "$PRIMER_ERROR" ] && echo "     por qué falla: $PRIMER_ERROR"
     return
