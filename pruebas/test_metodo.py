@@ -2333,6 +2333,9 @@ class TestElTranscriptDelFalloSeConserva(unittest.TestCase):
         EXCEPCIONES = {
             "congelar-banco.sh": "el worktree es de CONSTRUCCIÓN del banco de ítems, no el "
                                  "intento de un agente: no hay transcript que conservar",
+            "integrar.sh": "su único worktree es el checkout LIMPIO del tronco que mide la "
+                           "integración (retirar_checkout_limpio), no el intento de un agente: "
+                           "no hay transcript que conservar",
         }
         culpables = []
         for s in sorted(SCRIPTS.glob("*.sh")):
@@ -9716,6 +9719,10 @@ class TestElGateNoCastigaNadaQueElAgenteNoHayaLeido(unittest.TestCase):
         # no lo clasifiqué. Es del método —el agente no puede mover la carpeta de reservados,
         # ni sabe que existe— y por eso no va en AGENTS.md.
         "la suite reservada está DENTRO del repo",
+        # Sexta vez: el paso 6 nuevo (3c9c9b5, revisión de Codex) separa «corrió casos» de
+        # «aprobó alguno». Es del método por lo mismo que el anterior: el agente no ve la suite
+        # reservada ni sabe que existe, así que no hay regla que pueda leer en AGENTS.md.
+        "la suite reservada no aprobó ningún test",
         # Cuarta vez, y la más clara de las cuatro: este rojo dice EXPLÍCITAMENTE que no es de
         # esta tarea. El agente no puede evitarlo —el defecto está en el contrato de un test
         # que aprobó OTRA tarea, tres tareas antes— y no hay nada que pueda escribir distinto,

@@ -53,6 +53,21 @@ fi
 # estaba en la línea base — o sea `reset --hard HEAD~1` culpando a una tarea correcta. Hoy no
 # se dispara por ACCIDENTE: el `✗` que sobrevive al `sed` ordena después del ASCII en este
 # locale, así que la concatenación sale ordenada. Una garantía incidental no es una garantía.
+# Retira el checkout limpio de `fallas_del_tronco`: su base y su worktree, en UN solo sitio.
+# Eran cuatro copias y una no tiraba la base (la del extractor vacío): la base quedaba viva en
+# el servidor, el defecto que `test_todo_sitio_que_destruye_un_worktree_tira_su_base` persigue.
+retirar_checkout_limpio() {
+  local limpio="$1" temporal="$2"
+  tirar_base_del_worktree "$limpio"
+  # conservar_intento: no-aplica — es un checkout del TRONCO para medirlo, no el intento de un
+  # agente: no hay transcript ni parche que perder.
+  git -C "$RAIZ" worktree remove --force "$limpio" >/dev/null 2>&1 || {
+    rm -rf "$temporal"
+    echo "✗ no pude retirar el checkout limpio de integración: $limpio" >&2
+    return 1
+  }
+  rm -rf "$temporal"
+}
 fallas_del_tronco() {
   local temporal limpio proyecto_limpio salida rc salida_gate rc_gate suite_roja
   # La línea resumen del paso 1 del gate, que colapsa la suite en una sola y se saca para no
@@ -72,9 +87,7 @@ fallas_del_tronco() {
   if ! ( cd "$BASE" \
          && bash "$AQUI/preparar-entorno.sh" "$proyecto_limpio" ) >"$temporal/preparar.log" 2>&1; then
     cat "$temporal/preparar.log" >&2
-    tirar_base_del_worktree "$limpio"
-    git -C "$RAIZ" worktree remove --force "$limpio" >/dev/null 2>&1 || true
-    rm -rf "$temporal"
+    retirar_checkout_limpio "$limpio" "$temporal" || true
     echo "✗ no pude preparar checkout limpio del tronco para integración" >&2
     return 2
   fi
@@ -82,15 +95,12 @@ fallas_del_tronco() {
   rc=$?
   if [ "$rc" -gt 1 ]; then
     printf '%s\n' "$salida" >&2
-    tirar_base_del_worktree "$limpio"
-    git -C "$RAIZ" worktree remove --force "$limpio" >/dev/null 2>&1 || true
-    rm -rf "$temporal"
+    retirar_checkout_limpio "$limpio" "$temporal" || true
     echo "✗ la suite no se pudo medir en checkout limpio (código $rc)" >&2
     return 2
   fi
   if [ "$rc" = "1" ] && [ -z "$(printf '%s\n' "$salida" | grep . || true)" ]; then
-    git -C "$RAIZ" worktree remove --force "$limpio" >/dev/null 2>&1 || true
-    rm -rf "$temporal"
+    retirar_checkout_limpio "$limpio" "$temporal" || true
     echo "✗ la suite dio rojo pero su extractor no identificó ninguna falla en checkout limpio" >&2
     return 2
   fi
@@ -115,13 +125,7 @@ fallas_del_tronco() {
       echo "✗ el gate del checkout limpio no pudo verificar (código $rc_gate)"
     fi
   } | sort -u
-  tirar_base_del_worktree "$limpio"
-  git -C "$RAIZ" worktree remove --force "$limpio" >/dev/null 2>&1 || {
-    rm -rf "$temporal"
-    echo "✗ no pude retirar el checkout limpio de integración: $limpio" >&2
-    return 2
-  }
-  rm -rf "$temporal"
+  retirar_checkout_limpio "$limpio" "$temporal" || return 2
   return 0
 }
 # Sin `LC_ALL=C` a propósito: `comm` compara en el orden de colación del locale ACTUAL y
