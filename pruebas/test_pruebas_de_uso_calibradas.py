@@ -300,6 +300,42 @@ class TestLasPruebasDeUsoSonRepetibles(unittest.TestCase):
         r = verificar(d)
         self.assertRegex(r.stdout, r"✗ b +no es repetible")
 
+    def test_el_motivo_es_la_linea_de_la_falla_y_no_la_primera(self):
+        d = self.p({"anotar": 'echo "== anotar =="\n' + self.SUCIA.replace(
+            'falla "esperaba un solo gasto"', 'falla "esperaba un solo gasto"')})
+        r = verificar(d)
+        self.assertIn("falló: ✗ esperaba un solo gasto", r.stdout)
+
+    def test_si_todas_pasan_igual_pero_el_proyecto_cambia_se_avisa_sin_rojo(self):
+        d = self.p({"anotar": 'P="$(cd "$(dirname "$0")/.." && pwd)"\n'
+                              'bash "$P/prog.sh" x >/dev/null\n'})
+        r = verificar(d)
+        self.assertEqual(0, r.returncode, r.stdout)
+        self.assertIn("⚠ cambiaron en el proyecto", r.stdout)
+        self.assertIn("datos.txt", r.stdout)
+
+    def test_el_par_un_archivo_reescrito_igual_no_es_estado(self):
+        d = self.p({"anotar": 'P="$(cd "$(dirname "$0")/.." && pwd)"\n'
+                              'sleep 0.01; printf "hola\\n" > "$P/config.txt"\n'})
+        r = verificar(d)
+        self.assertEqual(0, r.returncode, r.stdout)
+        self.assertNotIn("cambiaron en el proyecto", r.stdout)
+
+    def test_la_lista_dice_cuantos_quedaron_afuera(self):
+        d = self.p({"anotar": 'P="$(cd "$(dirname "$0")/.." && pwd)"\n'
+                              'for i in 1 2 3 4 5 6 7; do echo x >> "$P/d$i.txt"; done\n'})
+        r = verificar(d)
+        self.assertIn("(y 2 más)", r.stdout)
+
+    def test_un_archivo_grande_que_nadie_toca_no_aparece(self):
+        """Los de más de 1 MiB no se guardan con su contenido: valen tamaño y fecha."""
+        d = self.p({"anotar": 'P="$(cd "$(dirname "$0")/.." && pwd)"\n'
+                              'bash "$P/prog.sh" x >/dev/null\n'})
+        (d / "grande.bin").write_bytes(b"x" * (1 << 21))
+        r = verificar(d)
+        self.assertIn("datos.txt", r.stdout)
+        self.assertNotIn("grande.bin", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -192,6 +192,37 @@ def huella():
     return h
 
 
+def cambiaron(antes, despues):
+    """Los archivos que aparecieron, desaparecieron o cambiaron de contenido entre dos huellas.
+
+    Con el mismo tamaño se compara el contenido contra la copia de `antes` (G2 de Qwen: un archivo
+    reescrito igual no es estado); por eso `antes` guarda los bytes de los archivos chicos."""
+    salida = []
+    for r in sorted(set(antes) | set(despues)):
+        a, d = antes.get(r), despues.get(r)
+        if a and d and a[:2] == d[:2]:
+            continue
+        if a and d and a[0] == d[0] and len(a) > 2:
+            try:
+                if (BASE / r).read_bytes() == a[2]:
+                    continue
+            except OSError:
+                pass
+        salida.append(r)
+    return salida
+
+
+def con_contenido(h, tope=1 << 20):
+    """La misma huella con los bytes de cada archivo de hasta `tope` bytes, para `cambiaron`."""
+    for r, (tam, mt) in list(h.items()):
+        if tam <= tope:
+            try:
+                h[r] = (tam, mt, (BASE / r).read_bytes())
+            except OSError:
+                pass
+    return h
+
+
 def correr(prueba):
     """Corre una prueba de uso contra el producto: (rc, salida), o None si no terminó a tiempo."""
     try:
@@ -241,13 +272,17 @@ for clave, nombre, prueba in a_correr:
 # que la prueba esperaba valía sólo la primera vez, y con un archivo que dejara cualquier corrida
 # anterior daba ✗ con el producto bien. Se corren TODAS de nuevo, en el mismo orden, para ver
 # también la que ensucia a la siguiente. Los archivos que cambian en la segunda vuelta son el
-# estado que las pruebas comparten: lo generado (bytecode, cachés) ya quedó hecho en la primera.
+# estado que las pruebas comparten: lo generado (bytecode, cachés) casi siempre ya quedó hecho en
+# la primera, y un archivo reescrito con el mismo contenido no cuenta. Límites (G2 de Qwen): sólo
+# se mira el código de salida, no si la salida fue la misma (fechas y temporales la cambian); lo
+# que se escribe fuera del proyecto no se ve; un límite que se rompe en la tercera vuelta, tampoco.
 if not SOLO_COBERTURA and verdes:
-    antes = huella()
+    antes = con_contenido(huella())
     segundas = {clave: correr(prueba) for clave, _n, prueba in a_correr
                 if primeras.get(clave) is not None}
     despues = huella()
-    tocados = sorted(r for r in set(antes) | set(despues) if antes.get(r) != despues.get(r))
+    tocados = cambiaron(antes, despues)
+    no_repetibles = []
     for clave, nombre, prueba in a_correr:
         if clave not in verdes:
             continue
@@ -256,13 +291,22 @@ if not SOLO_COBERTURA and verdes:
             continue
         verdes.remove(clave)
         rojos.append(clave)
+        no_repetibles.append(clave)
+        lineas = [] if res is None else [l.strip() for l in res[1].splitlines() if l.strip()]
         motivo = (f"no terminó en {TOPE_S}s" if res is None else
-                  next((l for l in res[1].splitlines() if l.strip()), f"rc {res[0]}"))
+                  next((l for l in lineas if l.startswith("✗")), lineas[0] if lineas else
+                       f"rc {res[0]}"))
         print(f"  ✗ {nombre:12} no es repetible: pasó y, corrida otra vez, falló: {motivo[:60]}")
-        print("       Una prueba de uso deja el producto como lo encontró: lo que guarda va a")
-        print("       su temporal (si el contrato no dice cómo elegir dónde, que lo diga).")
-        if tocados:
-            print(f"       cambiaron mientras corrían de nuevo: {', '.join(tocados[:5])}")
+        print("       O deja estado (lo que guarda va a su temporal; si el contrato no dice cómo")
+        print("       elegir dónde, que lo diga), o depende de algo de afuera que no se repite")
+        print("       (un puerto que queda tomado, el reloj, el azar).")
+    if tocados:
+        resto = f" (y {len(tocados) - 5} más)" if len(tocados) > 5 else ""
+        print(f"  {'✗' if no_repetibles else '⚠'} cambiaron en el proyecto mientras las pruebas "
+              f"corrían de nuevo (entre todas):")
+        print(f"       {', '.join(tocados[:5])}{resto}")
+        if not no_repetibles:
+            print("       Pasaron igual las dos veces: si eso es estado que guardan, ninguna lo mira.")
 
 if SOLO_COBERTURA:
     sys.exit(1 if vacuos else 0)
