@@ -256,7 +256,8 @@ class TestSembrarDiseno(unittest.TestCase):
         r = self.sembrar(METODO_DISENO="1")
         for pide in ('name="viewport"', 'rel="stylesheet"', "ruta ABSOLUTA",
                      "GET /diseno/tokens.css", "base.css no se toca", "Primero el celular",
-                     'charset="utf-8"', "la lista vacía"):
+                     'charset="utf-8"', "la lista vacía",
+                     "El contrato de la tarea que sirve la página nombra esas rutas"):
             self.assertIn(pide, r.stdout)
 
     def test_no_y_false_tambien_apagan(self):
