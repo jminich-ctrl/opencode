@@ -4710,6 +4710,81 @@ class TestLaSuiteDeLaEtapaDeTestsTieneLimite(unittest.TestCase):
         self.assertIn("no pasa ni con la implementación", salida)
 
 
+class TestElEjecutorQueTerminaSinEscribirSeSigueEnSuSesion(CasoBase):
+    """T04 de clasificados-v2 (2026-12-26): el ejecutor leyó cuatro minutos y terminó sin
+    escribir nada, dos veces, hasta el punto muerto. Como el arquitecto desde 6bcfe59, se le
+    dice «seguí» en su misma sesión."""
+
+    def preparar(self, al_arrancar, al_seguir):
+        padre = pathlib.Path(tempfile.mkdtemp(prefix="prueba-seguir-eje-")).resolve()
+        self.addCleanup(tirar_dir, padre)
+        repo = padre / "repo"
+        subprocess.run(["git", "clone", "-q", "--no-hardlinks", str(self.p.repo), str(repo)],
+                       check=True)
+        (padre / "bin").mkdir()
+        opencode = padre / "bin" / "opencode"
+        opencode.write_text(
+            "#!/usr/bin/env bash\n"
+            'case " $* " in *" --continue "*) echo seguir >> "$LLAMADAS"; ' + al_seguir + ' ;;\n'
+            '  *) echo inicio >> "$LLAMADAS"; ' + al_arrancar + ' ;; esac\n')
+        opencode.chmod(0o755)
+        env = dict(PATH=f'{padre / "bin"}:{os.environ["PATH"]}', LLAMADAS=padre / "llamadas",
+                   PROYECTO="proyecto", AUTONOMO_LOCAL=1, COLABHIVE_BASE_URL="",
+                   LIMITE_AGENTE=10, MODELO_SONDA="api/control")
+        r = correr(f'bash "{SCRIPTS}/correr-tarea.sh" T01', repo / "proyecto", **env)
+        llamadas = (padre / "llamadas").read_text().splitlines() \
+            if (padre / "llamadas").exists() else []
+        log = (padre / "trabajo-T01" / ".tarea.log")
+        return r, llamadas, log.read_text() if log.exists() else ""
+
+    ESCRIBE = "printf 'def f():\\n    return 42\\n' > src/cosa.py"
+
+    def test_la_sesion_que_no_escribio_se_sigue_y_entrega(self):
+        r, llamadas, log = self.preparar("echo leí todo", self.ESCRIBE)
+        self.assertEqual(2, len(llamadas), llamadas)
+        self.assertEqual(["inicio", "seguir"], llamadas)
+        self.assertIn("↻ seguimiento 1", log)
+        self.assertNotIn("no hay ningún cambio", log, log[-1500:])
+
+    def test_el_par_la_que_escribio_no_se_sigue(self):
+        r, llamadas, log = self.preparar(self.ESCRIBE, "echo no")
+        self.assertEqual(1, len(llamadas), llamadas)
+
+    def test_el_par_la_que_dijo_imposible_no_se_sigue(self):
+        r, llamadas, log = self.preparar("echo 'IMPOSIBLE: el contrato no cierra'", "echo no")
+        self.assertEqual(1, len(llamadas), llamadas)
+
+    def _huella(self, wt):
+        fuente = (SCRIPTS / "correr-tarea.sh").read_text()
+        i = fuente.index("      huella_del_arbol() {")
+        funcion = fuente[i:fuente.index("\n      }\n", i) + 9]
+        return subprocess.run(["bash", "-c", f'wt="$1"\n{funcion}\nhuella_del_arbol', "_", wt],
+                              capture_output=True, text=True).stdout
+
+    def test_la_huella_ve_el_contenido_y_no_solo_que_algo_cambio(self):
+        """Un archivo versionado que ya estaba modificado y se reescribe con el mismo largo, y
+        uno nuevo que se reescribe: `git status` dice lo mismo, la huella no."""
+        wt = pathlib.Path(tempfile.mkdtemp(prefix="prueba-huella-")).resolve()
+        self.addCleanup(tirar_dir, wt)
+        subprocess.run(["git", "init", "-q", str(wt)], check=True)
+        (wt / "a.py").write_text("x = 1\n")
+        subprocess.run(["git", "-C", str(wt), "add", "a.py"], check=True)
+        subprocess.run(["git", "-C", str(wt), "-c", "user.name=t", "-c", "user.email=t@t",
+                        "commit", "-qm", "a"], check=True)
+        (wt / "a.py").write_text("x = 2\n"); (wt / "b.py").write_text("y = 1\n")
+        antes = self._huella(wt)
+        self.assertEqual(antes, self._huella(wt), "sin cambios, la misma huella")
+        (wt / "a.py").write_text("x = 3\n")
+        despues_a = self._huella(wt)
+        self.assertNotEqual(antes, despues_a)
+        (wt / "b.py").write_text("y = 2\n")
+        self.assertNotEqual(despues_a, self._huella(wt))
+
+    def test_los_seguimientos_tienen_tope(self):
+        r, llamadas, log = self.preparar("echo leí", "echo leí otra vez")
+        self.assertEqual(3, len(llamadas), llamadas)
+
+
 class TestElReintentoReanudaCuandoSoloFallaLaMutacion(CasoBase):
     """Medido el 2026-12-03 en T07 del piloto de catálogo: cuatro reintentos abrieron un
     worktree nuevo desde la base y tiraron un código que ya pasaba la suite y el alcance

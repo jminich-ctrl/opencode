@@ -235,12 +235,40 @@ lanzar() {
         PEDIDO_DEL_AGENTE+=" Al terminar corré 'bash scripts/gate.sh' y mostrá su salida real."
       fi
       printf '%s' "$PEDIDO_DEL_AGENTE" > "$wt/.pedido.txt" 2>/dev/null || true
+      # Lo que había antes de lanzarlo (con lo que escribe el runner), para el seguimiento. Por
+      # CONTENIDO: con un parche reanudado el archivo ya está modificado, y `status --porcelain`
+      # dice lo mismo antes y después de que el agente lo reescriba.
+      huella_del_arbol() {
+        { git -C "$wt" diff HEAD 2>/dev/null
+          git -C "$wt" ls-files --others --exclude-standard 2>/dev/null \
+            | while IFS= read -r f; do cksum "$wt/$f" 2>/dev/null; done; } | cksum
+      }
+      ANTES_EJE="$(huella_del_arbol)"
       con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "${AGENTE:-ejecutor}" \
         "$PEDIDO_DEL_AGENTE" 2>&1
+      rc_eje=$?
+      # LA MISMA SESIÓN, como el arquitecto (escribir-tests.sh). Con `opencode run`, una
+      # respuesta que es sólo texto cierra la sesión. Medido el 2026-12-26 en T04 de
+      # clasificados-v2: el ejecutor leyó el enunciado, los tests y las capas durante cuatro
+      # minutos y terminó sin escribir nada, dos veces, hasta el punto muerto («no hay ningún
+      # cambio»), y cada reintento volvió a leer todo de cero. Si salió bien, el worktree está
+      # igual que como se lo dimos y no declaró IMPOSIBLE, se le dice «seguí» en SU sesión
+      # (`--continue`; XDG_DATA_HOME es uno por worktree). Un parche reanudado ya es un cambio.
+      seguir=0
+      while [ "$rc_eje" = 0 ] && [ "$seguir" -lt "${SEGUIMIENTOS_EJE:-2}" ] \
+            && [ "$(huella_del_arbol)" = "$ANTES_EJE" ] \
+            && ! grep -qE '^ *IMPOSIBLE:' "$log" 2>/dev/null; do
+        seguir=$((seguir+1))
+        echo "  ↻ seguimiento $seguir: la sesión terminó sin cambiar ningún archivo; sigue la MISMA sesión"
+        con_limite "${LIMITE_SEGUIMIENTO_EJE:-900}" opencode run --continue \
+          --agent "${AGENTE:-ejecutor}" \
+          "Seguí con la tarea $id: tu sesión terminó sin cambiar ningún archivo del proyecto. No vuelvas a leer lo que ya leíste. Escribí AHORA la implementación en los archivos que podés tocar (con la herramienta write o edit) y después corré 'bash scripts/correr-suite.sh'. Si la tarea no se puede hacer, escribí «IMPOSIBLE: <motivo>» y pará." 2>&1
+        rc_eje=$?
+      done
       # 142 = SIGALRM: cortado por tiempo. Se deja escrito en el log con la forma que
       # `error_del_agente` reconoce, así el intento queda como ERROR del agente y no como
       # "la tarea no se hizo", que es el diagnóstico equivocado.
-      [ "$?" = "142" ] && echo "Error: el agente no respondió: $(motivo_del_corte "$log")"
+      [ "$rc_eje" = "142" ] && echo "Error: el agente no respondió: $(motivo_del_corte "$log")"
     } > "$log" 2>&1
     # El agente ya terminó. Recién ahora corre el gate, y el veredicto es su código de
     # salida: nunca lo que el agente escribió. Pasó de verdad: el modelo afirmó
