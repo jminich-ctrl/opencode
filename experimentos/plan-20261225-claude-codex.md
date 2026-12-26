@@ -44,3 +44,43 @@ el diseño visual espera.
 Regla de trabajo: una corrida con modelos por vez, salvo los pares del A/B. Todo cambio entra a
 main con test, mutante y la suite completa; Codex no commitea (su sandbox protege `.git`) y Claude
 verifica y commitea lo suyo con su autoría.
+
+## Corrección del 2026-12-26: la etapa 2 ya estaba hecha
+
+Los dos planes —el de Claude y el de Codex— y el cruce entre ellos dieron por pendiente el A/B de
+mutación, y por inexistente el interruptor `MUTACION=senal`. Las dos cosas eran falsas, y
+ninguno de los dos leyó `experimentos/preregistro-fase2.md` antes de planificar:
+
+- **El A/B corrió y se cerró el 2026-12-20:** fila 1, «H1 refutada por seguridad». B tuvo 20 % de
+  falsos verdes y A 0 %. La causa de esos falsos verdes era el oráculo, que probaba el requisito
+  en un solo estado; el interruptor no la explicaba.
+- **La pregunta siguiente también se trabajó,** el 20 y el 21:
+  - el banco de estados dio fila 4;
+  - el gemelo de estado del gate (paso 4c, `GATE_GEMELOS=1`) dio fila 4 y quedó apagado por
+    omisión;
+  - la tanda de gemelos dejó abiertos el XSS de `foto_url` y «el cuello de botella es el
+    ejecutor».
+
+**Lección para el método de planificación:** la fase 2 (contexto sin huecos) tiene que empezar por
+`ESTADO.md` y por los cierres de los pre-registros (`grep -l "^## Cierre\|^## Resultado"
+experimentos/preregistro-*.md`). Un plan escrito sin leerlos repite experimentos cerrados. El
+cruce entre dos planificadores no lo atrapa si los dos parten del mismo hueco.
+
+**Lo que mide la etapa 1, ya hecha** (`scripts/frenos.py`, de1dd45). Último freno de cada intento
+sin verde de clasificados-v2 (51 intentos, 4 sin clasificar):
+
+| clase | intentos | dónde |
+|---|---|---|
+| tiempo | 20 | 13 del arquitecto, Qwen en la etapa de tests, entre 2000 y 3600 s por intento; 6 del ejecutor, por el límite de 1200 s o por inactividad; 1 sin etapa en el motivo |
+| oráculo | 19 | sobre todo «el test obliga un contrato que el enunciado no declara» (8) |
+| mutación | 4 | |
+| ejecutor-rojo | 2 | |
+
+**Nueva etapa 2, en lugar del A/B:**
+- **El techo de tiempo como freno principal.** Primero se mide si el corte del arquitecto es por
+  la longitud del pedido, por la velocidad de NVIDIA (que hoy se cae a más de 900 s con pedidos
+  de 5 KB) o por el trabajo. Recién después se decide si se cambia el techo, el pedido o el modelo.
+- **El contrato que el enunciado no declara,** el freno más frecuente del oráculo.
+
+Las dos llevan pre-registro aparte. Codex queda sin cuota hasta el 2027-01-24: hasta esa fecha,
+las revisiones G2 las hacen los modelos de NVIDIA.
