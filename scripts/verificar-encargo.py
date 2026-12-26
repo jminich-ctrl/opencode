@@ -177,7 +177,33 @@ def calibrar():
 if CALIBRAR:
     sys.exit(calibrar())
 
-verdes, rojos, vacuos = [], [], []
+def huella():
+    """Tamaño y fecha de cada archivo del proyecto, salvo `.git`: para ver qué tocó una prueba."""
+    h = {}
+    for raiz, dirs, archivos in os.walk(BASE):
+        dirs[:] = [d for d in dirs if d != ".git"]
+        for a in archivos:
+            ruta = os.path.join(raiz, a)
+            try:
+                st = os.stat(ruta)
+            except OSError:
+                continue
+            h[os.path.relpath(ruta, BASE)] = (st.st_size, st.st_mtime_ns)
+    return h
+
+
+def correr(prueba):
+    """Corre una prueba de uso contra el producto: (rc, salida), o None si no terminó a tiempo."""
+    try:
+        r = subprocess.run(["bash", str(prueba)], cwd=str(BASE), timeout=TOPE_S,
+                           capture_output=True, text=True, errors="replace",
+                           stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return None
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+verdes, rojos, vacuos, a_correr = [], [], [], []
 for clave, _resto in reqs:
     nombre = _encargo.alternativas(clave)[0]
     prueba = prueba_de(clave)
@@ -188,17 +214,19 @@ for clave, _resto in reqs:
     if SOLO_COBERTURA:
         print(f"  ✓ {nombre:12} {prueba.relative_to(BASE)}")
         continue
-    try:
-        r = subprocess.run(["bash", str(prueba)], cwd=str(BASE), timeout=TOPE_S,
-                           capture_output=True, text=True)
-        salida = (r.stdout + r.stderr).strip()
-    except subprocess.TimeoutExpired:
+    a_correr.append((clave, nombre, prueba))
+
+primeras = {}
+for clave, nombre, prueba in a_correr:
+    res = primeras[clave] = correr(prueba)
+    if res is None:
         rojos.append(clave)
         print(f"  ✗ {nombre:12} la prueba no terminó en {TOPE_S}s: no hay veredicto")
         print(f"       {prueba.relative_to(BASE)} · subí TOPE_PRUEBA_S si de verdad tarda")
         continue
+    rc, salida = res
     primera = next((l for l in salida.splitlines() if l.strip()), "")
-    if r.returncode == 0:
+    if rc == 0:
         verdes.append(clave)
         print(f"  ✓ {nombre:12} {primera[:84]}")
     else:
@@ -206,6 +234,35 @@ for clave, _resto in reqs:
         print(f"  ✗ {nombre:12} {primera[:84]}")
         for l in salida.splitlines()[1:6]:
             print(f"       {l[:96]}")
+
+# Una prueba de uso tiene que dar lo mismo si se corre dos veces seguidas. Medido el 2026-12-26
+# manejando a `metodo` desde afuera: la prueba hacía `cd` a un temporal creyendo que así se
+# aislaba, y el programa guardaba sus datos en el proyecto (el contrato lo pedía así): el total
+# que la prueba esperaba valía sólo la primera vez, y con un archivo que dejara cualquier corrida
+# anterior daba ✗ con el producto bien. Se corren TODAS de nuevo, en el mismo orden, para ver
+# también la que ensucia a la siguiente. Los archivos que cambian en la segunda vuelta son el
+# estado que las pruebas comparten: lo generado (bytecode, cachés) ya quedó hecho en la primera.
+if not SOLO_COBERTURA and verdes:
+    antes = huella()
+    segundas = {clave: correr(prueba) for clave, _n, prueba in a_correr
+                if primeras.get(clave) is not None}
+    despues = huella()
+    tocados = sorted(r for r in set(antes) | set(despues) if antes.get(r) != despues.get(r))
+    for clave, nombre, prueba in a_correr:
+        if clave not in verdes:
+            continue
+        res = segundas.get(clave)
+        if res is not None and res[0] == 0:
+            continue
+        verdes.remove(clave)
+        rojos.append(clave)
+        motivo = (f"no terminó en {TOPE_S}s" if res is None else
+                  next((l for l in res[1].splitlines() if l.strip()), f"rc {res[0]}"))
+        print(f"  ✗ {nombre:12} no es repetible: pasó y, corrida otra vez, falló: {motivo[:60]}")
+        print("       Una prueba de uso deja el producto como lo encontró: lo que guarda va a")
+        print("       su temporal (si el contrato no dice cómo elegir dónde, que lo diga).")
+        if tocados:
+            print(f"       cambiaron mientras corrían de nuevo: {', '.join(tocados[:5])}")
 
 if SOLO_COBERTURA:
     sys.exit(1 if vacuos else 0)

@@ -75,11 +75,16 @@ La prueba llama al programa por su ruta en el proyecto (nadie lo instala en el P
 intérprete que esté en esta máquina. Compara sólo lo que el contrato de uso fija: si exige un formato (decimales,
 separadores, mayúsculas, orden), ese formato tiene que estar escrito en el contrato; si no está,
 agregalo al encargo o no lo exijas. Y no depende del día en que corre: si el requisito dice «hoy»,
-la fecha sale de `date +%F` (o del mes de `date +%Y-%m`), nunca escrita fija.
+la fecha sale de `date +%F` (o del mes de `date +%Y-%m`), nunca escrita fija. Y se puede correr dos
+veces seguidas y da lo mismo: el método las corre así al final. Si el programa guarda datos, el
+contrato de uso dice cómo elegir dónde (una variable de entorno o una opción), y la prueba lo apunta
+a su `$D`; hacer `cd "$D"` no alcanza si el programa guarda junto a sí mismo.
 
 Después corré `bash __AGENTES__/scripts/metodo pruebas` y mirá su salida. Cada prueba tiene que
 salir ✓: todavía no hay programa, así que tienen que fallar, y por eso, no por otra cosa. Si una sale
 ✗, arreglala (y el contrato, si el comando que usa no está en esta máquina) y volvé a correrlo.
+Cuando tocás una prueba, releela entera contra todo este paso, no sólo lo que marcó el ✗: lo que el
+método no puede ver sin el producto (la fecha, el formato, los datos guardados) lo ves vos.
 No digas que fallan o que andan sin haber visto esa salida. Con todas en ✓, commiteá el encargo y
 las pruebas: `git add OBJETIVO.md pruebas-de-uso && git commit -m "Encargo y pruebas de uso"`.
 

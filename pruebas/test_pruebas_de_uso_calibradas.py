@@ -221,6 +221,85 @@ class TestPlanificarCalibraAntes(tc._ConMetodoFalso):
         self.assertIn("scripts/metodo pruebas", guia)
         self.assertNotIn("Ahora fallan todas, porque el programa todavía no existe: está bien.", guia)
 
+    def test_el_guia_sabe_que_se_corren_dos_veces_y_relee_lo_que_toca(self):
+        guia = " ".join((RAIZ / "plantillas" / "agente-metodo.md").read_text().split())
+        self.assertIn("se puede correr dos veces seguidas y da lo mismo", guia)
+        self.assertIn("el contrato de uso dice cómo elegir dónde", guia)
+        self.assertIn("releela entera contra todo este paso", guia)
+
+
+def verificar(d):
+    return subprocess.run([sys.executable, "-I", str(VERIFICAR)], cwd=d,
+                          env={**os.environ, "BASE": str(d)}, capture_output=True, text=True,
+                          timeout=120)
+
+
+# El producto de juguete: anota una línea en su archivo de datos, que por omisión vive en el
+# proyecto (como pedía el contrato de usuario-1) y se puede mover con DATOS=. La primera vez que
+# corre deja además un caché, como el bytecode de cualquier intérprete.
+PROG = ('#!/bin/bash\nP="$(cd "$(dirname "$0")" && pwd)"\n'
+        '[ -e "$P/cache/listo" ] || { mkdir -p "$P/cache"; : > "$P/cache/listo"; }\n'
+        'echo "$1" >> "${DATOS:-$P/datos.txt}"\n'
+        'wc -l < "${DATOS:-$P/datos.txt}" | tr -d " "\n')
+
+
+class TestLasPruebasDeUsoSonRepetibles(unittest.TestCase):
+    """Una prueba de uso tiene que dar lo mismo si se corre dos veces seguidas: si no, su verde
+    vale sólo sobre un proyecto limpio, y su rojo puede acusar a un producto que está bien."""
+
+    def tearDown(self):
+        for d in getattr(self, "_dirs", []):
+            shutil.rmtree(d, ignore_errors=True)
+
+    def p(self, pruebas):
+        d = proyecto(pruebas)
+        self._dirs = getattr(self, "_dirs", []) + [d]
+        (d / "prog.sh").write_text(PROG)
+        return d
+
+    SUCIA = ('P="$(cd "$(dirname "$0")/.." && pwd)"; D="$(mktemp -d)"; cd "$D"\n'
+             '[ "$(bash "$P/prog.sh" uno)" = 1 ] || falla "esperaba un solo gasto"\n')
+
+    def test_la_que_guarda_en_el_proyecto_no_es_repetible_y_nombra_el_archivo(self):
+        d = self.p({"anotar": self.SUCIA})
+        r = verificar(d)
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("no es repetible", r.stdout)
+        self.assertIn("datos.txt", r.stdout)
+        self.assertNotIn("cache/listo", r.stdout, "lo generado en la primera vuelta no es estado")
+
+    def test_el_par_la_que_guarda_en_su_temporal_pasa(self):
+        d = self.p({"anotar": 'P="$(cd "$(dirname "$0")/.." && pwd)"; D="$(mktemp -d)"\n'
+                              '[ "$(DATOS="$D/d" bash "$P/prog.sh" uno)" = 1 ] || falla "uno"\n'})
+        r = verificar(d)
+        self.assertEqual(0, r.returncode, r.stdout)
+        self.assertNotIn("no es repetible", r.stdout)
+
+    def test_la_que_ensucia_a_la_siguiente_tambien_se_ve(self):
+        """Cada una sola es repetible a su modo; juntas, la segunda vuelta de `a` ve lo de `b`."""
+        d = self.p({"a": 'P="$(cd "$(dirname "$0")/.." && pwd)"\n'
+                         '[ ! -s "$P/datos.txt" ] || falla "ya había datos"\n',
+                    "b": 'P="$(cd "$(dirname "$0")/.." && pwd)"\nbash "$P/prog.sh" x >/dev/null\n'})
+        r = verificar(d)
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertRegex(r.stdout, r"✗ a +no es repetible")
+
+    def test_la_que_ya_fallo_no_se_acusa_dos_veces(self):
+        d = self.p({"anotar": 'falla "no anda"\n'})
+        r = verificar(d)
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertNotIn("no es repetible", r.stdout)
+        self.assertIn("no anda", r.stdout)
+        self.assertIn("requisito(s) del encargo se ejercitaron", r.stdout, "terminó entero")
+
+    def test_tambien_vuelve_a_correr_la_que_fallo_porque_puede_ensuciar_a_otra(self):
+        d = self.p({"a": 'P="$(cd "$(dirname "$0")/.." && pwd)"\n'
+                         'bash "$P/prog.sh" x >/dev/null; falla "a"\n',
+                    "b": 'P="$(cd "$(dirname "$0")/.." && pwd)"\n'
+                         '[ "$(wc -l < "$P/datos.txt" | tr -d " ")" = 1 ] || falla "b"\n'})
+        r = verificar(d)
+        self.assertRegex(r.stdout, r"✗ b +no es repetible")
+
 
 if __name__ == "__main__":
     unittest.main()
