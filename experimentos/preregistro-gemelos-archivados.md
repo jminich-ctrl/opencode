@@ -54,3 +54,21 @@ La fase 2 ahora coincide con lo medido el 2026-12-20.
   queda decirlo en el resumen (regla 16).
 - La corrección del arnés fue posterior a ver resultados. Es la regla del gate y subió la detección.
 - Es un solo producto. Que ayude a terminar más productos no está medido.
+
+## G2 de Qwen (2026-12-26) y lo que cambió
+
+- **1, el interruptor:** ya estaba en el código. `GATE_GEMELOS=0` lo apaga.
+- **2, aceptado:** un test que no carga con este corredor queda «no juzgado» y no traba. Un error del
+  programa sale con 4 y sigue siendo rojo. En las 66 unidades no pasó ninguno de los dos.
+- **3, aceptado como lectura:** sobre las sanas donde sí se armó un gemelo es 1 de 16 (en las tandas que
+  deciden, 1 de 14 = 7 %), por encima del 5 %. La tabla se fijó sobre todas las sanas, que es lo que paga
+  el gate, y así se lee.
+- **4, aceptado:** que no se arme fuera de T06a es observado, no garantizado. Medido después en copias de
+  otros proyectos (`gemelos_otros_proyectos.py`: pacman, clasificados-v2, usuario-1 y los gastos de
+  genericidad, con árboles repetidos): 39 tareas con test, ningún gemelo armado, ningún rojo. Ahí no
+  molesta y **tampoco aporta**; su tasa de rojos falsos en otro producto sigue sin medirse.
+- **5, rechazado:** el gate ya exige un solo enunciado por tarea.
+- **6, aceptado:** cada parámetro recibe una lista que el test ya le pasa a esa función; si no hay, no se
+  arma. Tercera corrida con ese cambio: los mismos números en los dos grupos.
+
+**Decisión:** prendido por omisión, sujeto a la suite completa.

@@ -29,13 +29,18 @@ no estaba acá.
 - **A/B de la mutación (fase 2), cerrado el 2026-12-20:** «refutada por seguridad». La mutación
   sigue frenando. Los números y sus límites, en [el cierre](experimentos/preregistro-fase2.md).
 - **Tandas 13 a 16, cerradas:** la mediana sigue entre 2 y 2,5 sobre 16. **Gemelos de estado,**
-  cerrada el 2026-12-21. **Genericidad:** la medición 5 también dio 0/21 en las 3 olas.
+  cerrada el 2026-12-21 sin poder decidir. **Genericidad:** la medición 5 también dio 0/21 en las 3 olas.
 - **clasificados-v2:** 3 de 4 tareas. T04 gastó 24,5 h de agente sin cerrar. De sus 30 intentos
   rechazados, 24 pasan las tres pruebas de uso, que cubren un solo recorrido feliz.
 - **Tope por tarea, simulado sobre los registros (2026-12-26):** ver
   [el pre-registro y su resultado](experimentos/preregistro-tope-por-tarea.md). No está implementado.
-- **Uso contra mutación (2026-12-26):** ver
+- **Uso contra mutación (2026-12-26):** no alcanza; las seis pruebas de uso ven 1 de 17 rotas. Ver
   [el pre-registro](experimentos/preregistro-uso-contra-mutacion.md).
+- **Uso escrito frase por frase (2026-12-26):** no alcanza, 0 de 3. Entre 37 y 41 pruebas por muestra,
+  y rechazan del 36 al 96 % de las sanas. Ver [el pre-registro](experimentos/preregistro-uso-por-frase.md).
+- **Gemelos de estado, prendidos por omisión (2026-12-26):** ven 14 de las 14 con el enlace sólo en la
+  rama vacía y acusan a 1 de 49 sanas. Fuera del catálogo no se arma ninguno. No es un chequeo nuevo: estaba
+  apagado. Ver [el pre-registro](experimentos/preregistro-gemelos-archivados.md).
 - **Hasta el 2027-01-23 no entran chequeos nuevos.** Sí se corrigen o se quitan los que dan rojos
   falsos.
 - **OpenCode queda en 1.19.6.** La 2.x cambia permisos y no corre los plugins de la 1.x; nada de
