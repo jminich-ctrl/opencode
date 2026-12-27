@@ -56,3 +56,11 @@ modelo grande que el método usa hoy.
 - **1, rechazado.** La predicción es una apuesta, no una condición: si 2 muestras cumplen, da «a favor» y
   la predicción falla.
 - **4, rechazado.** Los umbrales absolutos ya impiden el caso que describe (21/49 no pasa el 10 %).
+
+**Desvío, 2026-12-26, antes de ejecutar ninguna prueba generada.** Ninguna de las tres muestras ciegas
+cargó: dos se cortaron en mi tope de 32.768 tokens y la tercera, entera, tiene una comilla mal puesta en
+una línea. Es un defecto del pedido de un solo tiro, no de las pruebas. La regla de repetir una vez se
+cambia por una igual para todas: el tope sube a 65.536 y, si el módulo no compila, el autor recibe su
+propio texto y el error de sintaxis (o «quedó cortado»), hasta 3 vueltas. **Nunca recibe un resultado de
+ejecución.** Si a la tercera no compila, la muestra no cumple. Las muestras 1 y 2 se piden de nuevo; la
+3 sigue desde su texto. El brazo con pista se queda con la única muestra que cargó, como dato suelto.
