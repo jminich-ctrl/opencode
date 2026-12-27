@@ -119,4 +119,27 @@ productos representa la lectura en que «todos» incluye a quien entró después
 
 ## Resultado
 
-Pendiente.
+**turnos: no entregado.** 10:14 a 15:42, 5 h 28 min, sin sueño de la máquina ni cortes de plataforma. Frenó en T03 de 4.
+
+| tarea | reloj | arquitecto | ejecutor |
+|---|---|---|---|
+| T01 | 44 min | aceptado | rojo sólo por mutación · límite de 1200 s · verde |
+| T02 | 37 min | aceptado | verde al primero |
+| T03 | 4 h 6 min | seis pasadas: tres aceptadas, tres rechazadas | cuatro intentos: rojo por mutación, límite de tiempo, rojo por mutación, límite de tiempo |
+
+El juez, sólo para describir: 0 de 11. Sin T03 ni T04 no hay sitio que arranque.
+
+Causa: **el método**, por dos vías.
+
+1. *El último veredicto de T03 se emitió sobre código que nadie escribió.* Al cortar al ejecutor, el gate que éste había lanzado quedó
+   huérfano (OpenCode le da un grupo de procesos propio) y siguió mutando `src/rutas/agenda.py` mientras el runner juzgaba. Visto en vivo:
+   gate con ppid 1 desde las 15:40, veredicto a las 15:42, archivo todavía cambiando a las 15:47. El código repuesto pasa sus 17 tests; el juzgado
+   daba 404 en los estilos. Arreglado en metodo-dev (933d7f9), no aplicado a estas corridas.
+2. *Sin ese defecto también era rojo.* El gate completo sobre el código repuesto, en un clon aparte: todo ✓ menos la mutación (404 de
+   rutas desconocidas que ningún test pide, aritmética del CSS). Tardó 11 min 38 s con 57 s de CPU: es espera, no cálculo. El shell del agente corta
+   a los 2 o 3 minutos, así que el ejecutor no puede ver terminar ese gate: 14 cortes en los intentos de T03.
+
+Lo que el gate no vio y el producto tiene: la página no ofrece cómo cancelar un turno (ni un botón ni un formulario), porque ni el contrato
+ni los tests dicen que tenga que verse; y `hoy_iso` no existe en `_post_reservar`, que falla si se reserva sin fecha.
+
+**recetas y gastos:** pendientes.
