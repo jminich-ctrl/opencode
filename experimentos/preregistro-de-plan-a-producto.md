@@ -111,6 +111,12 @@ recetas pasan contra su producto sano.
 juez reprueba uno que cumple el encargo, se corrige el juez, con motivo y recalibración, sólo si todavía no
 juzgó al proyecto.
 
+**Resultado del desvío 3 (10:48, turnos en su primera tarea, sin juzgar todavía).** De los seis productos a ciegas, los jueces
+de recetas (12/12 los dos) y gastos (21/21 los dos) no reprueban ninguno. El de turnos reprobaba uno en `cancelar`: tenía un solo formulario con un botón
+por turno (`formaction`), y el juez miraba el formulario y no el botón. Corregido; recalibrado: los 5 sanos pasan 11/11, las 14 roturas se detectan, y
+dos roturas nuevas sobre ese producto (cancelar que no borra, cancelar que borra los otros) también. Límite: ninguno de los
+productos representa la lectura en que «todos» incluye a quien entró después del gasto.
+
 ## Resultado
 
 Pendiente.

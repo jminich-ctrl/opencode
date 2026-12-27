@@ -12,3 +12,15 @@ producto sano, 8 de las 15 de hoy dan rojo por algo que ni el encargo ni el plan
 - **Si sirve**, entra como aviso en `metodo pruebas`, para que el agente corrija la prueba o complete el contrato. No frena.
 - **Si no sirve**, no se ajusta el pedido sobre estas mismas 15: se cierra y se busca un control que no dependa de un modelo.
 - **Límite:** las 6 de gastos comparten una sola causa, así que son tres causas distintas y no ocho.
+
+## Resultado (2026-12-27, 10:50): no sirve
+
+**Primera vuelta completa:** detecta 3 de 8 y acusa en falso a 2 de 7. No llega al 7 de 8. La segunda se cortó en la primera
+prueba porque ya no podía cambiar el cierre («en cada vuelta»), y usaba la misma cuota que la corrida de turnos.
+
+**Las etiquetas estaban mal.** Salieron de un solo producto sano por encargo. Con dos productos más por encargo, escritos por un agente
+que no vio pruebas ni jueces, tres pruebas de recetas que eran «control» también reprueban productos correctos: `escalar` y
+`leer` exigen el rótulo literal `porciones: N` en la salida, y `errores` llama a `escalar` sin la cantidad de porciones. Son 11 de
+15, no 8. Con las etiquetas corregidas detecta 4 de 11 y acusa en falso a 1 de 4: el cierre no cambia.
+
+**Lo que sí las encontró** fue ejecutarlas contra productos correctos escritos sin verlas. No se ajusta el pedido sobre estas 15.
