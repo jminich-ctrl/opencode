@@ -84,6 +84,7 @@ archivos nuevos (no existían en HEAD): nada que revertir
 la implementación ya está en HEAD: revertir no cambió un byte
 la implementación de esta tarea no tiene archivos .py que mutar
 no hubo nada que mutar con provecho bajo «*»
+la mutación quedó a medias por tiempo: *
 no hay scripts/_arquitectura.py
 no hay suite reservada en *
 coherencia: no hay ningún módulo en * todavía*
@@ -96,7 +97,8 @@ gemelos de estado: la tarea no declara un test que exista
 gemelos de estado: el test no se pudo cargar'
 # El porqué de cada uno, en el mismo orden: integración no tiene alcance de tarea; sin archivos
 # cambiados no hay dónde buscar; sin implementación, o nueva, o ya en HEAD, no hay qué revertir;
-# sin .py o sin mutantes útiles no hay qué mutar; sin arquitectura ni suite reservada declaradas
+# sin .py o sin mutantes útiles no hay qué mutar; con el presupuesto del agente, la mutación la
+# completa el gate del runner, que corre sin él (`cerrar_con_gate`); sin arquitectura ni suite reservada declaradas
 # no hay contra qué comparar; una capa sin módulos todavía no tiene imports que mirar; una tarea
 # sin .py no tiene imports que cruzar, ni una sin archivos revisables señales que buscar; y el
 # gemelo de estado sólo sabe armar tests de Python, y sólo donde un ítem se pide con la lista
@@ -1305,10 +1307,13 @@ if [ -n "${TAREA:-}" ] && [ "${FALLOS:-0}" = "0" ]; then
       # Lo que NO puede decir es «cubre esas líneas»: eso sería afirmar lo contrario de lo
       # que acabó de medir, y hay un test que lo prohíbe.
       3) vivos "sobreviven mutantes, y hay líneas que $CLASE_M NO EJECUTA"
-         printf '%s\n' "$SAL_M" | grep -E '→|lo mata ' | sed 's/^/     /'
+         printf '%s\n' "$SAL_M" | grep -E '→|lo mata |presupuesto de ' | sed 's/^/     /'
          echo "     Si mockeás lo que esta tarea define, estás reemplazando lo que vino a probar." ;;
       1) vivos "sobreviven mutantes: $CLASE_M cubre esas líneas y no verifica su comportamiento"
-         printf '%s\n' "$SAL_M" | grep -E '→|lo mata ' | sed 's/^/     /' ;;
+         printf '%s\n' "$SAL_M" | grep -E '→|lo mata |presupuesto de ' | sed 's/^/     /' ;;
+      # Sólo con PRESUPUESTO_MUTACION, que el runner le da al agente y se saca a sí mismo.
+      6) vacuo "la mutación quedó a medias por tiempo: la completa el gate final, al salir de tu sesión"
+         printf '%s\n' "$SAL_M" | sed 's/^/     /' ;;
       # El 4 no habla de los mutantes: la clase ya falla sin mutar. Si el paso 1 la dio por
       # buena, uno de los dos miente —el test no es determinista, o el paso 1 no reconoció la
       # falla como de esta tarea—, y cualquiera de las dos es un rojo, pero con su nombre.

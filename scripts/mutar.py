@@ -47,6 +47,7 @@ import signal
 import re
 import subprocess
 import sys
+import time
 from contextlib import contextmanager
 
 BASE = os.environ.get("BASE", "HEAD~1")
@@ -451,6 +452,25 @@ def invalidar_bytecode(archivo):
 TOPE = [None]
 
 
+# Cuántos segundos puede gastar toda la mutación; vacío es sin tope, que es como corre el runner.
+#
+# Lo pone el runner en el entorno del AGENTE, nunca en el suyo. El shell de OpenCode corta cada
+# comando a los 2 minutos y la mutación de turnos T03 lleva 11 (es espera: servidores que apagan):
+# el ejecutor lanzó el gate 14 veces y no vio terminar ninguno (2026-12-27). Así ve los mutantes
+# vivos que se alcanzaron a encontrar. Lo que no se probó se dice, y no es un pase.
+PRESUPUESTO = float(os.environ.get("PRESUPUESTO_MUTACION", "").strip() or 0)
+INICIO = time.monotonic()
+
+
+class PresupuestoAgotado(Exception):
+    """Se terminó el tiempo de la mutación: la pasada en curso no tiene veredicto."""
+
+
+def restante():
+    """Los segundos que quedan de presupuesto, o None si no hay tope."""
+    return PRESUPUESTO - (time.monotonic() - INICIO) if PRESUPUESTO else None
+
+
 class InterrupcionMutacion(SystemExit):
     """Termina la mutación con el código de la señal recibida."""
 
@@ -502,10 +522,14 @@ def correr():
     el grupo de procesos, no el árbol»—. Con `start_new_session` el hijo es líder de su grupo
     y `killpg` se lleva a todos.
     """
+    queda = restante()
+    if queda is not None and queda <= 0:
+        raise PresupuestoAgotado
+    corta_el_presupuesto = queda is not None and (TOPE[0] is None or queda < TOPE[0])
     proc = subprocess.Popen(SUITE, shell=True, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL, start_new_session=True)
     try:
-        return proc.wait(timeout=TOPE[0]) == 0
+        return proc.wait(timeout=queda if corta_el_presupuesto else TOPE[0]) == 0
     except (subprocess.TimeoutExpired, InterrupcionMutacion) as error:
         try:
             os.killpg(proc.pid, signal.SIGKILL)
@@ -514,6 +538,8 @@ def correr():
         proc.wait()
         if isinstance(error, InterrupcionMutacion):
             raise
+        if corta_el_presupuesto:
+            raise PresupuestoAgotado from None    # el reloj del agente no mata mutantes
         return False          # colgarse ES una diferencia observable: el mutante muere
 
 
@@ -557,7 +583,6 @@ def calibrar_tope():
     lentitud y los informaría como muertos, que es un falso verde — justo lo que este método
     existe para no hacer. El piso cubre las suites muy rápidas, donde 10x son milisegundos.
     """
-    import time
     t0 = time.monotonic()
     corrida = subprocess.run(SUITE, shell=True, capture_output=True, text=True)
     ok = corrida.returncode == 0
@@ -717,7 +742,8 @@ def main():
 
     sobrevivientes = []
     sin_efecto = 0
-    for archivo, linea, nodo, que in todos:
+    sin_probar = 0
+    for n, (archivo, linea, nodo, que) in enumerate(todos):
         original = archivo.read_text()
         try:
             arbol = ast.parse(original)
@@ -746,13 +772,18 @@ def main():
                 if correr():      # la suite pasó CON el código mutado: nadie lo verifica
                     sobrevivientes.append([archivo, linea, que,
                                            original.split("\n")[linea - 1], nodo, original])
+        except PresupuestoAgotado:
+            sin_probar = len(todos) - n
+            break
         except (SyntaxError, ValueError, RecursionError):
             continue
 
     # Los que sobrevivieron a la clase de la tarea, contra los tests que ya pasaban.
     muertos_por_otros = []
-    if sobrevivientes and SUITE_REGRESION:
-        import time
+    if sobrevivientes and SUITE_REGRESION and PRESUPUESTO:
+        # Contra la suite entera es otra pasada por sobreviviente: no entra en el presupuesto.
+        print("  ⊘ no miré si a los vivos los mata un test que ya pasaba: eso lo hace el gate final")
+    elif sobrevivientes and SUITE_REGRESION:
         t0 = time.monotonic()
         # La línea base también tiene tope: una suite que espera un servidor colgaba el gate.
         base_fallas = fallas_regresion(max(300.0, (TOPE[0] or 30) * 10))
@@ -800,11 +831,16 @@ def main():
             for archivo, linea, test in muertos_por_otros:
                 print(f"     ✓ {archivo}:{linea}  lo mata {test[:90]}")
 
-    probados = len(todos) - sin_efecto
+    probados = len(todos) - sin_efecto - sin_probar
     if sin_efecto:
         print(f"  ⊘ {sin_efecto} mutación/es no cambiaban nada (el operador no aplica a ese")
         print(f"     nodo) y no se cuentan: un mutante que no muta no dice nada del test.")
     print(f"  {probados} mutante(s) probados sobre el diff, uno por línea")
+    if sin_probar:
+        print(f"  ⊘ presupuesto de {PRESUPUESTO:.0f}s agotado: quedaron {sin_probar} mutante(s) sin probar.")
+        print("     El gate final los prueba todos: que acá no aparezcan no quiere decir que mueran.")
+    if probados == 0 and sin_probar:
+        return 6
     if probados == 0:
         print("  ⊘ no quedó ningún mutante con efecto: el tercer paso (¿distingue?) no pudo")
         print("     verificarse. No es un pase.")
@@ -814,7 +850,10 @@ def main():
         # que diagnosticar, y son pocos cuando hay.
         muertas = 0
         for sv in sobrevivientes:
-            sv.append(nunca_se_ejecuta(sv[0], sv[1], sv[4], sv[5]))
+            try:
+                sv.append(nunca_se_ejecuta(sv[0], sv[1], sv[4], sv[5]))
+            except PresupuestoAgotado:
+                sv.append(None)
             if sv[6] is True:
                 muertas += 1
                 sv[2] = "la línea NO se ejecuta"
@@ -860,6 +899,8 @@ def main():
         # La mezcla se resuelve en el TITULAR del gate, que ahora nombra las dos lecturas, no
         # acá. Esta línea queda como estaba.
         return 3 if muertas else 1
+    if sin_probar:
+        return 6
     print("  ✓ todos los mutantes murieron: la suite distingue el código cambiado")
     return 0
 

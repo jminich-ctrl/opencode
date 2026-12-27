@@ -606,3 +606,75 @@ class TestElRotuloAdentroDeLasComillas(unittest.TestCase):
             for n, l in enumerate(f.read_text().splitlines(), 1):
                 if "sed" in l and r"`\([^`]*\)`, *clase" in l:
                     self.assertIn("`Archivo: */`/", l, f"{f.name}:{n}")
+
+
+class TestLaMutacionDelAgenteTienePresupuesto(unittest.TestCase):
+    """El shell del agente corta a los 2 minutos; el gate de turnos T03 tardaba 11 (2026-12-27)."""
+
+    CODIGO = "def f():\n    return 42\n\n\ndef g():\n    return 7\n\n\ndef h():\n    return 9\n"
+    MATA = "grep -q 42 src/cosa.py && grep -q 7 src/cosa.py && grep -q 9 src/cosa.py"
+
+    def setUp(self):
+        self.p = tm.Proyecto()
+        self.addCleanup(self.p.tirar)
+        self.p.git("add -A"); self.p.git('commit -qm antes')
+        self.p.implementar(self.CODIGO)
+
+    def mutar(self, presupuesto, rapidas=99, suite=MATA):
+        """Las primeras `rapidas` pasadas (la 1 es la de calibrar) vuelven ya; las demás cuelgan.
+        Así el corte no depende de qué tan cargada esté la máquina."""
+        cuenta = self.p.dir.parent / f"cuenta-{self.p.dir.name}"
+        cuenta.unlink(missing_ok=True)
+        self.addCleanup(cuenta.unlink, True)
+        r = tm.correr(f"python3 {SCRIPTS}/mutar.py", self.p.dir, BASE="HEAD", CODIGO="src",
+                      ARCHIVOS="src/cosa.py\n", PRESUPUESTO_MUTACION=presupuesto,
+                      SUITE=f"echo x >> {cuenta}; [ $(wc -l < {cuenta}) -gt {rapidas} ] && sleep 60; {suite}")
+        self.assertEqual(self.CODIGO, (self.p.dir / "src" / "cosa.py").read_text())
+        return r
+
+    def test_sin_presupuesto_prueba_todo(self):
+        r = self.mutar("")
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertRegex(r.stdout, r"(?m)^  3 mutante\(s\) probados")
+        self.assertNotIn("sin probar", r.stdout)
+
+    def test_agotado_sin_vivos_no_es_un_pase(self):
+        r = self.mutar("6", rapidas=2)
+        self.assertEqual(6, r.returncode, r.stdout + r.stderr)
+        self.assertRegex(r.stdout, r"(?m)^  1 mutante\(s\) probados")
+        self.assertIn("quedaron 2 mutante(s) sin probar", r.stdout)
+        self.assertNotIn("todos los mutantes murieron", r.stdout)
+
+    def test_agotado_con_vivos_los_muestra(self):
+        r = self.mutar("6", rapidas=2, suite="true")
+        self.assertIn(r.returncode, (1, 3), r.stdout + r.stderr)
+        self.assertIn("→ src/cosa.py:2", r.stdout)
+        self.assertIn("quedaron 2 mutante(s) sin probar", r.stdout)
+
+    def test_la_pasada_que_corta_el_reloj_no_cuenta_como_muerte(self):
+        r = self.mutar("6", rapidas=1)
+        self.assertEqual(6, r.returncode, r.stdout + r.stderr)
+        self.assertRegex(r.stdout, r"(?m)^  0 mutante\(s\) probados")
+
+    def test_el_ejecutor_lo_recibe_y_el_veredicto_no(self):
+        tarea = (SCRIPTS / "correr-tarea.sh").read_text()
+        lanza = [m.start() for m in re.finditer(r"(?m)^\s+opencode run ", tarea)]
+        self.assertEqual(2, len(lanza))
+        for i in lanza:
+            self.assertIn("env PRESUPUESTO_MUTACION=", tarea[tarea.rfind("con_limite", 0, i):i])
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-presupuesto-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "scripts").mkdir()
+        (d / "scripts" / "gate.sh").write_text('echo "PRES=[$PRESUPUESTO_MUTACION]"\n')
+        r = tm.correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; cerrar_con_gate {d}/x.log T01; cat {d}/x.log',
+                      d, PRESUPUESTO_MUTACION="45")
+        self.assertIn("PRES=[]", r.stdout, r.stdout + r.stderr)
+
+    def test_el_gate_lo_informa_como_no_juzgado(self):
+        (self.p.dir / "src" / "cosa.py").write_text("def f():\n    return 1\n")
+        self.p.declarar("src/cosa.py")
+        self.p.git("add -A"); self.p.git('commit -qm tarea')
+        self.p.implementar("def f():\n    return 42\n")
+        r = tm.correr("bash scripts/gate.sh", self.p.dir, TAREA="T01", PRESUPUESTO_MUTACION="0.01")
+        self.assertIn("  ⊘ la mutación quedó a medias por tiempo", r.stdout, r.stdout[-1500:])
+        self.assertIn("GATE VERDE", r.stdout, r.stdout[-1500:])

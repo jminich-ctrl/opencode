@@ -144,7 +144,8 @@ ubicar_proyecto() {
 # Corre el gate en el directorio actual, agrega su salida al log y devuelve su código.
 cerrar_con_gate() {
   local log="$1" id="$2" salida rc
-  salida="$(bash scripts/gate.sh 2>&1)"
+  # El veredicto muta sin tope de tiempo, aunque el entorno traiga el presupuesto del agente.
+  salida="$(PRESUPUESTO_MUTACION= bash scripts/gate.sh 2>&1)"
   rc=$?
   # El agente nunca commitea: deja todo sin trackear y `git merge tarea/TNN` no trae nada.
   # Si el gate dio verde, commiteamos nosotros para que la rama sea mergeable.
