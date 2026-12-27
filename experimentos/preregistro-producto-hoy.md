@@ -80,6 +80,15 @@ Es el primero de los dos relanzamientos.
 completa sobre ese mismo commit, en vez de esperar a que esté en main. Si la suite da un rojo que no es de los
 tres conocidos, la corrida se anula.
 
+**Segunda corrida (04:10 a 04:40, `d8685b5`): plan rojo después de 8 vueltas; no hubo código.** El corredor de
+tests salió a la primera. Los tres rojos finales eran falsos y de una sola causa: el método leía una sola letra en
+el identificador, y el arquitecto había partido T01c en T01ca, T01cb y T01cc. Antes, siete vueltas mostraron «no lo
+declara el contrato de ninguna tarea» por una `app` WSGI, que no tiene `def`. Arreglado en `7c8c0ae`. El mismo
+plan, juzgado de nuevo sin tocarlo, da un solo rojo y es verdadero: tres tareas comparten archivo de test.
+
+**Antes del segundo y último relanzamiento**, tres planes de otros encargos (regla escrita antes en
+`producto-hoy-20261227/planes/regla.md`): se relanza cuando ninguno termina rojo por un rojo falso.
+
 ## Resultado
 
 Pendiente.
