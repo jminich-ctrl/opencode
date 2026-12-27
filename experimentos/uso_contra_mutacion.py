@@ -285,8 +285,9 @@ def uso(salida):
         return f['clave'], {'exige': exige, 'falla': [p for p in exige if not usar(d / 'con', p)]}
     with ThreadPoolExecutor(A_LA_VEZ) as e:
         r = dict(e.map(una, dentro_de(salida)))
-    (salida / 'uso.json').write_text(json.dumps(r, ensure_ascii=False, indent=1))
-    print('unidades con uso:', len(r))
+    pasada = 'uso2.json' if (salida / 'uso.json').exists() else 'uso.json'
+    (salida / pasada).write_text(json.dumps(r, ensure_ascii=False, indent=1))
+    print(pasada, 'unidades:', len(r))
 
 
 def wilson(k, n, z=1.96):
@@ -310,8 +311,11 @@ def decidir(rotas, sanas, uso_r, uso_s, mut_r, mut_s):
 def analisis(salida):
     """Cruza verdad, mutación y uso; imprime la tabla y la lectura de la regla."""
     exigir_controles(salida)
-    j, w = (json.loads((salida / f'{n}.json').read_text()) for n in ('juez', 'uso'))
+    j, w, w2 = (json.loads((salida / f'{n}.json').read_text()) for n in ('juez', 'uso', 'uso2'))
     us = [{**f, **j[f['clave']], **w[f['clave']]} for f in dentro_de(salida)]
+    distintas = [f for f in us if w[f['clave']] != w2[f['clave']]]
+    print('uso inestable, afuera:', [(f['tarea'], f['corrida']) for f in distintas])
+    us = [f for f in us if f not in distintas]
     grupos = {'PRIMARIA': [f for f in us if primaria(f)],
               '(a) primaria con base limpia': [f for f in us if primaria(f) and f.get('base_limpia')],
               '(c) otras tareas, resto en verde': [f for f in us if not f['rojas'] and not primaria(f)]}

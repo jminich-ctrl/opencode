@@ -82,3 +82,8 @@ Ocho puntos, verificados contra el código y los 149 logs:
 
 Inventario: 466 parches, 187 del ejecutor, 32 sin mutación evaluada, 6 duplicadas, 149 adentro. Población
 primaria: 66 (T06a 39, T06b 21, T07b 3, T08b 3). Todas las huellas finales coinciden.
+
+**Desvío, 2026-12-26, antes de ver ningún resultado del uso ni del juez.** La máquina está muy cargada
+y una prueba de uso puede fallar por tiempo. Igual que el juez, el uso corre dos veces completas, la
+segunda sin otro trabajo mío en paralelo. La unidad cuyas dos pasadas no coinciden se excluye y se
+cuenta.
