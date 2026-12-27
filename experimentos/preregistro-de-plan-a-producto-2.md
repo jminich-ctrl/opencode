@@ -1,0 +1,41 @@
+# Pre-registro: de un plan verde al producto, segunda ronda
+
+Escrito el 2026-12-27, antes de correr nada, con la [primera ronda](preregistro-de-plan-a-producto.md) cerrada en 0 de 3.
+
+## Por qué
+
+Los tres proyectos frenaron por defectos del método en la ejecución, y no hubo producto que mirar. Los defectos están
+arreglados con sus tests y mutantes. Falta saber si alcanza para llegar al final y, si se llega, qué calidad tiene lo entregado.
+
+## Qué se corre
+
+Los mismos tres planes firmados, desde cero: cada proyecto se clona del commit anterior a su primera tarea (G0 firmado y pruebas de uso
+escritas). No viaja código, ni tests, ni intentos, ni memoria de la primera ronda. Orden: `recetas`, `gastos`, `turnos`, del que menos
+tarda al que más, de a uno. Modelos por omisión, por NVIDIA.
+
+**Cambia una regla.** En la primera ronda el commit quedó congelado para los tres, y dos corridas se hicieron sabiendo que el método
+estaba roto. Ahora cada proyecto corre con el `main` de ese momento, congelado mientras dura: si uno frena por el método, se arregla
+(general, con test y mutante, suite completa) antes de lanzar el siguiente. No se relanza ningún proyecto. El commit de cada uno se anota.
+
+## Qué se puede concluir y qué no
+
+Los arreglos salieron de estos mismos proyectos. Que lleguen al final dice que esos defectos ya no frenan; **no dice que el método
+ande con un encargo nuevo**, ni con qué frecuencia. Para eso hacen falta encargos que nadie miró al arreglar.
+
+## Cómo se juzga
+
+Los mismos jueces, con las huellas vigentes en `congelado.sha256`, y los mismos seis productos a ciegas como control. El veredicto del método
+y el del juez van por separado. Las pruebas de uso siguen sin corregirse: se sabe que 11 de 15 exigen de más. Si un proyecto termina con todas
+las tareas integradas y el único rojo del cierre es una prueba de uso, se informa así y decide el juez aparte.
+
+En `turnos` se mira además, a mano y en un navegador, si se puede cancelar un turno desde la página: en la primera ronda faltaba el botón y no lo vio ni
+el contrato, ni los tests, ni el gate. El plan no cambia, así que puede volver a pasar.
+
+## Qué se hace con cada resultado (fijado ahora)
+
+- **Cierra y pasa el juez:** entregado. Si son los tres, lo siguiente es un encargo nuevo desde el principio, conversado.
+- **Cierra y falla el juez:** verde falso. Se busca qué etapa lo dejó pasar y vale más que cualquier frenada.
+- **Se frena:** se clasifica —método, plan, modelo o plataforma— con los intentos a la vista.
+- **Dos frenadas por el método en esta ronda:** no se sigue arreglando de a un defecto. Se para y se replantea la etapa de ejecución entera,
+  empezando por cuánto de lo que frena evita un producto malo y cuánto no.
+- **Tope:** 8 h por proyecto. Cortes de plataforma y sueño de la máquina, igual que en la primera ronda.
