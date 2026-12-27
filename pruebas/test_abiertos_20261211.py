@@ -574,6 +574,24 @@ class TestElAlcanceNoLoEscribeElQueSeJuzga(unittest.TestCase):
         self.assertIn("src/otra.py", s.split("fuera del alcance")[1].splitlines()[0])
         self.assertIn(self.md.name, s.split("fuera del alcance")[1].splitlines()[0])
 
+    def test_agregar_el_campo_que_el_plan_no_puso_no_habilita(self):
+        t = self.p.dir / "tareas" / "T01-cosa.md"
+        con_campo = t.read_text()
+        t.write_text(con_campo.replace("**Archivos que podés tocar:** src/cosa.py", ""))
+        self.p.git("add -A"); self.p.git('commit -qm "sin alcance"')
+        t.write_text(con_campo)
+        r = self.p.gate("T01")
+        self.assertIn('✗ la tarea T01 no declara "Archivos que podés tocar"', r.stdout, r.stdout[-1500:])
+
+    def test_un_enunciado_con_acentos_en_el_nombre_tambien_sale_de_la_base(self):
+        viejo = self.p.dir / "tareas" / "T01-cosa.md"
+        t = viejo.rename(viejo.with_name("T01-año.md"))
+        self.p.git("add -A"); self.p.git('commit -qm "nombre con acento"')
+        t.write_text(t.read_text().replace("src/cosa.py", "src/cosa.py, src/otra.py"))
+        (self.p.dir / "src" / "otra.py").write_text("X = 1\n")
+        r = self.p.gate("T01")
+        self.assertIn("src/otra.py", r.stdout.split("✗ archivos fuera del alcance")[1].splitlines()[0], r.stdout)
+
     def test_un_enunciado_que_la_base_no_tiene_se_lee_del_arbol(self):
         """Quien arma una tarea a mano y corre el gate antes de commitearla."""
         self.p.git(f"rm -q --cached {self.md.relative_to(self.p.dir)}")

@@ -83,6 +83,7 @@ archivos nuevos (no existían en HEAD): nada que revertir
 la implementación ya está en HEAD: revertir no cambió un byte
 la implementación de esta tarea no tiene archivos .py que mutar
 no hubo nada que mutar con provecho bajo «*»
+la mutación quedó a medias por tiempo: *
 no hay scripts/_arquitectura.py
 no hay suite reservada en *
 coherencia: no hay ningún módulo en * todavía*
@@ -95,7 +96,8 @@ gemelos de estado: la tarea no declara un test que exista
 gemelos de estado: el test no se pudo cargar'
 # El porqué de cada uno, en el mismo orden: integración no tiene alcance de tarea; sin archivos
 # cambiados no hay dónde buscar; sin implementación, o nueva, o ya en HEAD, no hay qué revertir;
-# sin .py o sin mutantes útiles no hay qué mutar; sin arquitectura ni suite reservada declaradas
+# sin .py o sin mutantes útiles no hay qué mutar; con el presupuesto del agente, la mutación la
+# completa el gate del runner, que corre sin él (`cerrar_con_gate`); sin arquitectura ni suite reservada declaradas
 # no hay contra qué comparar; una capa sin módulos todavía no tiene imports que mirar; una tarea
 # sin .py no tiene imports que cruzar, ni una sin archivos revisables señales que buscar; y el
 # gemelo de estado sólo sabe armar tests de Python, y sólo donde un ítem se pide con la lista
@@ -362,8 +364,18 @@ archivos_de_la_tarea() {
 # Las líneas del campo, crudas: el único lector, que usan `archivos_de_la_tarea` y el rojo de
 # rutas con espacios. Dos lectores del mismo campo se arreglan de a uno. Cada uso acota a la
 # primera línea con `awk 'NR == 1'`, a la vista.
+#
+# De la BASE de la tarea y no del árbol: el que se juzga no se da permisos. Medido el 2026-12-27 en
+# recetas T01: el ejecutor agregó una ruta a su propio «Archivos que podés tocar» y el paso 2 dijo
+# «✓ todo dentro del alcance declarado». Si la base no tiene el enunciado, vale el del árbol.
 campo_archivos() {
-  sed -n 's/^\*\*Archivos que podés tocar:\*\* *//p' "tareas/${TAREA:-}"-*.md 2>/dev/null
+  local f enunciado=""
+  while IFS= read -r f; do
+    case "$f" in tareas/"${TAREA:-}"-*.md) enunciado="$enunciado$(git show "$BASE_REF:./$f" 2>/dev/null)
+" ;; esac
+  done <<< "$(git -c core.quotePath=false ls-tree --name-only "$BASE_REF" tareas/ 2>/dev/null)"
+  [ -n "$enunciado" ] || enunciado="$(cat "tareas/${TAREA:-}"-*.md 2>/dev/null)"
+  printf '%s\n' "$enunciado" | sed -n 's/^\*\*Archivos que podés tocar:\*\* *//p'
 }
 
 # ¿Este archivo está dentro de lo que la tarea declara? Mismo criterio que el paso 2: un
@@ -387,9 +399,12 @@ test_de_la_tarea() {
   # y lo que la identifica es la ruta y la clase juntas, no el prefijo. Anclar en «Archivo:»
   # perdía T16; anclar en `tests/` perdía las 31 de clasificados, cuyas rutas son
   # `backend/tests/` y `frontend/tests/`. Con esto: 34 de 50 tareas acotables, contra 3.
+  # `Archivo: ruta` con el rótulo ADENTRO de las comillas también: el plan lo acepta, y acá la
+  # ruta salía «Archivo:». El ejecutor corrigió el enunciado para poder pasar (recetas T01,
+  # 2026-12-27).
   local d
-  d="$(sed -n 's/.*`\([^`]*\)`, *clase `\([A-Za-z0-9_]*\)`.*/\1 \2/p' \
-    "tareas/${TAREA:-}"-*.md 2>/dev/null | head -1)"
+  d="$(cat "tareas/${TAREA:-}"-*.md 2>/dev/null \
+    | sed 's/`Archivo: */`/' | sed -n 's/.*`\([^`]*\)`, *clase `\([A-Za-z0-9_]*\)`.*/\1 \2/p' | head -1)"
   # Y si el enunciado no lo dice, la tabla «Tests que tenemos que escribir» de PLAN.md, que es
   # de donde lo lee `escribir-tests.sh`: el arquitecto escribió y aceptó el test por esa fila.
   # Medido el 2026-12-14 en la genericidad m5, ola 1: T01 y T02 con sus tests aceptados, y el
@@ -1179,12 +1194,22 @@ $f"
   IMPL="$(printf '%s' "$IMPL" | grep . || true)"
   TMP="$(mktemp -d)"; REVERTIDOS=""; REVERSION_CAMBIO_ALGO=0
   PREFIJO="$(git rev-parse --show-prefix)"   # vacío si el proyecto es la raíz del repo
+  # Mientras dura este paso el árbol tiene el código VIEJO. Si cortan al gate acá —el shell del
+  # agente tiene su propio tope, y `gate.sh | head` lo mata con PIPE en el primer renglón de más—
+  # la implementación quedaba revertida sin que nadie lo dijera.
+  reponer_revertidos() {
+    local f
+    for f in $REVERTIDOS; do cp "$TMP/$(echo "$f" | tr / _)" "$f"; done
+    REVERTIDOS=""
+  }
+  trap 'reponer_revertidos; exit 143' TERM INT HUP PIPE
   for f in $IMPL; do
     # `git cat-file` resuelve rutas desde la raíz del repo: sin el prefijo, todo archivo
     # parecía "nuevo" y este paso daba VERDE sin revertir nada.
     if git cat-file -e "HEAD:${PREFIJO}$f" 2>/dev/null; then
       cp "$f" "$TMP/$(echo "$f" | tr / _)"
-      git checkout HEAD -- "$f" && REVERTIDOS="$REVERTIDOS $f"
+      REVERTIDOS="$REVERTIDOS $f"      # antes del checkout: una señal entre los dos no lo pierde
+      git checkout HEAD -- "$f"
       # ¿CAMBIÓ algo al revertir? Si la implementación ya está en HEAD —lo que pasa en cuanto
       # `cerrar-tarea.sh` commitea— el checkout no mueve un byte, la suite sigue verde, y este
       # paso concluía «los tests PASAN con la implementación vieja: no verifican el cambio».
@@ -1232,8 +1257,9 @@ $f"
       # era un falso verde, no un ⊘.
       vacuo "la tarea no declara «Archivo: \`ruta\`, clase \`Clase\`»: no puedo saber si SUS tests distinguen"
     fi
-    for f in $REVERTIDOS; do cp "$TMP/$(echo "$f" | tr / _)" "$f"; done
+    reponer_revertidos
   fi
+  trap - TERM INT HUP PIPE
   rm -rf "$TMP"
 fi
 
@@ -1337,10 +1363,13 @@ if [ -n "${TAREA:-}" ] && [ "${FALLOS:-0}" = "0" ]; then
       # Lo que NO puede decir es «cubre esas líneas»: eso sería afirmar lo contrario de lo
       # que acabó de medir, y hay un test que lo prohíbe.
       3) vivos "sobreviven mutantes, y hay líneas que $CLASE_M NO EJECUTA"
-         printf '%s\n' "$SAL_M" | grep -E '→|lo mata ' | sed 's/^/     /'
+         printf '%s\n' "$SAL_M" | grep -E '→|lo mata |presupuesto de ' | sed 's/^/     /'
          echo "     Si mockeás lo que esta tarea define, estás reemplazando lo que vino a probar." ;;
       1) vivos "sobreviven mutantes: $CLASE_M cubre esas líneas y no verifica su comportamiento"
-         printf '%s\n' "$SAL_M" | grep -E '→|lo mata ' | sed 's/^/     /' ;;
+         printf '%s\n' "$SAL_M" | grep -E '→|lo mata |presupuesto de ' | sed 's/^/     /' ;;
+      # Sólo con PRESUPUESTO_MUTACION, que el runner le da al agente y se saca a sí mismo.
+      6) vacuo "la mutación quedó a medias por tiempo: la completa el gate final, al salir de tu sesión"
+         printf '%s\n' "$SAL_M" | sed 's/^/     /' ;;
       # El 4 no habla de los mutantes: la clase ya falla sin mutar. Si el paso 1 la dio por
       # buena, uno de los dos miente —el test no es determinista, o el paso 1 no reconoció la
       # falla como de esta tarea—, y cualquiera de las dos es un rojo, pero con su nombre.

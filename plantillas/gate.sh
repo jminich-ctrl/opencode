@@ -368,12 +368,13 @@ archivos_de_la_tarea() {
 # recetas T01: el ejecutor agregó una ruta a su propio «Archivos que podés tocar» y el paso 2 dijo
 # «✓ todo dentro del alcance declarado». Si la base no tiene el enunciado, vale el del árbol.
 campo_archivos() {
-  local f
+  local f enunciado=""
   while IFS= read -r f; do
-    case "$f" in tareas/"${TAREA:-}"-*.md) git show "$BASE_REF:./$f" 2>/dev/null ;; esac
-  done <<< "$(git ls-tree --name-only "$BASE_REF" tareas/ 2>/dev/null)" \
-    | sed -n 's/^\*\*Archivos que podés tocar:\*\* *//p' | grep . && return 0
-  sed -n 's/^\*\*Archivos que podés tocar:\*\* *//p' "tareas/${TAREA:-}"-*.md 2>/dev/null
+    case "$f" in tareas/"${TAREA:-}"-*.md) enunciado="$enunciado$(git show "$BASE_REF:./$f" 2>/dev/null)
+" ;; esac
+  done <<< "$(git -c core.quotePath=false ls-tree --name-only "$BASE_REF" tareas/ 2>/dev/null)"
+  [ -n "$enunciado" ] || enunciado="$(cat "tareas/${TAREA:-}"-*.md 2>/dev/null)"
+  printf '%s\n' "$enunciado" | sed -n 's/^\*\*Archivos que podés tocar:\*\* *//p'
 }
 
 # ¿Este archivo está dentro de lo que la tarea declara? Mismo criterio que el paso 2: un
@@ -401,8 +402,8 @@ test_de_la_tarea() {
   # ruta salía «Archivo:». El ejecutor corrigió el enunciado para poder pasar (recetas T01,
   # 2026-12-27).
   local d
-  d="$(sed -n -e 's/`Archivo: */`/' -e 's/.*`\([^`]*\)`, *clase `\([A-Za-z0-9_]*\)`.*/\1 \2/p' \
-    "tareas/${TAREA:-}"-*.md 2>/dev/null | head -1)"
+  d="$(cat "tareas/${TAREA:-}"-*.md 2>/dev/null \
+    | sed 's/`Archivo: */`/' | sed -n 's/.*`\([^`]*\)`, *clase `\([A-Za-z0-9_]*\)`.*/\1 \2/p' | head -1)"
   # Y si el enunciado no lo dice, la tabla «Tests que tenemos que escribir» de PLAN.md, que es
   # de donde lo lee `escribir-tests.sh`: el arquitecto escribió y aceptó el test por esa fila.
   # Medido el 2026-12-14 en la genericidad m5, ola 1: T01 y T02 con sus tests aceptados, y el
