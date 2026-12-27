@@ -6117,12 +6117,26 @@ class TestElEstadoRecienPlanificadoNoAcusaAlTronco(CasoBase):
         self.assertIn("tronco: ✗ rojo", r.stdout, r.stdout + r.stderr)
 
     def test_el_material_sin_cosechar_se_calla_solo_si_se_pide(self):
-        fall = self.p.dir.parent / "fallidos-T77"
-        fall.mkdir(exist_ok=True)
+        """`estado.sh` mira AL LADO del repo, y al lado de un proyecto de juguete está el temporal
+        de toda la máquina: este test dejaba su carpeta adentro del repo y pasaba con la basura de
+        otras corridas (2026-12-27, con el temporal limpio dio rojo). Por eso el repo va solo en
+        una carpeta propia, y se empieza por el caso sin material."""
+        aparte = pathlib.Path(tempfile.mkdtemp(prefix="prueba-sin-cosechar-"))
+        self.addCleanup(tirar_dir, aparte)
+        repo = aparte / "repo"
+        shutil.copytree(self.p.repo, repo, symlinks=True)
+        proyecto = repo / self.p.dir.relative_to(self.p.repo)
+
+        def estado(**env):
+            return correr(f"bash {SCRIPTS}/estado.sh", proyecto, **env).stdout
+
+        aviso = "archivo(s) de intentos reprobados todavía no están en el repo"
+        self.assertNotIn(aviso, estado(), "sin material no hay nada que avisar")
+        fall = aparte / "fallidos-T77"
+        fall.mkdir()
         (fall / "veredicto-20261226T000000Z.txt").write_text("ROJO\n")
-        self.assertIn("todavía no están en el repo", self.estado().stdout)
-        self.assertNotIn("todavía no están en el repo",
-                         self.estado(ESTADO_SIN_COSECHA="1").stdout)
+        self.assertIn("⊘ 1 " + aviso, estado())
+        self.assertNotIn(aviso, estado(ESTADO_SIN_COSECHA="1"))
 
 
 class TestElEstadoNoDaUnVeredictoQueNoPuedeFallar(CasoBase):
