@@ -270,8 +270,10 @@ class Proyecto:
         # `_arquitectura_motor.py` entra por lo mismo: desde el 2026-10-25 el juicio del
         # paso 5 vive en el método y `scripts/_arquitectura.py` es sólo la config con las
         # capas. Sin el motor, el paso da rojo —a propósito— y el fixture mediría eso.
+        # `_gemelos.py` y los dos que importa, por lo mismo: el paso 4c corre por omisión desde
+        # el 2026-12-26.
         for aux in ("_suprimidas.py", "_imports.py", "mutar.py", "_arquitectura_motor.py",
-                    "_corredor.sh"):
+                    "_corredor.sh", "_gemelos.py", "_estados.py", "_trazabilidad.py"):
             shutil.copy(SCRIPTS / aux, self.dir / "scripts" / aux)
         (self.dir / "src" / "__init__.py").touch()
         (self.dir / "tests" / "__init__.py").touch()
@@ -21912,13 +21914,13 @@ class TestAQuienSeLeCobraUnChoqueDeUniqueSeMide(unittest.TestCase):
 
 
 class TestElGemeloDeEstado(CasoBase):
-    """Paso 4c, `GATE_GEMELOS=1` (experimentos/preregistro-chequeo-estados.md). En la fase 2, dos
+    """Paso 4c, prendido por omisión (experimentos/preregistro-gemelos-archivados.md). En la fase 2, dos
     implementaciones de T06a pusieron el enlace «Publicar» sólo en la rama de la lista vacía, y
     el gate quedó verde porque el test del arquitecto lo pedía sólo con `pagina_avisos([])`. El
     gemelo corre ese método con la lista llena y acusa a la implementación.
 
     El par es el mismo test contra las dos implementaciones: el enlace sólo en la rama vacía (la
-    de la fase 2) y el enlace siempre. Lo demás cierra el interruptor: apagado no corre, una
+    de la fase 2) y el enlace siempre. Lo demás cierra el interruptor: con 0 no corre, una
     errata es roja, y sin el auxiliar es rojo del método."""
 
     TAREA = ("\n## Contrato\n\n```python\ndef pagina(avisos: list[dict]) -> str: ...\n```\n\n"
@@ -21946,15 +21948,15 @@ class TestElGemeloDeEstado(CasoBase):
         t = self.p.dir / "tareas" / "T01-cosa.md"
         t.write_text(t.read_text() + self.TAREA)
         (self.p.dir / "tests" / "test_cosa.py").write_text(self.TEST)
-        if auxiliares:
-            for aux in ("_gemelos.py", "_estados.py", "_trazabilidad.py"):
-                shutil.copy(SCRIPTS / aux, self.p.dir / "scripts" / aux)
+        if not auxiliares:
+            (self.p.dir / "scripts" / "_gemelos.py").unlink()
         self.p.git("add -A"); self.p.git('commit -qm "tests de la etapa anterior"')
         self.p.implementar(impl)
         return correr("bash scripts/gate.sh", self.p.dir, TAREA="T01", **env)
 
     def test_el_enlace_solo_en_la_rama_vacia_da_rojo_y_nombra_el_item(self):
-        r = self.preparar(self.SOLO_EN_LA_VACIA, GATE_GEMELOS="1")
+        """Sin tocar el interruptor: así lo corre un proyecto cualquiera."""
+        r = self.preparar(self.SOLO_EN_LA_VACIA)
         self.assertIn("── 4c.", r.stdout, f"el paso no corrió:\n{r.stdout}")
         self.assertIn("✗ la implementación cumple con la lista vacía y no con elementos", r.stdout,
                       f"\n{r.stdout}")
@@ -21964,14 +21966,14 @@ class TestElGemeloDeEstado(CasoBase):
 
     def test_el_enlace_siempre_queda_verde(self):
         """El par: el mismo test, la implementación sana."""
-        r = self.preparar(self.SIEMPRE, GATE_GEMELOS="1")
+        r = self.preparar(self.SIEMPRE)
         self.assertIn("✓ gemelos de estado: 1 gemelo(s) de estado corridos, 0 rojo(s)", r.stdout,
                       f"\n{r.stdout}")
         self.assertEqual(r.returncode, 0, f"\n{r.stdout}")
 
     def test_apagado_no_corre(self):
-        """Sin el interruptor el gate es el de siempre, y el falso verde de la fase 2 pasa."""
-        r = self.preparar(self.SOLO_EN_LA_VACIA)
+        """Con `GATE_GEMELOS=0` el falso verde de la fase 2 vuelve a pasar: es lo que el paso agrega."""
+        r = self.preparar(self.SOLO_EN_LA_VACIA, GATE_GEMELOS="0")
         self.assertNotIn("── 4c.", r.stdout)
         self.assertEqual(r.returncode, 0, f"\n{r.stdout}")
 
@@ -21981,7 +21983,7 @@ class TestElGemeloDeEstado(CasoBase):
         self.assertNotEqual(r.returncode, 0)
 
     def test_sin_el_auxiliar_es_rojo_del_metodo(self):
-        r = self.preparar(self.SIEMPRE, auxiliares=False, GATE_GEMELOS="1", AGENTES="")
+        r = self.preparar(self.SIEMPRE, auxiliares=False, AGENTES="")
         self.assertIn("falta scripts/_gemelos.py", r.stdout, f"\n{r.stdout}")
         self.assertNotEqual(r.returncode, 0)
 

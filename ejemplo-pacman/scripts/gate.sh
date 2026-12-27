@@ -84,14 +84,16 @@ coherencia: la arquitectura requiere que * todavía no tiene ningún módulo*
 los imports: no hay archivos .py que cruzar
 las señales suprimidas: no hay archivos que revisar
 gemelos de estado: el test de la tarea no es Python
-gemelos de estado: no hay ninguno que armar'
+gemelos de estado: no hay ninguno que armar
+gemelos de estado: la tarea no declara un test que exista'
 # El porqué de cada uno, en el mismo orden: integración no tiene alcance de tarea; sin archivos
 # cambiados no hay dónde buscar; sin implementación, o nueva, o ya en HEAD, no hay qué revertir;
 # sin .py o sin mutantes útiles no hay qué mutar; sin arquitectura ni suite reservada declaradas
 # no hay contra qué comparar; una capa sin módulos todavía no tiene imports que mirar; una tarea
 # sin .py no tiene imports que cruzar, ni una sin archivos revisables señales que buscar; y el
 # gemelo de estado sólo sabe armar tests de Python, y sólo donde un ítem se pide con la lista
-# vacía y el test trae un literal de lista con que llenarla.
+# vacía y el test trae un literal de lista con que llenarla. Que la tarea no declare su test lo
+# juzga el paso 4b: acá sólo queda nombrado.
 es_vacio_legitimo() {
   local _p
   while IFS= read -r _p; do
@@ -1290,7 +1292,7 @@ if [ -n "${TAREA:-}" ] && [ "${FALLOS:-0}" = "0" ]; then
   fi
 fi
 
-# ── 4c. Gemelos de estado (sólo en modo tarea, con GATE_GEMELOS=1)
+# ── 4c. Gemelos de estado (sólo en modo tarea; GATE_GEMELOS=0 lo apaga)
 #
 # Medido el 2026-12-20 (experimentos/preregistro-chequeo-estados.md). Los tests del arquitecto
 # piden casi todo lo de la página con la lista vacía, y en la fase 2 dos implementaciones que
@@ -1298,12 +1300,13 @@ fi
 # juez reservado. El gemelo copia cada método que pide un ítem sólo con la lista vacía, se la
 # llena con el literal de lista del mismo test, y lo corre contra la implementación. Sobre los 4
 # brazos de la fase 2 que integraron T06a dio rojo en los dos falsos verdes y en ninguno de los
-# dos sanos. Apagado por omisión hasta que una tanda decida.
-case "${GATE_GEMELOS:-}" in
-  ""|1) ;;
-  *) rojo "GATE_GEMELOS=«${GATE_GEMELOS}» no es un valor conocido (vacío o 1)" ;;
+# dos sanos. Prendido por omisión desde el 2026-12-26 (preregistro-gemelos-archivados.md): sobre
+# 66 implementaciones archivadas vio 14 de las 14 con ese defecto y acusó a 1 de las 49 sanas.
+case "${GATE_GEMELOS:=1}" in
+  0|1) ;;
+  *) rojo "GATE_GEMELOS=«${GATE_GEMELOS}» no es un valor conocido (0 o 1)" ;;
 esac
-if [ -n "${TAREA:-}" ] && [ "${GATE_GEMELOS:-}" = "1" ] && [ "${FALLOS:-0}" = "0" ]; then
+if [ -n "${TAREA:-}" ] && [ "$GATE_GEMELOS" = "1" ] && [ "${FALLOS:-0}" = "0" ]; then
   echo "── 4c. ¿La implementación cumple con elementos lo que el test pide con la lista vacía?"
   GEM="$(aux_del_metodo _gemelos.py || true)"
   TAREA_MD="$(ls tareas/"${TAREA}"-*.md 2>/dev/null | head -1)"
@@ -1334,8 +1337,8 @@ if [ -n "${TAREA:-}" ] && [ "${GATE_GEMELOS:-}" = "1" ] && [ "${FALLOS:-0}" = "0
       *) vacuo "gemelos de estado: el test de la tarea no es Python" ;;
     esac
   fi
-elif [ -n "${TAREA:-}" ] && [ "${GATE_GEMELOS:-}" = "1" ]; then
-  echo "── 4c. gemelos de estado: no corren, ya hay $FALLOS rojo(s) antes"
+elif [ -n "${TAREA:-}" ] && [ "$GATE_GEMELOS" = "1" ]; then
+  echo "  · gemelos de estado: no corren, ya hay $FALLOS rojo(s) antes"
 fi
 
 # ── 5. Coherencia (sólo en modo integración)
