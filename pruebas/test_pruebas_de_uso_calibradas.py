@@ -209,6 +209,46 @@ class TestPlanificarCalibraAntes(tc._ConMetodoFalso):
         self.assertIn("que no está en esta máquina", r.stdout)
         self.assertFalse((self.dir / ".metodo" / "correr.log").exists(), "lanzó igual")
 
+    def con_tarea_pendiente(self, claves):
+        (self.dir / "OBJETIVO.md").write_text(
+            "# x\n\n## Requisitos\n\n" + "".join(f"- `{c}` — algo\n" for c in claves))
+        (self.dir / "tareas").mkdir(exist_ok=True)
+        (self.dir / "tareas" / "T01-x.md").write_text("# T01\n\n**Estado:** pendiente\n")
+        (self.agentes / "scripts" / "correr-todo.sh").write_text("echo listo\n")
+        self.prueba('./prog anotar || falla "anotar"\n')
+
+    def metodo(self, paso):
+        return subprocess.run(["bash", str(self.agentes / "scripts" / "metodo"), paso],
+                              cwd=self.dir, env=self.env, capture_output=True, text=True, timeout=120)
+
+    def test_correr_dice_en_el_momento_que_falta_la_prueba_de_una_clave(self):
+        """Antes lo contaba el log de una corrida en segundo plano que moría a los segundos."""
+        self.con_tarea_pendiente(["anotar", "ver"])
+        r = self.metodo("correr")
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("⊘ ver", r.stderr)
+        self.assertIn("no arranco", r.stderr)
+        self.assertFalse((self.dir / ".metodo" / "correr.log").exists(), "lanzó igual")
+
+    def test_el_par_con_todas_las_pruebas_correr_arranca_sin_avisar(self):
+        self.con_tarea_pendiente(["anotar"])
+        r = self.metodo("correr")
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertNotIn("no arranco", r.stderr)
+        self.assertIn("lanzado", r.stdout)
+
+    def test_planificar_avisa_la_falta_antes_del_plan_y_no_frena(self):
+        self.con_tarea_pendiente(["anotar", "ver"])
+        r = self.metodo("planificar")
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn("⊘ ver", r.stdout)
+        self.assertIn("«metodo correr» no arranca", r.stdout)
+        self.assertIn("lanzado", r.stdout)
+
+    def test_el_par_con_todas_las_pruebas_planificar_no_avisa(self):
+        self.con_tarea_pendiente(["anotar"])
+        self.assertNotIn("«metodo correr» no arranca", self.metodo("planificar").stdout)
+
     def test_metodo_pruebas_es_la_misma_calibracion(self):
         self.prueba('echo "✓ ok"\n')
         r = subprocess.run(["bash", str(self.agentes / "scripts" / "metodo"), "pruebas"],

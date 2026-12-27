@@ -356,7 +356,7 @@ estado() {
 # la prueba corre de verdad, igual que en la verificación del final.
 calibrar_pruebas() {
   local sin=""
-  # Sin pruebas no hay nada que calibrar: la falta la informa la verificación del final. Las dos
+  # Sin pruebas no hay nada que calibrar: la falta la informa `cobertura_de_uso`. Las dos
   # formas que acepta verificar-encargo.py (G2 de Qwen: con sólo `*.sh` la otra se salteaba).
   local f hay=0
   for f in pruebas-de-uso/*.sh pruebas-de-uso/*/prueba.sh; do [ -f "$f" ] && hay=1; done
@@ -366,6 +366,17 @@ calibrar_pruebas() {
   grep -l '^\*\*Estado:\*\* ✅' tareas/T*.md >/dev/null 2>&1 || sin="--sin-producto"
   echo "── pruebas de uso"
   BASE="$PWD" python3 "$AGENTES/scripts/verificar-encargo.py" --calibrar $sin
+}
+
+# ¿Cada clave del encargo tiene su prueba de uso? `correr-todo.sh` lo exige antes de la primera
+# tarea; sin preguntarlo acá, `planificar` gastaba el plan entero sin decirlo y `correr` lo
+# contaba en el log de una corrida en segundo plano que moría a los segundos (2026-12-27).
+#   $1 = qué pasa si falta alguna, en una línea. Devuelve 1 si falta.
+cobertura_de_uso() {
+  local salida
+  salida="$(BASE="$PWD" python3 "$AGENTES/scripts/verificar-encargo.py" --solo-cobertura 2>&1)" && return 0
+  printf '%s\n' "── pruebas de uso" "$salida" "$1"
+  return 1
 }
 
 case "${1:-abrir}" in
@@ -394,6 +405,8 @@ case "${1:-abrir}" in
     # Las pruebas de uso, antes de gastar media hora de plan: una que se cae por una herramienta
     # que esta máquina no tiene da rojo también al final, con el producto bien hecho.
     calibrar_pruebas || exit 1
+    # Avisa y sigue: el plan se puede hacer sin ellas, lo que no se puede es correrlo.
+    cobertura_de_uso "⊘ el plan se hace igual, pero «metodo correr» no arranca hasta que cada clave tenga su prueba en pruebas-de-uso/" || true
     # Primero el corredor de tests, para el stack del encargo; sin él no se planifica: el plan
     # nombra sus tests con la forma que el corredor declara.
     guion="bash $(printf '%q' "$AGENTES/scripts/declarar-corredor.sh") && bash $(printf '%q' "$AGENTES/scripts/planificar.sh")"
@@ -411,6 +424,7 @@ case "${1:-abrir}" in
     # Otra vez acá: un proyecto planificado antes de que existiera la calibración, o cuyas
     # pruebas cambiaron después del plan, llegaba con horas de corrida a un rojo seguro al final.
     calibrar_pruebas || exit 1
+    cobertura_de_uso "✗ no arranco: falta la prueba de uso de alguna clave (pruebas-de-uso/<clave>.sh)" >&2 || exit 1
     en_fondo correr "bash $(printf '%q' "$AGENTES/scripts/correr-todo.sh")" ;;
   estado) estado ;;
   pruebas) armar_si_falta; calibrar_pruebas ;;
