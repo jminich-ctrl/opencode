@@ -101,6 +101,16 @@ el encargo ni el plan piden. Esas dos pueden dar rojo con el producto bien hecho
 bash, y el veredicto del producto lo da el juez aparte. La calibración sin producto sólo ve que la prueba falle, no que un
 producto correcto la pueda pasar.
 
+**2 (2026-12-27, 10:32, antes de la primera tarea de gastos).** El juez de gastos ponía siempre `--datos` antes del comando y el
+contrato no dice dónde va: habría dado 0 a un producto correcto. Ahora prueba las dos posiciones y juzga con la que ande.
+Recalibrado: referencia 21/21, la misma con la opción sólo al final 21/21, rota1 19, rota2 20, vacío 0. Las 6 pruebas de uso de
+gastos la ponen al final y pasan contra esa variante; contra la referencia, que la pide adelante, dan rojo las 6. Las 4 de
+recetas pasan contra su producto sano.
+
+**3 (10:35).** Los productos sanos de los jueces los escribió quien escribió los jueces. Se piden dos por encargo a un agente que no los vio. Si un
+juez reprueba uno que cumple el encargo, se corrige el juez, con motivo y recalibración, sólo si todavía no
+juzgó al proyecto.
+
 ## Resultado
 
 Pendiente.
