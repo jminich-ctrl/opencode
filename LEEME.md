@@ -97,7 +97,7 @@ scripts/ensayo.sh         ensaya el pipeline ENTERO con un agente determinista, 
 ```
 
 > La lista tenía cinco entradas y **no incluía `gate.sh`**, que es la pieza que la idea en tres
-> líneas de arriba nombra: «la decide un comando». Son 19 plantillas, no 3.
+> líneas de arriba nombra: «la decide un comando». Son 31 plantillas, no 3 (12 son los corredores ya resueltos).
 
 ## El ejemplo
 
