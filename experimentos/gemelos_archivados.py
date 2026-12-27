@@ -18,10 +18,10 @@ GEMELOS = Path(__file__).resolve().parent.parent / 'scripts' / '_gemelos.py'
 def gemelo(d, tarea):
     """(código de salida, líneas de rojo) del paso 4c sobre el árbol `d`; código None si falta algo."""
     md = next(iter(sorted((d / 'tareas').glob(f'{tarea}-*.md'))), None)
-    m = md and re.search(r'tests/\w+\.py', md.read_text())
-    if not m or not (d / m[0]).exists():
+    m = md and re.search(r'(?m)^\W*Archivo:\W*(tests/\w+\.py)', md.read_text())
+    if not m or not (d / m[1]).exists():
         return None, []
-    rc, sal = sh([sys.executable, '-B', str(GEMELOS), '--correr', str(md.relative_to(d)), m[0]], cwd=d)
+    rc, sal = sh([sys.executable, '-B', str(GEMELOS), '--correr', str(md.relative_to(d)), m[1]], cwd=d)
     return rc, [x.strip()[:110] for x in sal.decode(errors='replace').splitlines() if x.startswith('  [C')]
 
 
