@@ -1,0 +1,86 @@
+# Pre-registro: de un plan verde al producto
+
+Escrito el 2026-12-27, antes de correr ninguna tarea.
+
+## Por qué
+
+El producto entero se frenó tres veces de tres antes de escribir código
+([su registro](preregistro-producto-hoy.md)), así que lo que se quería mirar —tests, implementación, gate e
+integración con el método de hoy— sigue sin verse. Hay tres planes que el método ya hizo solo y terminaron verdes.
+Esto los lleva hasta el final. **No reemplaza al producto que no se entregó ni lo da por bueno:** parte de planes que
+salieron verdes, o sea que saltea justo la etapa que falló, y no dice con qué frecuencia el método entrega
+desde un encargo.
+
+## Qué se corre
+
+`turnos` (web, Python, SQLite), `recetas` (terminal, Node) y `gastos` (terminal, Python), en ese orden y de a uno, desde
+los planes de la ronda 3, con el método congelado en un solo commit y los modelos por omisión, por NVIDIA.
+
+G0 lo hace Claude en el papel de Jose, sin escribir plan, tests ni código: cierra decisiones abiertas en `OBJETIVO.md` y
+devuelve con una instrucción, **una sola vez por plan**, lo que un lector del encargo echaría en falta. Las
+instrucciones se copian en este registro. Reparos vistos al leer los planes, antes de correr:
+
+- turnos: el encargo pide letra grande, que se lea desde un metro, y la tarea de la página no lo dice ni nombra
+  las hojas de estilo del proyecto.
+- recetas: tres decisiones abiertas. Se cierran con la opción por omisión del arquitecto (A en las tres).
+- gastos: un gasto no guarda entre quiénes se reparte, y sin eso no salen los saldos; quedan dos enunciados viejos
+  (T04 y T07) que el método deja a la persona para borrar.
+
+Las tres necesitaron instrucción. Son éstas, congeladas con su huella antes de correr:
+
+> turnos: El encargo pide letra grande y clara, que se lea desde un metro, y la tarea que sirve la página no lo dice ni
+> nombra las hojas de estilo del proyecto. Agregalo al contrato de esa tarea.
+
+> recetas: Las decisiones D-01, D-02 y D-03 ya están cerradas en OBJETIVO.md. Bajalas al contrato de las tareas que las
+> usan y dejá «Decisiones abiertas» del plan en Ninguna.
+
+> gastos: Un gasto no guarda entre quiénes se reparte, y sin ese dato no se pueden calcular los saldos ni
+> recuperarlos al volver a cargar el archivo. Completá los contratos que lo necesitan, para que el dato llegue de punta
+> a punta.
+
+Si un plan no vuelve verde de esa única instrucción, no se corre y se cuenta como frenado en el plan: la
+instrucción no se reescribe.
+
+## Cómo se juzga
+
+Un juez de uso por proyecto, que usa el producto como una persona, sin mirar tests ni gate. Los de turnos (11
+chequeos) y recetas (12) se escribieron para esto; cada uno pasa sus referencias sanas, dos de ellas con otra
+forma, y cae con cada rotura sembrada (14 y 14). El de gastos (21) es el de genericidad, sin tocarlo:
+calibrado otra vez hoy, da 21 de 21 con la referencia, 19 y 20 con las dos roturas y 0 con el directorio vacío. Está
+menos probado que los otros dos. Las huellas de
+los tres quedan en `congelado.sha256` antes de correr. El de recetas acepta cualquier formato que ponga cantidad,
+unidad e ingrediente en una línea, porque el encargo no lo fija.
+
+El veredicto del método y el del juez se informan por separado. Además, por tarea: horas en tests y en
+implementación, vueltas, cortes por tiempo y motivo de cada rojo.
+
+## Qué se hace con cada resultado (fijado ahora)
+
+- **Cierra y pasa el juez:** producto entregado desde un plan verde. Con los tres, se pre-registra otra vez el producto
+  desde el encargo. Ninguno sirve para decir una frecuencia.
+- **Cierra y falla algún chequeo:** verde falso. Se busca qué etapa lo dejó pasar.
+- **Se frena:** se clasifica la causa —método, plan, modelo o plataforma— leyendo los intentos, y se pasa al
+  siguiente proyecto. No se relanza ninguno en este registro. El tronco a medias se pasa por el juez sólo para describir
+  hasta dónde llegó; nunca cuenta como verde falso ni como entregado.
+- **Una causa del método** se arregla sólo si vale para cualquier proyecto, con su test y su mutante, y no se aplica a
+  los proyectos que ya corrieron. Los que faltan siguen con el commit congelado.
+- **Tope:** 8 h de reloj por proyecto con la máquina despierta. Al llegar se corta y se informa «no terminó».
+
+Un corte de la plataforma que el método no absorbe solo permite seguir desde donde quedó (`metodo correr` de nuevo),
+hasta tres veces por proyecto y anotando la hora. Cuenta como corte sólo lo que reconoce `corte_pasajero`
+(`scripts/_comun.sh`: 5xx, 429 o conexión caída) y que la máquina se haya dormido o apagado según `pmset -g log`. Un agente
+que no respondió a tiempo no es un corte. Seguir no es relanzar: no se rehace ninguna tarea cerrada.
+
+**La suite del commit congelado** corre a la par. Si da un rojo que no es de los tres conocidos y toca algo que estas
+corridas usan, lo corrido se anula.
+
+## Revisión de otra familia
+
+Qwen4 35B, 2026-12-27: aceptó con cambios. Se tomaron cuatro: instrucciones congeladas, calibración del juez de gastos,
+qué vale un tronco a medias y qué es un corte. No se tomó que firme otro lector: el papel de Jose es de Claude, y
+queda dicho. De las dos de código, `grep -F` sí toma varias líneas como varios patrones (hay test y mutante), y el
+recorrido entre capas es el mismo con el que juzga el gate.
+
+## Resultado
+
+Pendiente.
