@@ -33,3 +33,24 @@ la tarea y no el declarado en `Archivo:`. En 20 de 66 unidades (6 rotas, 14 sana
 
 La sana rechazada (tanda 13, ola 3, U2) es un rojo falso del test: su expresión regular ve «anidado»
 cualquier página con dos enlaces seguidos.
+
+## Resultado, segunda corrida, 2026-12-26
+
+| grupo | detecta rotas | rechaza sanas |
+|---|---|---|
+| **tandas 8 a 16 (decide)** | **10/13 = 77 % [50, 92]** | **1/38 = 3 % [0, 13]** |
+| fase 2 (calibración) | 4/4 | 0/11 |
+
+Sin inestables. **A favor de encenderlo por omisión, previa G2 y suite completa.** La predicción acertó.
+La fase 2 ahora coincide con lo medido el 2026-12-20.
+
+**Límites.**
+
+- Ve un solo defecto: 14 de 14 `acceso_a_publicar`, de 11 corridas distintas (7 en las tandas que deciden). De las
+  otras 3 rotas, todas T06b, no ve ninguna: ahí no hay gemelo que armar.
+- Sólo se arma en T06a y en tests de Python. Donde se armó, rechaza 1 de 16 sanas; las otras 33 cuentan
+  como verdes porque no hubo nada que correr.
+- El único rojo falso es un test con una expresión regular mal hecha. El ejecutor no puede arreglarlo: le
+  queda decirlo en el resumen (regla 16).
+- La corrección del arnés fue posterior a ver resultados. Es la regla del gate y subió la detección.
+- Es un solo producto. Que ayude a terminar más productos no está medido.
