@@ -81,6 +81,19 @@ qué vale un tronco a medias y qué es un corte. No se tomó que firme otro lect
 queda dicho. De las dos de código, `grep -F` sí toma varias líneas como varios patrones (hay test y mutante), y el
 recorrido entre capas es el mismo con el que juzga el gate.
 
+## Desvíos
+
+**1 (2026-12-27, 10:06, antes de la primera tarea).** `metodo correr` frenó turnos a los segundos: exige una prueba de uso por
+requisito y no hay ninguna. En el uso real las escribe el agente `metodo` conversando, antes de planificar; al armar los
+proyectos sueltos se salteó ese paso. Se le piden ahora a ese mismo agente, con el modelo por omisión y un pedido igual para los
+tres. No cuenta como frenada de turnos: no se lanzó ninguna tarea. Consecuencias: las pruebas se escriben con el plan ya hecho, al revés que en el
+uso real, y no pueden cambiar el encargo. Si alguna no pasa la calibración del método después de dos pedidos, el proyecto cuenta como
+frenado en las pruebas de uso. El pedido, congelado:
+
+> El encargo ya está en OBJETIVO.md y el plan ya está hecho y aprobado: no los cambies. Falta tu paso 3, una prueba de uso por
+> clave en pruebas-de-uso/. Si el programa guarda datos y el contrato no dice cómo elegir dónde, la prueba usa una copia del proyecto en su
+> carpeta temporal. Escribilas, corré la verificación, dejalas todas en ✓ y commitealas. No planifiques ni lances nada más.
+
 ## Resultado
 
 Pendiente.
