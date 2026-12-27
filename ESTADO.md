@@ -46,6 +46,10 @@ no estaba acá.
   entero con el método de hoy: ver [el pre-registro](experimentos/preregistro-producto-hoy.md).
 - **Un producto entero con el método de hoy (2026-12-27): se frenó las tres veces antes de escribir código,** por
   tres defectos distintos del método al declarar el corredor y planificar. No dice nada de tests, implementación ni gate.
+- **De un plan verde al producto (2026-12-27): 0 de 3 entregados, los tres frenados por defectos del método en la
+  ejecución** ([cierre](experimentos/preregistro-de-plan-a-producto.md)). Arreglados en `cfc5b03`. La
+  [segunda ronda](experimentos/preregistro-de-plan-a-producto-2.md) está corriendo; si dos frenan por el método, se
+  replantea la etapa de ejecución en vez de seguir arreglando de a uno.
 - **Hasta el 2027-01-23 no entran chequeos nuevos.** Sí se corrigen o se quitan los que dan rojos
   falsos.
 - **OpenCode queda en 1.19.6.** La 2.x cambia permisos y no corre los plugins de la 1.x; nada de

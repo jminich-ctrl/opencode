@@ -39,3 +39,10 @@ el contrato, ni los tests, ni el gate. El plan no cambia, así que puede volver 
 - **Dos frenadas por el método en esta ronda:** no se sigue arreglando de a un defecto. Se para y se replantea la etapa de ejecución entera,
   empezando por cuánto de lo que frena evita un producto malo y cuánto no.
 - **Tope:** 8 h por proyecto. Cortes de plataforma y sueño de la máquina, igual que en la primera ronda.
+
+## Registro
+
+**Preparación.** Clones de `58f8d4d` (recetas), `03930bd` (gastos) y `0b89ae8` (turnos), sin código ni ramas. Al arrancar, el método
+cambió el gate que traían copiado por el vigente (`jueces_al_dia`).
+
+**recetas**, método `cfc5b03`, lanzado el 2026-12-27 a las 19:54.
