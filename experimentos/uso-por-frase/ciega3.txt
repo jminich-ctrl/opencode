@@ -1,0 +1,488 @@
+from contextlib import contextmanager
+from html import escape
+from http.client import HTTPConnection
+from pathlib import Path
+from select import select
+from subprocess import PIPE, Popen, TimeoutExpired
+from tempfile import TemporaryDirectory
+from urllib.parse import urlencode
+import sys
+
+
+@contextmanager
+def servidor(base):
+    """Arranca un proceso con puerto efímero y devuelve su cliente HTTP."""
+    raiz = Path(__file__).resolve().parent.parent
+    arranque = (
+        "import sys; from src.web import crear_servidor; "
+        "servidor = crear_servidor(0, sys.argv[1]); "
+        "print(servidor.server_address[1], flush=True); servidor.serve_forever()"
+    )
+    with Popen([sys.executable, "-c", arranque, str(base)], cwd=raiz,
+               stdout=PIPE, text=True) as proceso:
+        try:
+            if not select([proceso.stdout], [], [], 10)[0]:
+                raise RuntimeError("El servidor no abrió un puerto en 10 segundos")
+            puerto = proceso.stdout.readline().strip()
+            if not puerto.isdecimal():
+                raise RuntimeError("El servidor terminó antes de abrir un puerto")
+            conexion = HTTPConnection("127.0.0.1", int(puerto), timeout=5)
+            try:
+                yield conexion
+            finally:
+                conexion.close()
+        finally:
+            if proceso.poll() is None:
+                proceso.terminate()
+                try:
+                    proceso.wait(timeout=5)
+                except TimeoutExpired:
+                    proceso.kill()
+
+
+def pedir(conexion, metodo, ruta, **campos):
+    cuerpo = urlencode(campos) if campos else None
+    headers = {"Content-Type": "application/x-www-form-urlencoded"} if campos else {}
+    conexion.request(metodo, ruta, cuerpo, headers)
+    respuesta = conexion.getresponse()
+    return respuesta.status, respuesta.getheader("Location"), respuesta.read().decode("utf-8")
+
+
+def _tiene(html, aguja, detalle):
+    assert aguja in html, f"esperaba encontrar {aguja!r} ({detalle}), no se encontró en el HTML"
+
+
+def _no_tiene(html, aguja, detalle):
+    assert aguja not in html, f"esperaba no encontrar {aguja!r} ({detalle}), pero se encontró en el HTML"
+
+
+def _estado(esperado, obtenido, detalle):
+    assert esperado == obtenido, f"esperaba estado {esperado}, obtuvo {obtenido} ({detalle})"
+
+
+def _id_primera_ficha(html):
+    marca = 'href="/avisos/'
+    i = html.find(marca)
+    assert i != -1, "esperaba un enlace a la ficha en el catálogo, no se encontró"
+    i += len(marca)
+    j = html.find('"', i)
+    assert j != -1, "esperaba comilla de cierre en el enlace a la ficha"
+    return html[i:j]
+
+
+def _bloque_style(html):
+    ini = html.find('<style>')
+    assert ini != -1, "esperaba un bloque <style> en la página"
+    ini += len('<style>')
+    fin = html.find('</style>', ini)
+    assert fin != -1, "esperaba el cierre </style> del bloque de estilos"
+    return html[ini:fin]
+
+
+def prueba_publicar_aviso(base):
+    with servidor(base) as c:
+        estado, destino, _ = pedir(c, "POST", "/avisos", titulo="Heladera", descripcion="En buen estado", precio_centavos=1500000)
+        _estado(303, estado, "POST /avisos válido")
+        assert destino == "/", f"esperaba Location /, obtuvo {destino!r}"
+
+
+def prueba_volver_al_listado_y_encontrarlo(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Mesa", descripcion="De madera", precio_centavos=50000)
+        estado, _, html = pedir(c, "GET", "/")
+        _estado(200, estado, "GET / después de publicar")
+        _tiene(html, "Mesa", "el aviso publicado debe aparecer en el listado")
+
+
+def prueba_persistencia_al_reiniciar(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Sofá", descripcion="De tres cuerpos", precio_centavos=800000)
+    with servidor(base) as c:
+        estado, _, html = pedir(c, "GET", "/")
+        _estado(200, estado, "GET / tras reiniciar el sitio")
+        _tiene(html, "Sofá", "el aviso debe persistir tras reiniciar")
+
+
+def prueba_listar_nuevo_a_antiguo(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Viejo", descripcion="primero", precio_centavos=1000)
+        pedir(c, "POST", "/avisos", titulo="Nuevo", descripcion="segundo", precio_centavos=2000)
+        _, _, html = pedir(c, "GET", "/")
+        i_viejo = html.find("Viejo")
+        i_nuevo = html.find("Nuevo")
+        assert i_viejo != -1 and i_nuevo != -1, "esperaba encontrar ambos avisos en el listado"
+        assert i_nuevo < i_viejo, f"esperaba que 'Nuevo' aparezca antes que 'Viejo' (más nuevo primero)"
+
+
+def prueba_get_inicio_200(base):
+    with servidor(base) as c:
+        estado, _, _ = pedir(c, "GET", "/")
+        _estado(200, estado, "GET /")
+
+
+def prueba_clientes_anteriores_303(base):
+    with servidor(base) as c:
+        estado, destino, _ = pedir(c, "POST", "/avisos", titulo="Cliente viejo", descripcion="sin categoría", precio_centavos=100)
+        _estado(303, estado, "POST /avisos sin categoría ni foto_url")
+        assert destino == "/", f"esperaba Location /, obtuvo {destino!r}"
+        _, _, html = pedir(c, "GET", "/")
+        _tiene(html, "Cliente viejo", "el aviso de cliente anterior debe guardarse")
+
+
+def prueba_catalogo_tarjetas(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Lámpara", descripcion="De mesa", precio_centavos=25000, categoria="hogar", foto_url="https://ejemplo.com/foto.jpg")
+        _, _, html = pedir(c, "GET", "/")
+        _tiene(html, "<article>", "cada aviso debe ser un artículo")
+        _tiene(html, "Lámpara", "el título debe estar en la tarjeta")
+        _tiene(html, "De mesa", "la descripción debe estar en la tarjeta")
+        _tiene(html, "Hogar", "la categoría debe estar en la tarjeta")
+        _tiene(html, "$ 250,00", "el precio debe mostrarse en pesos")
+        _tiene(html, 'src="https://ejemplo.com/foto.jpg"', "la foto debe mostrarse cuando se indica")
+        _tiene(html, '<form', "debe haber un formulario de publicación")
+        _tiene(html, 'id="publicar"', "el formulario debe tener id publicar")
+
+
+def prueba_precio_pesos_catalogo(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Cara", descripcion="x", precio_centavos=1500050)
+        _, _, html = pedir(c, "GET", "/")
+        _tiene(html, "$ 15.000,50", "el precio 1500050 centavos debe mostrarse como $ 15.000,50")
+
+
+def prueba_precio_cero_pesos(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Gratis", descripcion="x", precio_centavos=0)
+        _, _, html = pedir(c, "GET", "/")
+        _tiene(html, "$ 0,00", "el precio 0 centavos debe mostrarse como $ 0,00")
+
+
+def prueba_cada_aviso_article(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Uno", descripcion="x", precio_centavos=100)
+        pedir(c, "POST", "/avisos", titulo="Dos", descripcion="y", precio_centavos=200)
+        _, _, html = pedir(c, "GET", "/")
+        cantidad = html.count("<article>")
+        assert cantidad == 2, f"esperaba 2 artículos, obtuvo {cantidad}"
+
+
+def prueba_foto_solo_con_url(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Con foto", descripcion="x", precio_centavos=100, foto_url="https://ejemplo.com/img.png")
+        pedir(c, "POST", "/avisos", titulo="Sin foto", descripcion="y", precio_centavos=200)
+        _, _, html = pedir(c, "GET", "/")
+        _tiene(html, 'src="https://ejemplo.com/img.png"', "la foto debe tener src igual a foto_url")
+        assert html.count('<img') == 1, f"esperaba 1 imagen, obtuvo {html.count('<img')}"
+
+
+def prueba_tarjeta_enlace_ficha(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Para ficha", descripcion="x", precio_centavos=100)
+        _, _, html = pedir(c, "GET", "/")
+        id_aviso = _id_primera_ficha(html)
+        assert id_aviso.isdecimal(), f"esperaba un id numérico en el enlace, obtuvo {id_aviso!r}"
+        estado, _, html_ficha = pedir(c, "GET", f"/avisos/{id_aviso}")
+        _estado(200, estado, f"GET /avisos/{id_aviso}")
+        _tiene(html_ficha, "Para ficha", "la ficha debe mostrar el aviso vinculado")
+
+
+def prueba_enlace_publicar(base):
+    with servidor(base) as c:
+        _, _, html = pedir(c, "GET", "/")
+        _tiene(html, '<a href="#publicar">Publicar</a>', "debe haber un enlace visible «Publicar» a #publicar")
+
+
+def prueba_formulario_id_publicar(base):
+    with servidor(base) as c:
+        _, _, html = pedir(c, "GET", "/")
+        _tiene(html, '<form', "debe haber un formulario")
+        _tiene(html, 'id="publicar"', "el formulario debe tener id=\"publicar\"")
+
+
+def prueba_form_no_dentro_enlace(base):
+    with servidor(base) as c:
+        _, _, html = pedir(c, "GET", "/")
+        i_link = html.find('<a href="#publicar">Publicar</a>')
+        assert i_link != -1, "no se encontró el enlace Publicar"
+        i_cierre = html.find('</a>', i_link)
+        assert i_cierre != -1, "el enlace Publicar debe cerrarse"
+        i_form = html.find('<form', i_link)
+        assert i_form == -1 or i_form > i_cierre, "el formulario no debe quedar dentro del enlace Publicar"
+        _no_tiene(html, '<a><form', "no debe anidar form dentro de a")
+        _no_tiene(html, '<a><input', "no debe anidar input dentro de a")
+        _no_tiene(html, '<a><a', "no debe anidar a dentro de a")
+
+
+def prueba_campos_formulario_visibles(base):
+    with servidor(base) as c:
+        _, _, html = pedir(c, "GET", "/")
+        for nombre in ("titulo", "descripcion", "precio_centavos"):
+            _tiene(html, f'name="{nombre}"', f"el formulario debe tener el campo {nombre}")
+        _no_tiene(html, 'type="hidden"', "ningún campo debe ser hidden")
+
+
+def prueba_selector_categoria(base):
+    with servidor(base) as c:
+        _, _, html = pedir(c, "GET", "/")
+        for slug in ("hogar", "tecnologia", "movilidad", "otros"):
+            _tiene(html, f'value="{slug}"', f"el selector debe tener la categoría {slug}")
+
+
+def prueba_estado_vacio_publicar(base):
+    with servidor(base) as c:
+        _, _, html = pedir(c, "GET", "/")
+        assert html.count("<article>") == 0, f"esperaba 0 artículos, obtuvo {html.count('<article>')}"
+        _tiene(html, '<a href="#publicar">Publicar</a>', "en estado vacío debe ofrecer publicar el primero")
+
+
+def prueba_post_categoria_foto_303(base):
+    with servidor(base) as c:
+        estado, destino, _ = pedir(c, "POST", "/avisos", titulo="Con datos nuevos", descripcion="y", precio_centavos=3000, categoria="tecnologia", foto_url="https://ejemplo.com/f.png")
+        _estado(303, estado, "POST /avisos con categoría y foto válidos")
+        assert destino == "/", f"esperaba Location /, obtuvo {destino!r}"
+        _, _, html = pedir(c, "GET", "/")
+        _tiene(html, "Con datos nuevos", "el aviso nuevo debe aparecer tras el redirect")
+
+
+def prueba_categoria_invalida_400(base):
+    with servidor(base) as c:
+        estado, _, html = pedir(c, "POST", "/avisos", titulo="Mala categoría", descripcion="x", precio_centavos=100, categoria="otra")
+        _estado(400, estado, "POST /avisos con categoría inválida")
+        _tiene(html, "Mala categoría", "el formulario de error debe conservar lo escrito")
+        _, _, html_listado = pedir(c, "GET", "/")
+        _no_tiene(html_listado, "Mala categoría", "no se debe guardar el aviso con categoría inválida")
+
+
+def prueba_foto_url_invalida_400(base):
+    with servidor(base) as c:
+        estado, _, html = pedir(c, "POST", "/avisos", titulo="Foto mala", descripcion="x", precio_centavos=100, foto_url="http://ejemplo.com/f.jpg")
+        _estado(400, estado, "POST /avisos con foto_url no https")
+        _tiene(html, "Foto mala", "el formulario de error debe conservar lo escrito")
+        _, _, html_listado = pedir(c, "GET", "/")
+        _no_tiene(html_listado, "Foto mala", "no se debe guardar el aviso con foto_url inválida")
+
+
+def prueba_post_invalido_400_valores(base):
+    with servidor(base) as c:
+        estado, _, html = pedir(c, "POST", "/avisos", titulo="Título escrito", descripcion="Descripción escrita", precio_centavos=500, categoria="inexistente", foto_url="https://ejemplo.com/foto.jpg")
+        _estado(400, estado, "POST /avisos rechazado")
+        _tiene(html, "Título escrito", "el formulario de error debe mostrar el título escrito")
+        _tiene(html, "Descripción escrita", "el formulario de error debe mostrar la descripción escrita")
+        _tiene(html, "500", "el formulario de error debe mostrar el precio escrito")
+        _tiene(html, "inexistente", "el formulario de error debe mostrar la categoría elegida")
+        _tiene(html, "https://ejemplo.com/foto.jpg", "el formulario de error debe mostrar la URL de foto escrita")
+
+
+def prueba_texto_escapa(base):
+    with servidor(base) as c:
+        estado, _, html = pedir(c, "POST", "/avisos", titulo="<script>alert('x')</script>", descripcion="x", precio_centavos=100, categoria="inexistente")
+        _estado(400, estado, "POST /avisos con texto peligroso y categoría inválida")
+        _tiene(html, "&lt;script&gt;", "el texto del aviso debe ir escapado en el formulario de error")
+        _no_tiene(html, "<script>", "el texto del aviso no debe ir sin escapar")
+
+
+def prueba_ficha_desde_enlace(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Detalle", descripcion="Descripción del detalle", precio_centavos=12345, categoria="otros")
+        _, _, html = pedir(c, "GET", "/")
+        id_aviso = _id_primera_ficha(html)
+        estado, _, html_ficha = pedir(c, "GET", f"/avisos/{id_aviso}")
+        _estado(200, estado, f"GET /avisos/{id_aviso} desde el enlace de la tarjeta")
+        _tiene(html_ficha, "Detalle", "la ficha debe mostrar el título")
+        _tiene(html_ficha, "Descripción del detalle", "la ficha debe mostrar la descripción")
+
+
+def prueba_ficha_inexistente_404(base):
+    with servidor(base) as c:
+        estado, _, _ = pedir(c, "GET", "/avisos/999999")
+        _estado(404, estado, "GET /avisos/<id> inexistente")
+
+
+def prueba_ficha_id_no_numero_404(base):
+    with servidor(base) as c:
+        estado, _, _ = pedir(c, "GET", "/avisos/abc")
+        _estado(404, estado, "GET /avisos/<id> que no es número")
+
+
+def prueba_ficha_contenido(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Ficha completa", descripcion="Texto de la ficha", precio_centavos=7000, categoria="hogar")
+        _, _, html = pedir(c, "GET", "/")
+        id_aviso = _id_primera_ficha(html)
+        _, _, html_ficha = pedir(c, "GET", f"/avisos/{id_aviso}")
+        _tiene(html_ficha, "Ficha completa", "la ficha debe tener el título")
+        _tiene(html_ficha, "Texto de la ficha", "la ficha debe tener la descripción")
+        _tiene(html_ficha, "Hogar", "la ficha debe tener la categoría")
+        _tiene(html_ficha, "$ 70,00", "la ficha debe tener el precio en pesos")
+
+
+def prueba_precio_pesos_ficha(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Precio ficha", descripcion="x", precio_centavos=1500050)
+        _, _, html = pedir(c, "GET", "/")
+        id_aviso = _id_primera_ficha(html)
+        _, _, html_ficha = pedir(c, "GET", f"/avisos/{id_aviso}")
+        _tiene(html_ficha, "$ 15.000,50", "el precio en la ficha debe tener formato pesos")
+
+
+def prueba_ficha_enlace_volver(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Volver", descripcion="x", precio_centavos=100)
+        _, _, html = pedir(c, "GET", "/")
+        id_aviso = _id_primera_ficha(html)
+        _, _, html_ficha = pedir(c, "GET", f"/avisos/{id_aviso}")
+        _tiene(html_ficha, '<a href="/">', "la ficha debe tener un enlace de vuelta al catálogo")
+
+
+def prueba_ficha_meta_style_igual(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Estilo", descripcion="x", precio_centavos=100)
+        _, _, html_catalogo = pedir(c, "GET", "/")
+        id_aviso = _id_primera_ficha(html_catalogo)
+        _, _, html_ficha = pedir(c, "GET", f"/avisos/{id_aviso}")
+        meta = '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        _tiene(html_ficha, meta, "la ficha debe traer el mismo meta viewport")
+        style_cat = _bloque_style(html_catalogo)
+        style_ficha = _bloque_style(html_ficha)
+        assert style_cat == style_ficha, "esperaba el mismo bloque <style> en ficha y catálogo, obtuve bloques diferentes"
+
+
+def prueba_ficha_sin_foto(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Sin foto ficha", descripcion="x", precio_centavos=100)
+        _, _, html = pedir(c, "GET", "/")
+        id_aviso = _id_primera_ficha(html)
+        _, _, html_ficha = pedir(c, "GET", f"/avisos/{id_aviso}")
+        assert '<img' not in html_ficha, f"esperaba sin imagen en ficha sin URL, obtuvo {html_ficha.count('<img')} imágenes"
+
+
+def prueba_ficha_con_foto(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Con foto ficha", descripcion="x", precio_centavos=100, foto_url="https://ejemplo.com/ficha.jpg")
+        _, _, html = pedir(c, "GET", "/")
+        id_aviso = _id_primera_ficha(html)
+        _, _, html_ficha = pedir(c, "GET", f"/avisos/{id_aviso}")
+        _tiene(html_ficha, 'src="https://ejemplo.com/ficha.jpg"', "la ficha debe mostrar la foto cuando hay URL")
+
+
+def prueba_buscar_texto(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Manzana roja", descripcion="fruta", precio_centavos=100)
+        pedir(c, "POST", "/avisos", titulo="Pera verde", descripcion="fruta", precio_centavos=200)
+        _, _, html = pedir(c, "GET", "/?q=Manzana")
+        _tiene(html, "Manzana roja", "la búsqueda por título debe encontrar el aviso")
+        _no_tiene(html, "Pera verde", "la búsqueda no debe mostrar avisos que no coinciden")
+        _, _, html2 = pedir(c, "GET", "/?q=fruta")
+        _tiene(html2, "Manzana roja", "la búsqueda por descripción debe encontrar avisos")
+        _tiene(html2, "Pera verde", "la búsqueda por descripción debe encontrar ambos si coinciden")
+
+
+def prueba_buscar_sin_mayusculas(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Bicicleta", descripcion="de montaña", precio_centavos=100)
+        _, _, html = pedir(c, "GET", "/?q=BICICLETA")
+        _tiene(html, "Bicicleta", "la búsqueda no debe distinguir mayúsculas")
+
+
+def prueba_filtrar_categoria(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Mesa hogar", descripcion="x", precio_centavos=100, categoria="hogar")
+        pedir(c, "POST", "/avisos", titulo="Celular tecnología", descripcion="y", precio_centavos=200, categoria="tecnologia")
+        _, _, html = pedir(c, "GET", "/?categoria=hogar")
+        _tiene(html, "Mesa hogar", "el filtro por categoría debe mostrar avisos de esa categoría")
+        _no_tiene(html, "Celular tecnología", "el filtro por categoría no debe mostrar otras categorías")
+
+
+def prueba_filtros_juntos(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Mesa hogar", descripcion="de madera", precio_centavos=100, categoria="hogar")
+        pedir(c, "POST", "/avisos", titulo="Mesa tecnología", descripcion="de oficina", precio_centavos=200, categoria="tecnologia")
+        _, _, html = pedir(c, "GET", "/?q=Mesa&categoria=hogar")
+        _tiene(html, "Mesa hogar", "los filtros combinados deben mostrar el aviso que coincide en ambos")
+        _no_tiene(html, "Mesa tecnología", "los filtros combinados no deben mostrar avisos que solo coinciden en uno")
+
+
+def prueba_filtro_vacio_no_filtra(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="A", descripcion="x", precio_centavos=100)
+        pedir(c, "POST", "/avisos", titulo="B", descripcion="y", precio_centavos=200)
+        _, _, html_q = pedir(c, "GET", "/?q=")
+        _tiene(html_q, "A", "q vacío no debe filtrar")
+        _tiene(html_q, "B", "q vacío no debe filtrar")
+        _, _, html_cat = pedir(c, "GET", "/?categoria=")
+        _tiene(html_cat, "A", "categoría vacía no debe filtrar")
+        _tiene(html_cat, "B", "categoría vacía no debe filtrar")
+
+
+def prueba_form_busqueda_retiene_valores(base):
+    with servidor(base) as c:
+        _, _, html = pedir(c, "GET", "/?q=consulta&categoria=hogar")
+        _tiene(html, 'name="q" value="consulta"', "el campo q debe retener el valor recibido")
+        _tiene(html, 'value="hogar"', "el selector categoria debe retener el valor recibido")
+
+
+def prueba_enlace_limpiar_filtros(base):
+    with servidor(base) as c:
+        _, _, html = pedir(c, "GET", "/?q=algo&categoria=hogar")
+        _tiene(html, '<a href="/">', "debe haber un enlace a / para limpiar los filtros")
+
+
+def prueba_estado_vacio_filtros_publicar(base):
+    with servidor(base) as c:
+        _, _, html = pedir(c, "GET", "/?q=zzz&categoria=hogar")
+        assert html.count("<article>") == 0, "con filtros y sin resultados no debe haber artículos"
+        _tiene(html, '<a href="#publicar">Publicar</a>', "sin resultados debe seguir ofreciendo publicar")
+
+
+def prueba_categoria_foto_avisos_antiguos(base):
+    with servidor(base) as c:
+        pedir(c, "POST", "/avisos", titulo="Antiguo", descripcion="x", precio_centavos=100)
+        _, _, html = pedir(c, "GET", "/")
+        _tiene(html, "Antiguo", "el aviso antiguo debe seguir apareciendo")
+        _tiene(html, "Otros", "los avisos antiguos deben tener categoría Otros")
+        assert html.count('<img') == 0, "los avisos antiguos no tienen foto, no debe haber imágenes"
+
+
+PRUEBAS = [
+    ("publicar_aviso", "publicar un aviso con título, descripción y precio en centavos", "T04", prueba_publicar_aviso),
+    ("volver_al_listado_y_encontrarlo", "volver al listado y encontrarlo", "T04", prueba_volver_al_listado_y_encontrarlo),
+    ("persistencia_al_reiniciar", "conservar los avisos al reiniciar", "T04", prueba_persistencia_al_reiniciar),
+    ("listar_nuevo_a_antiguo", "ver los avisos con sus datos, del más nuevo al más antiguo", "T04", prueba_listar_nuevo_a_antiguo),
+    ("get_inicio_200", "El inicio sigue siendo `GET /`.", "T04", prueba_get_inicio_200),
+    ("clientes_anteriores_303", "Los clientes anteriores siguen recibiendo 303.", "T04", prueba_clientes_anteriores_303),
+    ("catalogo_tarjetas", "mostrar avisos en tarjetas con categoría, precio, foto cuando se indicó y formulario de publicación", "T06a", prueba_catalogo_tarjetas),
+    ("precio_pesos_catalogo", "1500050 → `$ 15.000,50`", "T06a", prueba_precio_pesos_catalogo),
+    ("precio_cero_pesos", "0 → `$ 0,00`", "T06a", prueba_precio_cero_pesos),
+    ("cada_aviso_article", "Cada aviso del catálogo es un `<article>`.", "T06a", prueba_cada_aviso_article),
+    ("foto_solo_con_url", "La foto aparece como `img` con `src` igual a `foto_url` sólo cuando el aviso tiene URL.", "T06a", prueba_foto_solo_con_url),
+    ("tarjeta_enlace_ficha", 'Cada tarjeta incluye `<a href="/avisos/<id>">`; lo genera la vista del catálogo.', "T06a", prueba_tarjeta_enlace_ficha),
+    ("enlace_publicar", "Un enlace visible con el texto «Publicar» lleva a `#publicar`", "T06a", prueba_enlace_publicar),
+    ("formulario_id_publicar", "el formulario `POST /avisos` tiene `id=\"publicar\"`", "T06a", prueba_formulario_id_publicar),
+    ("form_no_dentro_enlace", "el HTML no anida `<form>`, `<input>` ni `<a>` dentro de un `<a>`.", "T06a", prueba_form_no_dentro_enlace),
+    ("campos_formulario_visibles", "Los «campos actuales» de `POST /avisos` son `titulo`, `descripcion` y `precio_centavos`... ninguno es `hidden`.", "T06a", prueba_campos_formulario_visibles),
+    ("selector_categoria", "un selector `categoria` con `hogar`, `tecnologia`, `movilidad` y `otros`", "T06a", prueba_selector_categoria),
+    ("estado_vacio_publicar", "Sin avisos... la página lo dice y ofrece un enlace a `#publicar` para publicar el primero.", "T06a", prueba_estado_vacio_publicar),
+    ("post_categoria_foto_303", "POST /avisos acepta `categoria` y `foto_url` opcionales... con datos válidos responde 303 a `/`.", "T06b", prueba_post_categoria_foto_303),
+    ("categoria_invalida_400", "Una categoría fuera de las cuatro... responde 400 sin guardar nada.", "T06b", prueba_categoria_invalida_400),
+    ("foto_url_invalida_400", "una `foto_url` que no es `https://` responde 400 sin guardar nada.", "T06b", prueba_foto_url_invalida_400),
+    ("post_invalido_400_valores", "Si `POST /avisos` rechaza los datos, la respuesta 400 vuelve a mostrar el formulario con el error y con lo que la persona escribió: título, descripción, precio, categoría elegida y URL de foto.", "T06b", prueba_post_invalido_400_valores),
+    ("texto_escapa", "Escapado como cualquier otro texto.", "T06b", prueba_texto_escapa),
+    ("ficha_desde_enlace", "abrir el detalle de cada aviso mediante su propio enlace.", "T08b", prueba_ficha_desde_enlace),
+    ("ficha_inexistente_404", "Una ficha inexistente devuelve 404.", "T08b", prueba_ficha_inexistente_404),
+    ("ficha_id_no_numero_404", "Un id inexistente o que no es un número responde 404.", "T08b", prueba_ficha_id_no_numero_404),
+    ("ficha_contenido", "Devuelve un documento HTML completo en español con título, descripción, categoría y precio en pesos.", "T08b", prueba_ficha_contenido),
+    ("precio_pesos_ficha", "Igual en el catálogo y en la ficha.", "T08b", prueba_precio_pesos_ficha),
+    ("ficha_enlace_volver", "Tiene un enlace a `/` para volver al catálogo.", "T08b", prueba_ficha_enlace_volver),
+    ("ficha_meta_style_igual", 'Trae el mismo <meta name="viewport"> y el mismo bloque <style> que pagina_avisos.', "T08b", prueba_ficha_meta_style_igual),
+    ("ficha_sin_foto", "La foto aparece como `img` sólo cuando el aviso tiene URL.", "T08b", prueba_ficha_sin_foto),
+    ("ficha_con_foto", "La foto aparece como `img` sólo cuando el aviso tiene URL.", "T08b", prueba_ficha_con_foto),
+    ("buscar_texto", "buscar por título y descripción", "T07b", prueba_buscar_texto),
+    ("buscar_sin_mayusculas", "sin distinguir mayúsculas", "T07b", prueba_buscar_sin_mayusculas),
+    ("filtrar_categoria", "filtrar por categoría", "T07b", prueba_filtrar_categoria),
+    ("filtros_juntos", "Si llegan los dos, se aplican juntos", "T07b", prueba_filtros_juntos),
+    ("filtro_vacio_no_filtra", "uno vacío u omitido no filtra", "T07b", prueba_filtro_vacio_no_filtra),
+    ("form_busqueda_retiene_valores", "Los controles muestran los valores recibidos en `q` y `categoria`.", "T07b", prueba_form_busqueda_retiene_valores),
+    ("enlace_limpiar_filtros", "Hay un enlace a `/` para limpiar ambos filtros.", "T07a", prueba_enlace_limpiar_filtros),
+    ("estado_vacio_filtros_publicar", "Con filtros activos y sin avisos, la página dice que no hay resultados y sigue ofreciendo publicar.", "T07b", prueba_estado_vacio_filtros_publicar),
+    ("categoria_foto_avisos_antiguos", "Las filas que ya existían quedan con `categoria` `otros` y `foto_url` `None`.", "T06a", prueba_categoria_foto_avisos_antiguos),
+]

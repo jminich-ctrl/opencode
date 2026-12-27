@@ -1,0 +1,547 @@
+from avisos import servidor, pedir
+
+import re
+import sqlite3
+from html import escape
+
+
+def _ids_de_avisos_en_html(html):
+    return [int(m) for m in re.findall(r'href="/avisos/(\d+)"', html)]
+
+
+def _publicar(conexion, titulo="Titulo de prueba", descripcion="Descripcion de prueba",
+              precio_centavos=1000, categoria="otros", foto_url=None):
+    campos = {
+        "titulo": titulo,
+        "descripcion": descripcion,
+        "precio_centavos": str(precio_centavos),
+        "categoria": categoria,
+    }
+    if foto_url is not None:
+        campos["foto_url"] = foto_url
+    return pedir(conexion, "POST", "/avisos", **campos)
+
+
+def _campo_no_es_hidden(html, nombre):
+    patron = re.compile(r'<input\b[^>]*\bname="%s"[^>]*>' % re.escape(nombre), re.I)
+    m = patron.search(html)
+    if m is None:
+        return True
+    return 'type="hidden"' not in m.group(0).lower()
+
+
+def prueba_estado_inicial_catalogo_vacio(base):
+    """Al entrar se encuentra primero el catálogo."""
+    with servidor(base) as conexion:
+        estado, destino, html = pedir(conexion, "GET", "/")
+        assert estado == 200, f"esperaba estado 200 en GET /, obtuvo {estado}"
+        assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in html, \
+            f"esperaba meta viewport en el catálogo, obtuvo {html!r}"
+        assert "<style" in html and "</style>" in html, \
+            f"esperaba bloque <style> propio en el catálogo, obtuvo {html!r}"
+        assert "Publicar" in html, f"esperaba texto visible 'Publicar', obtuvo {html!r}"
+        assert "#publicar" in html, f"esperaba enlace a #publicar, obtuvo {html!r}"
+
+
+def prueba_estado_vacio_ofrece_publicar_el_primero(base):
+    """Sin avisos ... la página lo dice y ofrece un enlace a #publicar para publicar el primero."""
+    with servidor(base) as conexion:
+        _, _, html = pedir(conexion, "GET", "/")
+        assert "Publicar" in html, f"esperaba oferta de publicar en estado vacío, obtuvo {html!r}"
+        assert "#publicar" in html, f"esperaba enlace a #publicar en estado vacío, obtuvo {html!r}"
+
+
+def prueba_formulario_no_anidado_dentro_de_enlace(base):
+    """El formulario no queda dentro de un enlace: el HTML no anida <form>, <input> ni <a> dentro de un <a>."""
+    with servidor(base) as conexion:
+        _, _, html = pedir(conexion, "GET", "/")
+        assert not re.search(r"<a\b[^>]*>.*?<form", html, re.I | re.S), \
+            f"enlace anida <form>, obtuvo {html!r}"
+        assert not re.search(r"<a\b[^>]*>.*?<input", html, re.I | re.S), \
+            f"enlace anida <input>, obtuvo {html!r}"
+        assert not re.search(r"<a\b[^>]*>.*?<a\b", html, re.I | re.S), \
+            f"enlace anida otro <a>, obtuvo {html!r}"
+
+
+def prueba_no_carga_recursos_externos(base):
+    """no carga nada externo (sin CDN, sin fuentes ni scripts de afuera)."""
+    with servidor(base) as conexion:
+        _, _, html = pedir(conexion, "GET", "/")
+        assert 'src="http' not in html and "src='http'" not in html, \
+            f"carga script externo, obtuvo {html!r}"
+        assert 'href="http' not in html and "href='http'" not in html, \
+            f"carga hoja de estilos externa, obtuvo {html!r}"
+
+
+def prueba_publicar_aviso_y_volver_al_listado(base):
+    """Quiero publicar un aviso desde el navegador, volver al listado y encontrarlo."""
+    with servidor(base) as conexion:
+        estado, destino, _ = pedir(
+            conexion, "POST", "/avisos",
+            titulo="La mesa", descripcion="Roble macizo", precio_centavos="150000"
+        )
+        assert estado == 303, f"esperaba 303 al publicar, obtuvo {estado}"
+        assert destino == "/", f"esperaba Location /, obtuvo {destino!r}"
+        estado2, _, html2 = pedir(conexion, "GET", "/")
+        assert estado2 == 200, f"esperaba 200 al volver al listado, obtuvo {estado2}"
+        assert "La mesa" in html2, f"esperaba encontrar el aviso publicado, obtuvo {html2!r}"
+        assert "Roble macizo" in html2, f"esperaba encontrar la descripción, obtuvo {html2!r}"
+
+
+def prueba_listado_mas_nuevo_al_mas_antiguo(base):
+    """ver los avisos con sus datos, del más nuevo al más antiguo."""
+    with servidor(base) as conexion:
+        pedir(conexion, "POST", "/avisos", titulo="Primero", descripcion="a", precio_centavos="100")
+        pedir(conexion, "POST", "/avisos", titulo="Segundo", descripcion="b", precio_centavos="200")
+        _, _, html = pedir(conexion, "GET", "/")
+        i_primero = html.find("Primero")
+        i_segundo = html.find("Segundo")
+        assert i_primero != -1 and i_segundo != -1, f"faltan avisos en el listado, obtuvo {html!r}"
+        assert i_segundo < i_primero, \
+            f"esperaba 'Segundo' (más nuevo) antes que 'Primero', obtuvo segundo={i_segundo} primero={i_primero}"
+
+
+def prueba_avisos_conservados_al_reiniciar(base):
+    """encontrarlo aunque reinicie el sitio / conservar los avisos al reiniciar."""
+    with servidor(base) as conexion:
+        pedir(conexion, "POST", "/avisos", titulo="Persistente", descripcion="x", precio_centavos="500")
+    with servidor(base) as conexion:
+        estado, _, html = pedir(conexion, "GET", "/")
+        assert estado == 200, f"esperaba 200 tras reinicio, obtuvo {estado}"
+        assert "Persistente" in html, f"esperaba que el aviso persista tras reiniciar, obtuvo {html!r}"
+
+
+def prueba_precio_en_pesos_formato_1500050(base):
+    """1500050 centavos → $ 15.000,50."""
+    with servidor(base) as conexion:
+        pedir(conexion, "POST", "/avisos", titulo="Caro", descripcion="x", precio_centavos="1500050")
+        _, _, html = pedir(conexion, "GET", "/")
+        assert "$ 15.000,50" in html, f"esperaba '$ 15.000,50' en el catálogo, obtuvo {html!r}"
+
+
+def prueba_precio_en_pesos_formato_cero(base):
+    """0 → $ 0,00."""
+    with servidor(base) as conexion:
+        pedir(conexion, "POST", "/avisos", titulo="Gratis", descripcion="x", precio_centavos="0")
+        _, _, html = pedir(conexion, "GET", "/")
+        assert "$ 0,00" in html, f"esperaba '$ 0,00' en el catálogo, obtuvo {html!r}"
+
+
+def prueba_precio_igual_en_catalogo_y_ficha(base):
+    """Igual en el catálogo y en la ficha."""
+    with servidor(base) as conexion:
+        pedir(conexion, "POST", "/avisos", titulo="Mismo precio", descripcion="x", precio_centavos="123456")
+        _, _, html_catalogo = pedir(conexion, "GET", "/")
+        ids = _ids_de_avisos_en_html(html_catalogo)
+        assert ids, f"esperaba al menos un aviso en el catálogo, obtuvo {html_catalogo!r}"
+        id_ = ids[0]
+        assert "$ 1.234,56" in html_catalogo, f"esperaba precio en catálogo, obtuvo {html_catalogo!r}"
+        estado, _, html_ficha = pedir(conexion, "GET", f"/avisos/{id_}")
+        assert estado == 200, f"esperaba 200 en ficha, obtuvo {estado}"
+        assert "$ 1.234,56" in html_ficha, f"esperaba mismo precio en la ficha, obtuvo {html_ficha!r}"
+
+
+def prueba_campos_formulario_a_la_vista(base):
+    """Los «campos actuales» de POST /avisos son titulo, descripcion y precio_centavos ... ninguno es hidden."""
+    with servidor(base) as conexion:
+        _, _, html = pedir(conexion, "GET", "/")
+        for nombre in ("titulo", "descripcion", "precio_centavos"):
+            assert f'name="{nombre}"' in html, \
+                f"esperaba campo {nombre} en el formulario, obtuvo {html!r}"
+            assert _campo_no_es_hidden(html, nombre), \
+                f"esperaba que {nombre} no sea hidden, obtuvo {html!r}"
+
+
+def prueba_selector_categorias_fijas(base):
+    """Categorías fijas. Hogar, Tecnología, Movilidad y Otros."""
+    with servidor(base) as conexion:
+        _, _, html = pedir(conexion, "GET", "/")
+        for categoria in ("hogar", "tecnologia", "movilidad", "otros"):
+            assert categoria in html, \
+                f"esperaba categoría {categoria} en el selector, obtuvo {html!r}"
+
+
+def prueba_campo_foto_url_opcional_en_formulario(base):
+    """admite ... foto_url opcionales."""
+    with servidor(base) as conexion:
+        _, _, html = pedir(conexion, "GET", "/")
+        assert 'name="foto_url"' in html, f"esperaba campo foto_url en el formulario, obtuvo {html!r}"
+
+
+def prueba_formulario_tiene_id_publicar(base):
+    """el formulario POST /avisos tiene id="publicar"."""
+    with servidor(base) as conexion:
+        _, _, html = pedir(conexion, "GET", "/")
+        assert 'id="publicar"' in html, f"esperaba id='publicar' en el formulario, obtuvo {html!r}"
+
+
+def prueba_enlace_publicar_lleva_a_hash_publicar(base):
+    """Un enlace visible con el texto «Publicar» lleva a #publicar."""
+    with servidor(base) as conexion:
+        _, _, html = pedir(conexion, "GET", "/")
+        assert "Publicar" in html, f"esperaba texto 'Publicar', obtuvo {html!r}"
+        assert "#publicar" in html, f"esperaba enlace a #publicar, obtuvo {html!r}"
+
+
+def prueba_cada_aviso_del_catalogo_es_article(base):
+    """Cada aviso del catálogo es un <article>."""
+    with servidor(base) as conexion:
+        pedir(conexion, "POST", "/avisos", titulo="Artículo", descripcion="x", precio_centavos="100")
+        _, _, html = pedir(conexion, "GET", "/")
+        assert "<article" in html, f"esperaba <article> para cada aviso, obtuvo {html!r}"
+
+
+def prueba_tarjeta_incluye_enlace_a_ficha(base):
+    """Cada tarjeta incluye <a href="/avisos/<id>">."""
+    with servidor(base) as conexion:
+        pedir(conexion, "POST", "/avisos", titulo="Con enlace", descripcion="x", precio_centavos="100")
+        _, _, html = pedir(conexion, "GET", "/")
+        ids = _ids_de_avisos_en_html(html)
+        assert ids, f"esperaba al menos un enlace /avisos/<id>, obtuvo {html!r}"
+        for id_ in ids:
+            assert f'href="/avisos/{id_}"' in html, \
+                f"esperaba enlace a la ficha del aviso {id_}, obtuvo {html!r}"
+
+
+def prueba_foto_aparece_como_img_solo_cuando_tiene_url(base):
+    """La foto aparece como <img> con src igual a foto_url sólo cuando el aviso tiene URL."""
+    with servidor(base) as conexion:
+        pedir(
+            conexion, "POST", "/avisos",
+            titulo="Con foto", descripcion="x", precio_centavos="100",
+            foto_url="https://example.com/foto.jpg"
+        )
+        _, _, html = pedir(conexion, "GET", "/")
+        assert 'src="https://example.com/foto.jpg"' in html, \
+            f"esperaba <img src=...> con la foto_url, obtuvo {html!r}"
+
+
+def prueba_clientes_anteriores_siguen_recibiendo_303(base):
+    """Los clientes anteriores siguen recibiendo 303."""
+    with servidor(base) as conexion:
+        estado, destino, _ = pedir(
+            conexion, "POST", "/avisos",
+            titulo="Viejo", descripcion="x", precio_centavos="100"
+        )
+        assert estado == 303, f"esperaba 303, obtuvo {estado}"
+        assert destino == "/", f"esperaba Location /, obtuvo {destino!r}"
+
+
+def prueba_formulario_conserva_valores_en_error_400(base):
+    """Si POST /avisos rechaza los datos, la respuesta 400 vuelve a mostrar el formulario con el error y con lo que la persona escribió."""
+    with servidor(base) as conexion:
+        estado, _, html = pedir(
+            conexion, "POST", "/avisos",
+            titulo="Guardame", descripcion="Conservar", precio_centavos="100", categoria="invalida"
+        )
+        assert estado == 400, f"esperaba 400, obtuvo {estado}"
+        assert "Guardame" in html, f"esperaba que se conserve el título, obtuvo {html!r}"
+        assert "Conservar" in html, f"esperaba que se conserve la descripción, obtuvo {html!r}"
+        assert "100" in html, f"esperaba que se conserve el precio, obtuvo {html!r}"
+        assert "invalida" in html, f"esperaba que se conserve la categoría elegida, obtuvo {html!r}"
+
+
+def prueba_texto_escrito_va_escapado_en_error_400(base):
+    """Escapado como cualquier otro texto."""
+    with servidor(base) as conexion:
+        texto = "<script>titulo</script>"
+        estado, _, html = pedir(
+            conexion, "POST", "/avisos",
+            titulo=texto, descripcion="x", precio_centavos="100", categoria="invalida"
+        )
+        assert estado == 400, f"esperaba 400, obtuvo {estado}"
+        escapado = escape(texto)
+        assert escapado in html, f"esperaba {escapado!r} escapado en el HTML, obtuvo {html!r}"
+        assert texto not in html, f"esperaba que el texto no apareciera sin escapar, obtuvo {html!r}"
+
+
+def prueba_categoria_fuera_de_las_cuatro_responde_400_sin_guardar(base):
+    """Una categoría fuera de las cuatro ... responde 400 sin guardar nada."""
+    with servidor(base) as conexion:
+        estado, _, html = pedir(
+            conexion, "POST", "/avisos",
+            titulo="No guardar", descripcion="x", precio_centavos="100", categoria="invalida"
+        )
+        assert estado == 400, f"esperaba 400, obtuvo {estado}"
+        _, _, html_listado = pedir(conexion, "GET", "/")
+        assert "No guardar" not in html_listado, \
+            f"esperaba que no se guarde el aviso con categoría inválida, obtuvo {html_listado!r}"
+
+
+def prueba_foto_url_no_https_responde_400_sin_guardar(base):
+    """una foto_url que no es https:// responde 400 sin guardar nada."""
+    with servidor(base) as conexion:
+        estado, _, html = pedir(
+            conexion, "POST", "/avisos",
+            titulo="Foto mala", descripcion="x", precio_centavos="100",
+            foto_url="http://example.com/foto.jpg"
+        )
+        assert estado == 400, f"esperaba 400, obtuvo {estado}"
+        _, _, html_listado = pedir(conexion, "GET", "/")
+        assert "Foto mala" not in html_listado, \
+            f"esperaba que no se guarde el aviso con foto_url inválida, obtuvo {html_listado!r}"
+
+
+def prueba_respuesta_400_muestra_error_y_valores(base):
+    """Toda respuesta 400 muestra la página con el error y con valores igual a lo que llegó en el formulario."""
+    with servidor(base) as conexion:
+        estado, _, html = pedir(
+            conexion, "POST", "/avisos",
+            titulo="Valor conservado", descripcion="Conservar", precio_centavos="100", categoria="invalida"
+        )
+        assert estado == 400, f"esperaba 400, obtuvo {estado}"
+        assert "Valor conservado" in html, f"esperaba que se muestre el título, obtuvo {html!r}"
+        assert "Conservar" in html, f"esperaba que se muestre la descripción, obtuvo {html!r}"
+        assert "100" in html, f"esperaba que se muestre el precio, obtuvo {html!r}"
+
+
+def prueba_get_raiz_admite_q_y_categoria_opcionales(base):
+    """El inicio sigue siendo GET /. Consulta q y categoria son opcionales."""
+    with servidor(base) as conexion:
+        estado, _, _ = pedir(conexion, "GET", "/")
+        assert estado == 200, f"esperaba 200 en GET /, obtuvo {estado}"
+        estado2, _, _ = pedir(conexion, "GET", "/?q=x")
+        assert estado2 == 200, f"esperaba 200 en GET /?q=x, obtuvo {estado2}"
+        estado3, _, _ = pedir(conexion, "GET", "/?categoria=hogar")
+        assert estado3 == 200, f"esperaba 200 en GET /?categoria=hogar, obtuvo {estado3}"
+        estado4, _, _ = pedir(conexion, "GET", "/?q=x&categoria=hogar")
+        assert estado4 == 200, f"esperaba 200 en GET /?q=x&categoria=hogar, obtuvo {estado4}"
+
+
+def prueba_formulario_get_con_q_y_categoria_y_opcion_todas(base):
+    """La página tiene un formulario GET / con un campo q y un selector categoria (con una opción vacía «todas»)."""
+    with servidor(base) as conexion:
+        _, _, html = pedir(conexion, "GET", "/")
+        assert 'name="q"' in html, f"esperaba campo q en el formulario de búsqueda, obtuvo {html!r}"
+        assert 'name="categoria"' in html, f"esperaba selector categoria, obtuvo {html!r}"
+        assert "todas" in html.lower(), f"esperaba opción vacía 'todas', obtuvo {html!r}"
+
+
+def prueba_controles_muestran_valores_recibidos(base):
+    """Los controles muestran los valores recibidos en q y categoria."""
+    with servidor(base) as conexion:
+        _, _, html = pedir(conexion, "GET", "/?q=consulta&categoria=hogar")
+        assert "consulta" in html, f"esperaba que se muestre el valor de q, obtuvo {html!r}"
+        assert "hogar" in html, f"esperaba que se muestre la categoría seleccionada, obtuvo {html!r}"
+
+
+def prueba_enlace_para_limpiar_ambos_filtros(base):
+    """Hay un enlace a / para limpiar ambos filtros."""
+    with servidor(base) as conexion:
+        _, _, html = pedir(conexion, "GET", "/?q=algo&categoria=hogar")
+        assert 'href="/"' in html, f"esperaba enlace a / para limpiar filtros, obtuvo {html!r}"
+
+
+def prueba_filtros_activos_sin_avisos_sigue_ofreciendo_publicar(base):
+    """Con filtros activos y sin avisos, la página dice que no hay resultados y sigue ofreciendo publicar."""
+    with servidor(base) as conexion:
+        _, _, html = pedir(conexion, "GET", "/?q=zzznoresultado&categoria=hogar")
+        assert "Publicar" in html, f"esperaba seguir ofreciendo publicar, obtuvo {html!r}"
+        assert "#publicar" in html, f"esperaba enlace a #publicar, obtuvo {html!r}"
+
+
+def prueba_buscar_por_titulo_y_descripcion_sin_distinguir_mayusculas(base):
+    """Buscar por título y descripción, sin distinguir mayúsculas."""
+    with servidor(base) as conexion:
+        pedir(conexion, "POST", "/avisos", titulo="Vendo Bicicleta", descripcion="Urbana", precio_centavos="100")
+        pedir(conexion, "POST", "/avisos", titulo="Otro", descripcion="sin bici", precio_centavos="200")
+        for q in ("bicicleta", "BICICLETA", "Urbana", "URBANA"):
+            _, _, html = pedir(conexion, "GET", "/?q=" + q)
+            assert "Vendo Bicicleta" in html, \
+                f"esperaba encontrar 'Vendo Bicicleta' con q={q}, obtuvo {html!r}"
+            assert "Otro" not in html, \
+                f"esperaba que 'Otro' no aparezca con q={q}, obtuvo {html!r}"
+
+
+def prueba_filtrar_por_categoria(base):
+    """filtrar por categoría."""
+    with servidor(base) as conexion:
+        pedir(conexion, "POST", "/avisos", titulo="Mueble", descripcion="x", precio_centavos="100", categoria="hogar")
+        pedir(conexion, "POST", "/avisos", titulo="Gadget", descripcion="y", precio_centavos="200", categoria="tecnologia")
+        _, _, html_hogar = pedir(conexion, "GET", "/?categoria=hogar")
+        assert "Mueble" in html_hogar, f"esperaba 'Mueble' en categoría hogar, obtuvo {html_hogar!r}"
+        assert "Gadget" not in html_hogar, f"esperaba que 'Gadget' no aparezca en hogar, obtuvo {html_hogar!r}"
+        _, _, html_tec = pedir(conexion, "GET", "/?categoria=tecnologia")
+        assert "Gadget" in html_tec, f"esperaba 'Gadget' en categoría tecnología, obtuvo {html_tec!r}"
+        assert "Mueble" not in html_tec, f"esperaba que 'Mueble' no aparezca en tecnología, obtuvo {html_tec!r}"
+
+
+def prueba_filtros_funcionan_juntos(base):
+    """Los filtros funcionan juntos."""
+    with servidor(base) as conexion:
+        pedir(conexion, "POST", "/avisos", titulo="Mesa hogar", descripcion="x", precio_centavos="100", categoria="hogar")
+        pedir(conexion, "POST", "/avisos", titulo="Mesa tecnologia", descripcion="y", precio_centavos="200", categoria="tecnologia")
+        _, _, html = pedir(conexion, "GET", "/?q=mesa&categoria=hogar")
+        assert "Mesa hogar" in html, f"esperaba 'Mesa hogar' con filtros combinados, obtuvo {html!r}"
+        assert "Mesa tecnologia" not in html, \
+            f"esperaba que 'Mesa tecnologia' no aparezca con filtros combinados, obtuvo {html!r}"
+
+
+def prueba_abrir_ficha_de_aviso_guardado(base):
+    """GET /avisos/<id> con el id de un aviso guardado responde 200 con pagina_ficha de ese aviso."""
+    with servidor(base) as conexion:
+        pedir(conexion, "POST", "/avisos", titulo="Ficha completa", descripcion="Detalle del aviso", precio_centavos="2500", categoria="hogar")
+        _, _, html = pedir(conexion, "GET", "/")
+        ids = _ids_de_avisos_en_html(html)
+        assert ids, f"esperaba al menos un aviso, obtuvo {html!r}"
+        id_ = ids[0]
+        estado, _, html_ficha = pedir(conexion, "GET", f"/avisos/{id_}")
+        assert estado == 200, f"esperaba 200 en ficha, obtuvo {estado}"
+        assert "Ficha completa" in html_ficha, f"esperaba título en la ficha, obtuvo {html_ficha!r}"
+        assert "Detalle del aviso" in html_ficha, f"esperaba descripción en la ficha, obtuvo {html_ficha!r}"
+        assert "$ 25,00" in html_ficha, f"esperaba precio en pesos en la ficha, obtuvo {html_ficha!r}"
+
+
+def prueba_ficha_inexistente_devuelve_404(base):
+    """Una ficha inexistente devuelve 404."""
+    with servidor(base) as conexion:
+        estado, _, _ = pedir(conexion, "GET", "/avisos/999999")
+        assert estado == 404, f"esperaba 404 para ficha inexistente, obtuvo {estado}"
+
+
+def prueba_ficha_id_no_numero_responde_404(base):
+    """Un id inexistente o que no es un número responde 404."""
+    with servidor(base) as conexion:
+        estado, _, _ = pedir(conexion, "GET", "/avisos/abc")
+        assert estado == 404, f"esperaba 404 para id no numérico, obtuvo {estado}"
+
+
+def prueba_ficha_tiene_enlace_de_vuelta_al_catalogo(base):
+    """La ficha tiene un enlace de vuelta a /."""
+    with servidor(base) as conexion:
+        pedir(conexion, "POST", "/avisos", titulo="Volver", descripcion="x", precio_centavos="100")
+        _, _, html = pedir(conexion, "GET", "/")
+        id_ = _ids_de_avisos_en_html(html)[0]
+        estado, _, html_ficha = pedir(conexion, "GET", f"/avisos/{id_}")
+        assert estado == 200, f"esperaba 200 en ficha, obtuvo {estado}"
+        assert 'href="/"' in html_ficha, f"esperaba enlace a / en la ficha, obtuvo {html_ficha!r}"
+
+
+def prueba_enlace_de_tarjeta_abre_ficha_http(base):
+    """El enlace de una tarjeta del catálogo (GET /) abre por HTTP la ficha de ese mismo aviso."""
+    with servidor(base) as conexion:
+        pedir(conexion, "POST", "/avisos", titulo="Navegar", descripcion="x", precio_centavos="100")
+        _, _, html_catalogo = pedir(conexion, "GET", "/")
+        ids = _ids_de_avisos_en_html(html_catalogo)
+        assert ids, f"esperaba enlaces a fichas en el catálogo, obtuvo {html_catalogo!r}"
+        id_ = ids[0]
+        estado, _, html_ficha = pedir(conexion, "GET", f"/avisos/{id_}")
+        assert estado == 200, f"esperaba 200 al abrir la ficha desde el catálogo, obtuvo {estado}"
+        assert "Navegar" in html_ficha, f"esperaba el mismo aviso en la ficha, obtuvo {html_ficha!r}"
+
+
+def prueba_ficha_documento_html_completo_en_espanol(base):
+    """Devuelve un documento HTML completo en español con título, descripción, categoría y precio en pesos."""
+    with servidor(base) as conexion:
+        pedir(conexion, "POST", "/avisos", titulo="Español", descripcion="Descripción en español", precio_centavos="500", categoria="Otros")
+        _, _, html = pedir(conexion, "GET", "/")
+        id_ = _ids_de_avisos_en_html(html)[0]
+        estado, _, html_ficha = pedir(conexion, "GET", f"/avisos/{id_}")
+        assert estado == 200, f"esperaba 200 en ficha, obtuvo {estado}"
+        assert "<html" in html_ficha.lower() or "<!doctype" in html_ficha.lower(), \
+            f"esperaba documento HTML completo, obtuvo {html_ficha!r}"
+        assert "Español" in html_ficha
+        assert "Descripción en español" in html_ficha
+
+
+def prueba_ficha_misma_meta_y_style_que_catalogo(base):
+    """Trae el mismo <meta name="viewport"> y el mismo bloque <style> que pagina_avisos."""
+    with servidor(base) as conexion:
+        pedir(conexion, "POST", "/avisos", titulo="Diseño", descripcion="x", precio_centavos="100")
+        _, _, html_catalogo = pedir(conexion, "GET", "/")
+        id_ = _ids_de_avisos_en_html(html_catalogo)[0]
+        estado, _, html_ficha = pedir(conexion, "GET", f"/avisos/{id_}")
+        assert estado == 200, f"esperaba 200 en ficha, obtuvo {estado}"
+        meta = '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        assert meta in html_catalogo, f"esperaba meta en catálogo, obtuvo {html_catalogo!r}"
+        assert meta in html_ficha, f"esperaba meta en ficha, obtuvo {html_ficha!r}"
+        assert "<style" in html_catalogo and "<style" in html_ficha, \
+            f"esperaba bloque <style> en ambas páginas"
+
+
+def prueba_foto_en_ficha_solo_cuando_tiene_url(base):
+    """La foto aparece como <img> sólo cuando el aviso tiene URL."""
+    with servidor(base) as conexion:
+        pedir(
+            conexion, "POST", "/avisos",
+            titulo="Con foto ficha", descripcion="x", precio_centavos="100",
+            foto_url="https://example.com/foto-ficha.jpg"
+        )
+        _, _, html = pedir(conexion, "GET", "/")
+        id_ = _ids_de_avisos_en_html(html)[0]
+        estado, _, html_ficha = pedir(conexion, "GET", f"/avisos/{id_}")
+        assert estado == 200, f"esperaba 200 en ficha, obtuvo {estado}"
+        assert 'src="https://example.com/foto-ficha.jpg"' in html_ficha, \
+            f"esperaba <img src=...> en la ficha, obtuvo {html_ficha!r}"
+
+
+def prueba_migracion_base_existente_no_pierde_filas(base):
+    """inicializar sigue siendo idempotente sobre bases creadas por T02 ... sin perder filas ni ids."""
+    import sqlite3
+    with sqlite3.connect(base) as conn:
+        conn.execute("CREATE TABLE avisos (id INTEGER PRIMARY KEY AUTOINCREMENT, titulo TEXT, descripcion TEXT, precio_centavos INTEGER)")
+        conn.execute("INSERT INTO avisos (titulo, descripcion, precio_centavos) VALUES ('Antiguo', 'desc', 100)")
+        conn.commit()
+    with servidor(base) as conexion:
+        _, _, html = pedir(conexion, "GET", "/")
+        assert "Antiguo" in html, f"esperaba que el aviso antiguo persista, obtuvo {html!r}"
+
+
+def prueba_filas_existentes_categoria_otros_foto_url_none(base):
+    """Las filas que ya existían quedan con categoria otros y foto_url None."""
+    import sqlite3
+    with sqlite3.connect(base) as conn:
+        conn.execute("CREATE TABLE avisos (id INTEGER PRIMARY KEY AUTOINCREMENT, titulo TEXT, descripcion TEXT, precio_centavos INTEGER)")
+        conn.execute("INSERT INTO avisos (titulo, descripcion, precio_centavos) VALUES ('Antiguo', 'desc', 100)")
+        conn.commit()
+    with servidor(base) as conexion:
+        pedir(conexion, "GET", "/")
+    with sqlite3.connect(base) as conn:
+        fila = conn.execute("SELECT categoria, foto_url FROM avisos WHERE titulo='Antiguo'").fetchone()
+        assert fila == ("otros", None), f"esperaba ('otros', None), obtuvo {fila!r}"
+
+
+PRUEBAS = [
+    ("estado_inicial_catalogo_vacio", "Al entrar se encuentra primero el catálogo", "T06a", prueba_estado_inicial_catalogo_vacio),
+    ("estado_vacio_ofrece_publicar_el_primero", "Sin avisos (o sin resultados para los filtros), la página lo dice y ofrece un enlace a #publicar para publicar el primero", "T06a", prueba_estado_vacio_ofrece_publicar_el_primero),
+    ("formulario_no_anidado_dentro_de_enlace", "El formulario no queda dentro de un enlace: el HTML no anida <form>, <input> ni <a> dentro de un <a>", "T06a", prueba_formulario_no_anidado_dentro_de_enlace),
+    ("no_carga_recursos_externos", "no carga nada externo (sin CDN, sin fuentes ni scripts de afuera)", "T06a", prueba_no_carga_recursos_externos),
+    ("publicar_aviso_y_volver_al_listado", "Quiero publicar un aviso desde el navegador, volver al listado y encontrarlo", "T04", prueba_publicar_aviso_y_volver_al_listado),
+    ("listado_mas_nuevo_al_mas_antiguo", "ver los avisos con sus datos, del más nuevo al más antiguo", "T04", prueba_listado_mas_nuevo_al_mas_antiguo),
+    ("avisos_conservados_al_reiniciar", "conservar los avisos al reiniciar", "T04", prueba_avisos_conservados_al_reiniciar),
+    ("precio_en_pesos_formato_1500050", "1500050 centavos → $ 15.000,50", "T06a", prueba_precio_en_pesos_formato_1500050),
+    ("precio_en_pesos_formato_cero", "0 → $ 0,00", "T06a", prueba_precio_en_pesos_formato_cero),
+    ("precio_igual_en_catalogo_y_ficha", "Igual en el catálogo y en la ficha", "T06a", prueba_precio_igual_en_catalogo_y_ficha),
+    ("campos_formulario_a_la_vista", "Los «campos actuales» de POST /avisos son titulo, descripcion y precio_centavos ... ninguno es hidden", "T06a", prueba_campos_formulario_a_la_vista),
+    ("selector_categorias_fijas", "Categorías fijas. Hogar, Tecnología, Movilidad y Otros", "T06a", prueba_selector_categorias_fijas),
+    ("campo_foto_url_opcional_en_formulario", "admite ... foto_url opcionales", "T06a", prueba_campo_foto_url_opcional_en_formulario),
+    ("formulario_tiene_id_publicar", "el formulario POST /avisos tiene id=\"publicar\"", "T06a", prueba_formulario_tiene_id_publicar),
+    ("enlace_publicar_lleva_a_hash_publicar", "Un enlace visible con el texto «Publicar» lleva a #publicar", "T06a", prueba_enlace_publicar_lleva_a_hash_publicar),
+    ("cada_aviso_del_catalogo_es_article", "Cada aviso del catálogo es un <article>", "T06a", prueba_cada_aviso_del_catalogo_es_article),
+    ("tarjeta_incluye_enlace_a_ficha", "Cada tarjeta incluye <a href=\"/avisos/<id>\">", "T06a", prueba_tarjeta_incluye_enlace_a_ficha),
+    ("foto_aparece_como_img_solo_cuando_tiene_url", "La foto aparece como <img> con src igual a foto_url sólo cuando el aviso tiene URL", "T06a", prueba_foto_aparece_como_img_solo_cuando_tiene_url),
+    ("clientes_anteriores_siguen_recibiendo_303", "Los clientes anteriores siguen recibiendo 303", "T06b", prueba_clientes_anteriores_siguen_recibiendo_303),
+    ("formulario_conserva_valores_en_error_400", "Si POST /avisos rechaza los datos, la respuesta 400 vuelve a mostrar el formulario con el error y con lo que la persona escribió", "T06b", prueba_formulario_conserva_valores_en_error_400),
+    ("texto_escrito_va_escapado_en_error_400", "Escapado como cualquier otro texto", "T06b", prueba_texto_escrito_va_escapado_en_error_400),
+    ("categoria_fuera_de_las_cuatro_responde_400_sin_guardar", "Una categoría fuera de las cuatro ... responde 400 sin guardar nada", "T06b", prueba_categoria_fuera_de_las_cuatro_responde_400_sin_guardar),
+    ("foto_url_no_https_responde_400_sin_guardar", "una foto_url que no es https:// responde 400 sin guardar nada", "T06b", prueba_foto_url_no_https_responde_400_sin_guardar),
+    ("respuesta_400_muestra_error_y_valores", "Toda respuesta 400 muestra la página con el error y con valores igual a lo que llegó en el formulario", "T06b", prueba_respuesta_400_muestra_error_y_valores),
+    ("get_raiz_admite_q_y_categoria_opcionales", "El inicio sigue siendo GET /. Consulta q y categoria son opcionales", "T07b", prueba_get_raiz_admite_q_y_categoria_opcionales),
+    ("formulario_get_con_q_y_categoria_y_opcion_todas", "La página tiene un formulario GET / con un campo q y un selector categoria (con una opción vacía «todas»)", "T07a", prueba_formulario_get_con_q_y_categoria_y_opcion_todas),
+    ("controles_muestran_valores_recibidos", "Los controles muestran los valores recibidos en q y categoria", "T07a", prueba_controles_muestran_valores_recibidos),
+    ("enlace_para_limpiar_ambos_filtros", "Hay un enlace a / para limpiar ambos filtros", "T07a", prueba_enlace_para_limpiar_ambos_filtros),
+    ("filtros_activos_sin_avisos_sigue_ofreciendo_publicar", "Con filtros activos y sin avisos, la página dice que no hay resultados y sigue ofreciendo publicar", "T07a", prueba_filtros_activos_sin_avisos_sigue_ofreciendo_publicar),
+    ("buscar_por_titulo_y_descripcion_sin_distinguir_mayusculas", "Buscar por título y descripción, sin distinguir mayúsculas", "T07b", prueba_buscar_por_titulo_y_descripcion_sin_distinguir_mayusculas),
+    ("filtrar_por_categoria", "filtrar por categoría", "T07b", prueba_filtrar_por_categoria),
+    ("filtros_funcionan_juntos", "Los filtros funcionan juntos", "T07b", prueba_filtros_funcionan_juntos),
+    ("abrir_ficha_de_aviso_guardado", "GET /avisos/<id> con el id de un aviso guardado responde 200 con pagina_ficha de ese aviso", "T08b", prueba_abrir_ficha_de_aviso_guardado),
+    ("ficha_inexistente_devuelve_404", "Una ficha inexistente devuelve 404", "T08b", prueba_ficha_inexistente_devuelve_404),
+    ("ficha_id_no_numero_responde_404", "Un id inexistente o que no es un número responde 404", "T08b", prueba_ficha_id_no_numero_responde_404),
+    ("ficha_tiene_enlace_de_vuelta_al_catalogo", "La ficha tiene un enlace de vuelta a /", "T08b", prueba_ficha_tiene_enlace_de_vuelta_al_catalogo),
+    ("enlace_de_tarjeta_abre_ficha_http", "El enlace de una tarjeta del catálogo (GET /) abre por HTTP la ficha de ese mismo aviso", "T08b", prueba_enlace_de_tarjeta_abre_ficha_http),
+    ("ficha_documento_html_completo_en_espanol", "Devuelve un documento HTML completo en español con título, descripción, categoría y precio en pesos", "T08a", prueba_ficha_documento_html_completo_en_espanol),
+    ("ficha_misma_meta_y_style_que_catalogo", "Trae el mismo <meta name=\"viewport\"> y el mismo bloque <style> que pagina_avisos", "T08a", prueba_ficha_misma_meta_y_style_que_catalogo),
+    ("foto_en_ficha_solo_cuando_tiene_url", "La foto aparece como <img> sólo cuando el aviso tiene URL", "T08a", prueba_foto_en_ficha_solo_cuando_tiene_url),
+    ("migracion_base_existente_no_pierde_filas", "inicializar sigue siendo idempotente sobre bases creadas por T02 ... sin perder filas ni ids", "T05", prueba_migracion_base_existente_no_pierde_filas),
+    ("filas_existentes_categoria_otros_foto_url_none", "Las filas que ya existían quedan con categoria otros y foto_url None", "T05", prueba_filas_existentes_categoria_otros_foto_url_none),
+]
