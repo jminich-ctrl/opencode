@@ -36,3 +36,7 @@ esta cuenta («Function … Not found for account»), aunque lo lista en el cat�
 volvieron vacíos. El autor pasa a ser Nemotron 3.5 Super VL 120B, el reemplazo que ya había declarado la
 fase 2. De los grandes sondeados es el único que contestó (MiniMax, Kimi, GLM y Step no lo hicieron en
 50 s). El pedido no cambia.
+
+**Corrección, mismo día.** Dije que Ultra es el arquitecto por omisión, y ya no lo era: NVIDIA lo retiró el
+2026-12-21 y `scripts/_modelos.sh` apunta desde entonces a Super VL. El autor nuevo es, entonces, el
+modelo grande que el método usa hoy.
