@@ -64,3 +64,30 @@ cambia por una igual para todas: el tope sube a 65.536 y, si el módulo no compi
 propio texto y el error de sintaxis (o «quedó cortado»), hasta 3 vueltas. **Nunca recibe un resultado de
 ejecución.** Si a la tercera no compila, la muestra no cumple. Las muestras 1 y 2 se piden de nuevo; la
 3 sigue desde su texto. El brazo con pista se queda con la única muestra que cargó, como dato suelto.
+
+## Resultado (2026-12-26, 23:33)
+
+Sin unidades inestables. Decide el brazo ciego:
+
+| muestra | pruebas | detecta rotas | rechaza sanas | cumple |
+|---|---|---|---|---|
+| ciega 1 | 41 | 2/17 = 12 % | 17/47 = 36 % | no |
+| ciega 2 | 37 | 16/17 = 94 % | 42/47 = 89 % | no |
+| ciega 3 | 41 | 16/17 = 94 % | 45/47 = 96 % | no |
+| con pista (informativa) | 42 | 16/17 = 94 % | 39/47 = 83 % | no |
+
+**No alcanza: 0 de 3.** Las que «detectan» casi todo es porque rechazan casi todo. La predicción
+acertó la lectura y que ninguna iba a ser precisa; falló en la causa de los rojos falsos.
+
+**Error en la enmienda:** el filtro de la unidad del precio −1 saca dos unidades de esa corrida, no una:
+quedan 47 sanas y no 48. Con todas: 19, 44 y 47 de 49. No cambia nada.
+
+Posterior, no decide:
+
+- **Los rojos falsos vienen sobre todo de exigir demasiado temprano.** «La foto se ve» se asigna a T06a
+  (la vista), pero por HTTP recién puede pasar después de T06b: rechaza 25 de 25 sanas de T06a. Las
+  otras fallan incluso en el producto completo: exigen algo que el juez no pide o están mal escritas.
+- **Ninguna detecta el defecto por el defecto.** En 12 de los 14 rotos por `acceso_a_publicar`, las pruebas
+  del enlace asignadas a T06a pasan: lo buscan en `GET /` sin avisos, y esos productos lo ponen
+  sólo con el catálogo vacío. La ciega 1 no trae ninguna. El pedido decía «comprobala en cada estado».
+- Es el mismo punto ciego que ya se había visto en los tests del arquitecto (fase 2): se prueba con datos vacíos.
