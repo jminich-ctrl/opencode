@@ -579,6 +579,97 @@ class Procedencia:
         return []
 
 
+class ClavesPropias:
+    """¿La clave que se lee la ESCRIBIÓ el test, en un dict que NACIÓ en el test?
+
+    `Procedencia` mira de dónde viene el valor. Un ayudante que guarda lo que responde la
+    implementación —`capturado = {}` y `capturado["status"] = status` en el `start_response`, o
+    `return {"status": r.status, "cuerpo": r.read()}`— junta valores de afuera bajo claves que
+    eligió él: la implementación no las conoce. Medido el 2026-12-27 en turnos T03: se rechazó un
+    test correcto por `headers` y `status`.
+
+    Si el dict se le entrega a lo que se prueba, o se usa de una forma que no se reconoce, deja de
+    ser sólo del test y la clave cuenta: falla hacia el rojo."""
+
+    _LECTORES = {"get", "clear", "pop", "keys", "values", "items", "copy", "update", "setdefault"}
+
+    def __init__(self, arbol, procedencia):
+        self.p = procedencia
+        self.padre_de_ambito, self.asignados, self.otros, self.usos = {}, {}, set(), {}
+        padre = {id(h): n for n in ast.walk(arbol) for h in ast.iter_child_nodes(n)}
+        funciones = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+        amb = self.p.ambito
+        for x in ast.walk(arbol):
+            if isinstance(x, funciones):
+                self.padre_de_ambito[id(x)] = amb[id(padre[id(x)])] if id(x) in padre else 0
+                a = x.args
+                for arg in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg]:
+                    if arg is not None:
+                        self.otros.add((id(x), arg.arg))
+            elif isinstance(x, (ast.Global, ast.Nonlocal)):
+                self.otros |= {(amb[id(x)], n) for n in x.names}
+            elif isinstance(x, ast.Name) and not isinstance(x.ctx, ast.Load):
+                k, sube = (amb[id(x)], x.id), padre[id(x)]
+                if isinstance(sube, ast.Assign) or (isinstance(sube, ast.AnnAssign) and sube.value):
+                    self.asignados.setdefault(k, []).append(sube.value)
+                else:
+                    self.otros.add(k)
+        self.escritas = {}
+        for x in ast.walk(arbol):
+            if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Load):
+                k, sube = self._duenio(x), padre[id(x)]
+                self.usos.setdefault(k, []).append((x, sube, padre))
+                if isinstance(sube, ast.Subscript) and sube.value is x \
+                        and isinstance(sube.ctx, ast.Store) and isinstance(sube.slice, ast.Constant):
+                    self.escritas.setdefault(k, set()).add(sube.slice.value)
+
+    def _duenio(self, n):
+        """El ámbito que liga el nombre: el propio o el que lo encierra, como en Python."""
+        amb = self.p.ambito[id(n)]
+        while True:
+            k = (amb, n.id)
+            if k in self.asignados or k in self.otros or amb == 0:
+                return k
+            amb = self.padre_de_ambito.get(amb, 0)
+
+    def _queda_en_el_test(self, k):
+        for x, sube, padre in self.usos.get(k, []):
+            if isinstance(sube, ast.Subscript) and sube.value is x:
+                continue
+            if isinstance(sube, ast.Attribute) and sube.attr in self._LECTORES:
+                continue
+            if isinstance(sube, (ast.Return, ast.Compare)):
+                continue
+            if isinstance(sube, ast.Call) and x in sube.args \
+                    and not self.p.es_de_la_frontera(sube.func):
+                continue
+            return False
+        return True
+
+    def es_propia(self, e, clave, _prof=0):
+        """¿`clave` la escribió el test en todos los dicts que pueden ser `e`?"""
+        if _prof > 20:
+            return False
+        if isinstance(e, ast.Dict):
+            return any(isinstance(c, ast.Constant) and c.value == clave for c in e.keys)
+        if isinstance(e, ast.Call):
+            destino = self.p._funcion_llamada(e)
+            retornos = self.p._retornos(destino[0]) if destino else []
+            return bool(retornos) and all(
+                r.value is not None and self.es_propia(r.value, clave, _prof + 1) for r in retornos)
+        if isinstance(e, ast.Name):
+            k = self._duenio(e)
+            valores = self.asignados.get(k, [])
+            if not valores or k in self.otros or not self._queda_en_el_test(k):
+                return False
+            if clave in self.escritas.get(k, ()) and all(
+                    isinstance(v, ast.Dict) or (isinstance(v, ast.Call) and not v.args
+                                                and _nombre(v.func) == "dict") for v in valores):
+                return True
+            return all(self.es_propia(v, clave, _prof + 1) for v in valores)
+        return False
+
+
 def _comparaciones(arbol):
     """Los grupos de operandos que el test compara: `a == b`, `assert a`, `self.assertX(a, b)`."""
     for n in ast.walk(arbol):
@@ -598,19 +689,22 @@ def claves_que_obliga(texto):
         return set()
     p = Procedencia(arbol)
     exentos = accesos_a_claves_que_arma_el_test(arbol)
+    propias = ClavesPropias(arbol, p)
     claves = set()
     # 1. Lo que el test LEE de algo que no armó.
     for n in ast.walk(arbol):
         if id(n) in exentos:
             continue
         if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) \
-                and isinstance(n.slice.value, str) and not p.interno(n.value):
+                and isinstance(n.slice.value, str) and not p.interno(n.value) \
+                and not propias.es_propia(n.value, n.slice.value):
             claves.add(n.slice.value)
         # NO se usa `assert "clave" in algo`: ese `algo` puede ser un set, una lista o
         # cualquier colección (T06b, 2026-10-25: nombres de módulo, no claves).
         if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "get" and n.args \
                 and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str) \
-                and not p.interno(n.func.value):
+                and not p.interno(n.func.value) \
+                and not propias.es_propia(n.func.value, n.args[0].value):
             claves.add(n.args[0].value)
     # 2. Los dicts que el test arma y que CRUZAN la frontera. El caso que motivó todo (T20):
     # el test construye el dict que espera y lo compara con lo que devuelve la implementación.

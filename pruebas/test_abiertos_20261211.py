@@ -485,3 +485,61 @@ class TestMutarBajoNohup(unittest.TestCase):
         salida, _ = proc.communicate(timeout=30)
         self.assertNotEqual(128 + signal.SIGHUP, proc.returncode, salida)
         self.assertNotIn("interrumpida", salida)
+
+
+class TestLaClaveQueEscribioElTestNoEsContrato(unittest.TestCase):
+    """Un ayudante que guarda la respuesta bajo claves suyas no le inventa nada al contrato."""
+
+    WSGI = ("from src.web import app\n"
+            "def _llamar(ruta):\n"
+            "    capturado = {}\n"
+            "    def start_response(status, headers, exc_info=None):\n"
+            "        capturado['status'] = status\n"
+            "        capturado['headers'] = headers\n"
+            "    cuerpo = b''.join(app({'PATH_INFO': ruta}, start_response))\n")
+
+    def obliga(self, texto):
+        sys.path.insert(0, str(SCRIPTS))
+        import _contrato
+        return _contrato.claves_que_obliga(texto)
+
+    def test_lo_que_el_ayudante_guarda_con_sus_claves_no_obliga(self):
+        casos = {
+            "clausura": self.WSGI + "    return capturado.get('status'), capturado['headers'], cuerpo\n",
+            "devuelve el dict": self.WSGI + "    return capturado\n"
+                                "def test_a():\n    r = _llamar('/')\n    assert r['status'] == '200'\n",
+            "dict literal": "from src.web import pedir\n"
+                            "def _g(u):\n    r = pedir(u)\n    return {'estado': r.code, 'texto': r.read()}\n"
+                            "def test_a():\n    assert _g('/')['estado'] == 200\n",
+        }
+        for nombre, texto in casos.items():
+            with self.subTest(nombre):
+                self.assertEqual(set(), self.obliga(texto) - {"path_info"})
+
+    def test_lo_que_viene_del_producto_sigue_obligando(self):
+        casos = {
+            "lo que devuelve": ("from src.d import leer\ndef test_a():\n    r = leer()\n"
+                                "    r['otro'] = 1\n    assert r['otro'] == 1\n", {"otro"}),
+            "reenviado": ("from src.d import leer\ndef test_a():\n    d = {}\n"
+                          "    d['dato'] = leer()['fila_id']\n    assert d['dato']\n", {"fila_id"}),
+            "clave que nadie escribió": ("from src.d import leer\ndef test_a():\n    d = {}\n"
+                                         "    d['dato'] = leer()\n    assert d['otra_mas']\n", {"otra_mas"}),
+            "se lo llena el producto": ("from src.d import llenar, leer\ndef test_a():\n    d = {}\n"
+                                        "    d['total'] = leer()\n    llenar(d)\n"
+                                        "    assert d['total'] == 3\n", {"total"}),
+            "a veces del producto": ("from src.d import leer\ndef test_a():\n    d = {}\n"
+                                     "    d['total'] = leer()\n    d = leer()\n"
+                                     "    assert d['total'] == 3\n", {"total"}),
+            "un `for` también lo liga": ("from src.d import leer\ndef test_a():\n    d = {}\n"
+                                        "    d['total'] = 1\n    for d in leer():\n        pass\n"
+                                        "    assert d['total'] == 3\n", {"total"}),
+            "una rama devuelve lo del producto": (
+                "from src.d import leer\ndef _g(x):\n    if x:\n        return {'total': leer()}\n"
+                "    return leer()\ndef test_a():\n    assert _g(1)['total'] == 3\n", {"total"}),
+            "un alias que se entrega": ("from src.d import llenar, leer\ndef test_a():\n    d = {}\n"
+                                        "    d['total'] = leer()\n    e = d\n    llenar(e)\n"
+                                        "    assert d['total'] == 3\n", {"total"}),
+        }
+        for nombre, (texto, esperado) in casos.items():
+            with self.subTest(nombre):
+                self.assertEqual(esperado, self.obliga(texto))
