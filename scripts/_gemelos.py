@@ -17,8 +17,9 @@ sólo con la lista vacía.
 
 Con `--correr` (lo usa el paso 4c del gate, desde la raíz del proyecto) corre cada original y su
 gemelo contra la implementación de hoy e imprime un rojo por gemelo que falla con su original
-pasando. Salida: 0 sin rojos, 1 con rojos, 3 si no hay ningún gemelo que armar (no aplica), 2 si
-no pudo leer, parsear o cargar el test, 4 si falló este programa.
+pasando. Salida: 0 sin rojos, 1 con rojos, 3 si revisó y ningún método pide un ítem sólo con la
+lista vacía (no hace falta gemelo), 5 si hacía falta y no pudo probar ninguno, 2 si no pudo leer,
+parsear o cargar el test, 4 si falló este programa.
 """
 import ast
 import copy
@@ -95,12 +96,19 @@ def _llamadas_de_estado(metodo, params, locales):
     return res
 
 
-def gemelos(texto_tarea, texto_test):
-    """Devuelve (texto del test con gemelos, [(clase, gemelo, original, ítems)])."""
+def gemelos(texto_tarea, texto_test, cuenta=None):
+    """Devuelve (texto del test con gemelos, [(clase, gemelo, original, ítems)]).
+
+    Si le pasan un dict en `cuenta`, anota cuántos métodos que citan el contrato revisó
+    (`revisados`), si el contrato declara una lista (`con_lista`) y qué métodos necesitaban gemelo
+    y no lo tienen porque el test no trae con qué llenar la lista (`sin_datos`)."""
+    cuenta = {} if cuenta is None else cuenta
+    cuenta.update(revisados=0, con_lista=False, sin_datos=[])
     params = parametros_de_estado(texto_tarea)
     items = items_del_contrato(texto_tarea)
     if not params or not items:
         return texto_test, []
+    cuenta["con_lista"] = True
     nombres = {p for ps in params.values() for _, p in ps}
     arbol = ast.parse(texto_test)
     # Por función y por parámetro: (función, posición o nombre) → lista con que llenarlo.
@@ -127,6 +135,7 @@ def gemelos(texto_tarea, texto_test):
                 r"\[C(\d+)\]", ast.get_source_segment(texto_test, m) or "")})
             if not citas or any(not 1 <= c <= len(items) for c in citas):
                 continue
+            cuenta["revisados"] += 1
             if any(_exento(items[c - 1], nombres) for c in citas):
                 continue
             # El método que se llama o se describe como del estado vacío tampoco (G2, y P0-4
@@ -139,6 +148,7 @@ def gemelos(texto_tarea, texto_test):
             if not llamadas or {c for *_, c in llamadas} != {VACIA}:
                 continue
             if any(fij[_nombre_llamado(sub.func), donde] is None for sub, donde, *_ in llamadas):
+                cuenta["sin_datos"].append(m.name)
                 continue
             g = copy.deepcopy(m)
             g.name = m.name + SUFIJO
@@ -163,10 +173,20 @@ def correr(texto_tarea, ruta_test):
     import pathlib
     import unittest
     ruta = pathlib.Path(ruta_test)
-    texto, hechos = gemelos(texto_tarea, ruta.read_text(encoding="utf-8"))
+    cuenta = {}
+    texto, hechos = gemelos(texto_tarea, ruta.read_text(encoding="utf-8"), cuenta)
     if not hechos:
-        return 3, ["no hay gemelos de estado que armar: ningún método pide un ítem sólo con la "
-                   "lista vacía, o el test no le pasa a esa función ninguna lista con elementos"]
+        # «No hacía falta» y «no pude» no son lo mismo: con un código solo, todo gate verde decía
+        # que un chequeo no había podido correr, y el que de veras no pudo no se distinguía.
+        if cuenta["sin_datos"]:
+            return 5, ["el test no le pasa a esa función ninguna lista con elementos: "
+                       + ", ".join(cuenta["sin_datos"])]
+        if not cuenta["con_lista"]:
+            return 3, ["el contrato no declara ningún parámetro de lista"]
+        if not cuenta["revisados"]:
+            return 5, ["ningún método del test cita un ítem del contrato ([Cn])"]
+        return 3, [f"{cuenta['revisados']} método(s) revisado(s), ninguno pide un ítem sólo con la "
+                   "lista vacía"]
     sys.path.insert(0, os.getcwd())
     nombre = ".".join(ruta.with_suffix("").parts) + "__gemelos"
     spec = importlib.util.spec_from_loader(nombre, loader=None)
@@ -203,7 +223,7 @@ def correr(texto_tarea, ruta_test):
             rojos.append(f"  [{' '.join(its)}] {o}: pasa con la lista vacía y {eg} con elementos "
                          f"({g}) — {motivo}")
     if not juzgados:
-        return 3, ["no hay gemelos de estado que armar: ningún original pasa hoy, o se saltearon"]
+        return 5, ["ningún original pasa hoy, o se saltearon"]
     lineas = [f"{juzgados} gemelo(s) de estado corridos, {len(rojos)} rojo(s)"] + rojos
     return (1 if rojos else 0), lineas
 

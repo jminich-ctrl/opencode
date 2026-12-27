@@ -84,7 +84,7 @@ coherencia: la arquitectura requiere que * todavía no tiene ningún módulo*
 los imports: no hay archivos .py que cruzar
 las señales suprimidas: no hay archivos que revisar
 gemelos de estado: el test de la tarea no es Python
-gemelos de estado: no hay ninguno que armar
+gemelos de estado: hacían falta y no se pudo probar ninguno
 gemelos de estado: la tarea no declara un test que exista
 gemelos de estado: el test no se pudo cargar'
 # El porqué de cada uno, en el mismo orden: integración no tiene alcance de tarea; sin archivos
@@ -1331,7 +1331,10 @@ if [ -n "${TAREA:-}" ] && [ "$GATE_GEMELOS" = "1" ] && [ "${FALLOS:-0}" = "0" ];
              echo "     Si el que está mal es el test —un helper que sólo anda con la lista vacía—, decilo"
              echo "     en el resumen y no lo cambies (AGENTS.md, regla 16)."
              FALLOS=$((FALLOS+N_G-1)) ;;
-          3) vacuo "gemelos de estado: no hay ninguno que armar" ;;
+          # 3: se miró y no hacía falta. 5: hacía falta y no se pudo. Sólo el segundo es un ⊘.
+          3) verde "gemelos de estado: no hacen falta — $(printf '%s\n' "$SAL_G" | head -1)" ;;
+          5) vacuo "gemelos de estado: hacían falta y no se pudo probar ninguno"
+             printf '%s\n' "$SAL_G" | head -1 | sed 's/^/     /' ;;
           # El ejecutor no puede arreglar un test que carga con el corredor del proyecto y no con
           # éste (un conftest, por ejemplo): queda nombrado como no juzgado y no lo traba.
           2) vacuo "gemelos de estado: el test no se pudo cargar"

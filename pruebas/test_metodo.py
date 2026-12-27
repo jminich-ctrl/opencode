@@ -21994,6 +21994,24 @@ class TestElGemeloDeEstado(CasoBase):
         self.assertIn("el motivo", r.stdout)
         self.assertEqual(r.returncode, 0, f"\n{r.stdout}")
 
+    def test_si_no_hace_falta_ninguno_no_es_un_chequeo_que_no_corrio(self):
+        """Se miró y no hay nada que pedir: ✓ con lo que revisó, y el veredicto sin ⊘ de esto."""
+        self.TEST = self.TEST.replace("pagina([]).endswith", "pagina(AVISOS).endswith")
+        r = self.preparar(self.SIEMPRE)
+        self.assertIn("✓ gemelos de estado: no hacen falta — 3 método(s) revisado(s)", r.stdout,
+                      f"\n{r.stdout}")
+        self.assertNotIn("no juzgado: gemelos", r.stdout)
+        self.assertEqual(r.returncode, 0, f"\n{r.stdout}")
+
+    def test_si_hacia_falta_y_no_hay_datos_queda_nombrado(self):
+        """El par: el test pide [C1] sólo con la lista vacía y no trae con qué llenarla."""
+        self.TEST = self.TEST.split("    def test_tarjetas")[0]
+        r = self.preparar(self.SOLO_EN_LA_VACIA)
+        self.assertIn("⊘ gemelos de estado: hacían falta y no se pudo probar ninguno", r.stdout,
+                      f"\n{r.stdout}")
+        self.assertIn("ninguna lista con elementos: test_publicar", r.stdout)
+        self.assertNotIn("no hacen falta", r.stdout)
+
     def test_un_error_del_programa_sigue_siendo_rojo(self):
         """El par del anterior: si lo que falló es la herramienta, el gate no puede dar verde."""
         r = self.con_auxiliar_que_sale(4)
