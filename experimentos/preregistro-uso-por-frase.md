@@ -30,3 +30,9 @@ tres, sin elegir la mejor, y la detección por requisito, porque 14 de 17 son el
 
 **Predicción:** al menos 2 de 3 detectan ≥ 80 %, pero no más de 1 rechaza ≤ 10 % de las sanas: van a
 exigir textos o marcado que el encargo no fija. Lectura esperada: «no alcanza».
+
+**Desvío, 2026-12-26, antes de tener ninguna muestra.** NVIDIA contesta 404 para Nemotron 3 Ultra con
+esta cuenta («Function … Not found for account»), aunque lo lista en el catálogo: los tres pedidos
+volvieron vacíos. El autor pasa a ser Nemotron 3.5 Super VL 120B, el reemplazo que ya había declarado la
+fase 2. De los grandes sondeados es el único que contestó (MiniMax, Kimi, GLM y Step no lo hicieron en
+50 s). El pedido no cambia.
