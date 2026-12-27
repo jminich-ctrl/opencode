@@ -1,0 +1,63 @@
+# Pre-registro: un producto entero con el método de hoy
+
+Escrito el 2026-12-27, antes de planificar y antes de lanzar ningún agente.
+
+## Por qué esto y no comparar ejecutores
+
+El plan decía comparar Lightning con Qwen4 35B sobre tests ya aceptados. Antes de correrlo se contó
+el archivo (`experimentos/techo_del_ejecutor.py`): de 146 tareas que llegaron al gate, 101 cerraron,
+27 quedaron en mutantes vivos y 14 porque el código no pasa los tests. Escribir tests llevó 139 h e
+implementar 39 h.
+
+- **Potencia:** con un rival perfecto en esas 14 y sin una sola regresión, la prueba de signo (5 a 0,
+  un lado, 5 %) lo detecta el 7 % de las veces con 24 pares, el 49 % con 48 y el 96 % con 96.
+  Por eso no se corre. No quiere decir que Lightning sea el mejor.
+- **Límites de la cuenta:** los 14 no están atribuidos (alguno puede ser un test mal escrito); 30 tareas
+  no llegaron al ejecutor y no están en los 146; el archivo es sobre todo de arquitectos que ya se cambiaron,
+  así que no dice cómo anda el método de hoy. Eso es lo que falta saber.
+
+## Qué se corre
+
+Un proyecto nuevo, de cero, con el encargo congelado (el de clasificados-v2 más el requisito `validar`,
+la interfaz web y el aspecto): `metodo planificar` y `metodo correr` con los valores por omisión,
+por NVIDIA, desde un worktree congelado de main. clasificados-v2 no se toca. Los papeles de «persona»
+los hace Claude; no escribe plan, tests ni código, y cada intervención se anota.
+
+## Cómo se juzga
+
+`juez_uso.py`, escrito, calibrado (una referencia sana pasa entera; 13 roturas, cada una hace caer su
+chequeo) y congelado antes de correr. Usa el sitio por HTTP, sin mirar tests ni gate. Decide sobre 12
+chequeos; el de la ruta inexistente es informativo porque el encargo no lo pide. Aparte, capturas en
+1280 y 390 px, en los dos temas, que mira Claude: es una opinión y se informa como tal.
+
+Hashes (sha256): `8d6ddbd0508b` juez_uso.py · `a24d2678a5f1` calibrar.py · `b46d33a1fa79` sano/src/servidor.py · `c53e0559faf5` ../OBJETIVO.md.
+
+## Qué se anota por tarea
+
+Horas en tests y en implementación, cortes por tiempo con la máquina despierta, vueltas, y cada rojo sólo
+por mutantes de la tarea que sirve la página, juzgado además con el juez de uso.
+
+## Qué se hace con cada resultado (fijado ahora)
+
+- **Termina y pasa los 12:** el paso siguiente es un segundo producto distinto (usuario-1).
+- **Termina y falla alguno:** es un verde falso. Se busca qué etapa lo dejó pasar.
+- **Se frena:** se clasifica la causa. Se arregla sólo si el arreglo vale para cualquier proyecto; si
+  no, se informa. Un relanzamiento por arreglo, y dos en total.
+- **Cortes en 1 de cada 4 intentos de tests o más:** se define qué pasa al llegar al tope por tarea
+  antes de seguir.
+- **Dos rojos o más sólo por mutantes sobre un producto que pasa el juez:** se pre-registra un cambio
+  a la mutación. No se cambia con esto.
+- **Tope:** 12 h de reloj con la máquina despierta. Al llegar, se informa como «no terminó».
+
+Es un solo producto: describe, no compara, y ningún valor por omisión cambia por esta corrida.
+
+## Revisión de otra familia
+
+Qwen4 35B, 2026-12-27: aceptó con cambios. Se tomaron la potencia calculada para este diseño, los
+límites de la cuenta y los criterios escritos antes. No es cierto que los números se contradigan (31
+rechazos de 66 contra 27 de 146): unos cuentan implementaciones y los otros tareas. No se recalcula el
+techo por arquitecto vigente: casi no hay datos.
+
+## Resultado
+
+Pendiente.

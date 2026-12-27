@@ -41,6 +41,9 @@ no estaba acá.
 - **Gemelos de estado, prendidos por omisión (2026-12-26):** ven 14 de las 14 con el enlace sólo en la
   rama vacía y acusan a 1 de 49 sanas. Fuera del catálogo no se arma ninguno. No es un chequeo nuevo: estaba
   apagado. Ver [el pre-registro](experimentos/preregistro-gemelos-archivados.md).
+- **Comparar ejecutores (2026-12-27): no se corre.** De 146 tareas archivadas, sólo 14 no cerraron porque el
+  código no pasa los tests, y con el tamaño posible no se distingue ni un rival perfecto. Sigue un producto
+  entero con el método de hoy: ver [el pre-registro](experimentos/preregistro-producto-hoy.md).
 - **Hasta el 2027-01-23 no entran chequeos nuevos.** Sí se corrigen o se quitan los que dan rojos
   falsos.
 - **OpenCode queda en 1.19.6.** La 2.x cambia permisos y no corre los plugins de la 1.x; nada de
