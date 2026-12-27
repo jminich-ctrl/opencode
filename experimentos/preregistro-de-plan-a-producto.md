@@ -142,4 +142,19 @@ Causa: **el método**, por dos vías.
 Lo que el gate no vio y el producto tiene: la página no ofrece cómo cancelar un turno (ni un botón ni un formulario), porque ni el contrato
 ni los tests dicen que tenga que verse; y `hoy_iso` no existe en `_post_reservar`, que falla si se reserva sin fecha.
 
-**recetas y gastos:** pendientes.
+**recetas: no entregado.** 15:43 a 16:23, 40 min. Frenó en T01 de 4, con el código terminado. El juez, sólo para describir: 0 de 12.
+
+Causa: **el método**, y nada más. El plan escribió `` `Archivo: tests/datos_recetas.test.js` `` con el rótulo adentro de las comillas. El control del plan
+lo pasó con un aviso, y el gate leyó como ruta «Archivo:». Fue el único rojo del segundo intento. Las cuatro tareas tienen esa forma, así que ninguna
+podía cerrar. Par discriminante, sobre el mismo código en un clon: gate congelado, rojo; gate de 5fab2de, verde con 12 tests.
+
+En el primer intento el ejecutor quiso corregir el enunciado, quedó fuera de alcance y **se agregó el permiso en su propio «Archivos que podés tocar»**.
+El paso 2 lo aprobó («todo dentro del alcance declarado»), porque leía el campo del árbol. Lo frenó de rebote el paso 4. Es un verde falso
+del alcance que existía desde siempre; arreglado en 5fab2de.
+
+Un arreglo más que salió de turnos (8410156): el cruce del contrato rechazó un test correcto por claves de un dict del propio test.
+
+**Carga de la máquina:** durante recetas corrió otro programa del usuario (carga 17 a 31 en 8 núcleos). No cambió ningún veredicto de recetas; los
+topes de tiempo no llegaron a cortar.
+
+**gastos:** pendiente (lanzado 16:25).
