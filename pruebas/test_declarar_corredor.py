@@ -862,6 +862,26 @@ class TestElPlanSigueLaFormaDelCorredor(_Proyecto):
         r = self.validar("tests/modelo.test.js")
         self.assertNotIn("no siguen el patrón", r.stdout + r.stderr)
 
+    def test_el_archivo_que_propone_para_separar_dos_tareas_lo_ejecuta_el_corredor(self):
+        """Medido el 2026-12-27 (encargo en Node): para `test_recetas.test.js` proponía
+        `test_recetas.test_t02.js`; el arquitecto obedeció y la vuelta siguiente fue un rojo por eso.
+        Con el sello adelante cuando atrás rompe el patrón (`*_test.go`)."""
+        for patron, ruta, propone in (("tests/*.test.js", "tests/recetas.test.js", "tests/recetas_t02.test.js"),
+                                      ("tests/test_*.py", "tests/test_cosa.py", "tests/test_cosa_t02.py"),
+                                      ("tests/*_test.go", "tests/cosa_test.go", "tests/t02_cosa_test.go")):
+            with self.subTest(patron=patron):
+                (self.dir / "scripts" / "correr-suite.sh").write_text(
+                    f'#!/bin/bash\n[ "${{1:-}}" = --forma ] && printf "%s\\n" "tests={patron}" "agrupador=x"\n')
+                fila = "| T01 | modelo | — | index.html | pendiente |\n"
+                test = "| T01 | `{ruta}` | `TestModelo` |\n"
+                (self.dir / "PLAN.md").write_text(
+                    self.PLAN.replace(fila, fila + fila.replace("T01", "T02").replace("index", "otra"))
+                    .replace(test, test + test.replace("T01", "T02")).format(ruta=ruta))
+                r = subprocess.run(["python3", str(RAIZ / "scripts" / "validar-plan.py")], cwd=self.dir, timeout=120,
+                                   capture_output=True, text=True, env={**self.env, "PLAN": "PLAN.md"})
+                self.assertIn(f"«{propone}» para T02", r.stdout + r.stderr)
+                self.assertNotIn("no siguen el patrón", r.stdout + r.stderr)
+
     def test_un_corredor_cuya_forma_se_rompe_no_se_saltea(self):
         """Auditoría del juez (2026-12-21): `--forma` que sale 1 se trataba igual que un corredor
         viejo sin forma —se salteaba el chequeo—, y el plan validaba sin que nada mirara rutas."""

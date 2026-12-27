@@ -14,7 +14,8 @@ bien y falló en cuatro de estas reglas, las cuatro por no tenerlas.
 
 1. **Un archivo por tarea: `tareas/TNN-slug.md`**, con el guion y el slug corto en minúsculas.
    Si partís `TNN`, las piezas son `TNNa-slug.md`, `TNNb-slug.md`… saltando las letras ya
-   tomadas por otra tarea; la que ya la usaba NO se renombra.
+   tomadas por otra tarea; la que ya la usaba NO se renombra. Una pieza se puede volver a
+   partir: las de `TNNc` son `TNNca`, `TNNcb`…
    *El guion no es estético*: el arnés resuelve el enunciado con el glob `tareas/<id>-*.md` en
    34 sitios. Un archivo sin él es invisible para todo el método, y el plan igual pasa G0: el
    rojo llega recién cuando el runner intenta lanzar la tarea, con dos corridas ya gastadas.
@@ -34,9 +35,14 @@ bien y falló en cuatro de estas reglas, las cuatro por no tenerlas.
    sobrevive en lo que escribís, es rojo. Son marcadores para completar, no texto.
 
 6. **`## Contrato` con los imports exactos entre backticks**, y las firmas que la tarea
-   entrega como `def nombre(...)`. De ahí sale el cruce de «quién entrega lo que esta otra
+   entrega como `def nombre(...)` o `class Nombre:`. Lo que no es ni función ni clase —una
+   aplicación, una constante— se entrega con su import y qué es, en un ítem:
+   «- `from src.rutas.x import app` — la aplicación web». De ahí sale el cruce de «quién entrega lo que esta otra
    importa». Si la tarea consume algo y no lo declara, el consumidor se lleva un rojo que es
    de su proveedora, no suyo.
+   **Si tu archivo está en una capa que tiene que usar otra, el contrato trae el import exacto
+   de esa otra.** Los pares están en `REQUERIDAS` de `scripts/_arquitectura.py`: con
+   `("rutas", "servicios")`, la tarea de `src/rutas/x.py` nombra un `from src.servicios… import …`.
 
 7. **La línea del test, exacta** (con esas comillas invertidas y sin barras):
 
@@ -57,7 +63,11 @@ bien y falló en cuatro de estas reglas, las cuatro por no tenerlas.
    Estado |`, tests `| Tarea | Archivo de test | Clase |`.
    *Ojo con esta asimetría*: si NINGUNA tarea declara su test, es aviso y el plan pasa; si
    algunas sí y otras no, es rojo. O sea que declarar a medias es peor que no declarar nada, y
-   lo que querés es declararlas todas.
+   lo que querés es declararlas todas. **Cada tarea, su propio archivo de test**: dos tareas
+   con el mismo es rojo, porque el segundo pisa al primero.
+   **Cada requisito del encargo se nombra con su clave, tal cual, en el título de alguna fila**
+   de la tabla de tareas: para «- `listar` — ver los avisos», una fila dice «Pantalla de avisos:
+   listar». Una clave que ninguna fila nombra es rojo.
 
 9. **El `**Estado:**` del archivo y la columna Estado de la fila dicen lo mismo.** El deductor
    de etapas lee la tabla y `estado.sh` lee el archivo: si discrepan, una tarea integrada se

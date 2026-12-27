@@ -11229,6 +11229,11 @@ class TestElArquitectoTieneSusReglasDeFormaDentroDelProyecto(unittest.TestCase):
             "el huérfano no se borra": "huérfano",
             "las piezas TNNa saltando letras tomadas": "saltando las letras",
             "quién más nombra el test renombrado": "apuntando al vacío",
+            "una pieza se vuelve a partir": "`TNNca`",
+            "un archivo de test por tarea": "su propio archivo de test",
+            "la clave de cada requisito en una fila": "Una clave que ninguna fila nombra es rojo",
+            "la capa que hay que usar": "`REQUERIDAS`",
+            "cómo se entrega lo que no es función": "ni función ni clase",
         }
         faltan = sorted(k for k, v in EXIGE.items() if v not in forma)
         self.assertEqual([], faltan,

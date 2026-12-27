@@ -628,7 +628,6 @@ elif isinstance(FORMA_TESTS, tuple):
                    f"corredor no se puede saber si los tests del plan son los que corre. Lo arregla "
                    f"scripts/declarar-corredor.sh, que lo verifica")
 elif FORMA_TESTS:
-    import fnmatch
     # Sólo el PRIMERO: es el único que declarar-corredor.sh verifica con muestras. Un test del
     # plan en un patrón sin muestra quedaba aceptado sin que nadie probara que corre (G2 de Qwen).
     _patrones = FORMA_TESTS["tests"].split()[:1]
@@ -665,10 +664,19 @@ if tests_plan:
             r = pathlib.PurePosixPath(ruta)
             ocupadas, propuestas = set(por_ruta), []
             for tid in sorted(ids)[1:]:
-                cand = r.with_name(f"{r.stem}_{tid.lower()}{r.suffix}")
-                k = 2
-                while str(cand) in ocupadas:
-                    cand = r.with_name(f"{r.stem}_{tid.lower()}_{k}{r.suffix}"); k += 1
+                # Antes del PRIMER punto o adelante de todo: `recetas.test.js` con el sello en el
+                # medio (`recetas.test_t02.js`) ya no es un test para el corredor, y la vuelta
+                # siguiente era un rojo por haber obedecido éste (2026-12-27, encargo en Node).
+                base, punto, resto = r.name.partition(".")
+                patron = FORMA_TESTS["tests"].split()[:1] if isinstance(FORMA_TESTS, dict) else []
+                def libre(k):
+                    sello = tid.lower() + (f"_{k}" if k > 1 else "")
+                    opciones = [r.with_name(f"{base}_{sello}{punto}{resto}"), r.with_name(f"{sello}_{r.name}")]
+                    return next((c for c in opciones if not patron or fnmatch.fnmatch(str(c), patron[0])),
+                                opciones[0])
+                k = 1
+                while str(cand := libre(k)) in ocupadas:
+                    k += 1
                 ocupadas.add(str(cand))
                 propuestas.append(f"«{cand}» para {tid}")
             errores.append(f"{' y '.join(sorted(ids))} declaran el mismo archivo de test "

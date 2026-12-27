@@ -240,11 +240,17 @@ corriendo() {  # <paso> → 0 si hay uno vivo
   [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
 }
 
+PERMISOS_DE_CORRIDA='{"external_directory":"deny"}'
+
 # El entorno de una corrida, igual para los dos pasos. La sonda de plataforma va prendida sólo
 # en ColabHive: es la que calienta y sincroniza contra esa plataforma.
 entorno_de_corrida() {
   local sonda=0; [ "$PROVEEDOR" = colabhive ] && sonda=1
   local sonda_nv=0; [ "$PROVEEDOR" = nvidia ] && sonda_nv=1
+  # Sin nadie delante, «preguntar» por una ruta de afuera es rechazarla Y cortar la sesión: un error de
+  # tipeo en una ruta dejó un plan en punto muerto en la vuelta 2 de 7. Con «deny» tampoco lee afuera,
+  # pero recibe el error y sigue. Medido el 2026-12-27 con el mismo pedido y los dos valores.
+  printf '%s\n' "OPENCODE_PERMISSION=${OPENCODE_PERMISSION:-$PERMISOS_DE_CORRIDA}"
   printf '%s\n' AUTONOMO_LOCAL=1 "SONDA_PLATAFORMA=${SONDA_PLATAFORMA:-$sonda}" "SONDA_NVIDIA=${SONDA_NVIDIA:-$sonda_nv}" "NVIDIA_CLAVE=$CLAVE_NVIDIA" "AGENTES=$AGENTES" \
     "MODELO=$GRANDE" ARQ_MOTOR=opencode "MODELO_ARQ=$GRANDE" "MODELO_ARQ_VUELTA=$GRANDE" \
     "ARQ_OPENCODE_CONFIG=$CONFIG" "OPENCODE_CONFIG=$CONFIG" "CONFIG_OC=$CONFIG" \

@@ -85,6 +85,36 @@ class TestElDefEnUnaListaEsUnaDeclaracion(unittest.TestCase):
         sal = self.coherencia("- `from src.otro.lado import guardar` — el almacén de avisos.")
         self.assertIn("importa `guardar` de `src.datos.avisos`", sal, sal)
 
+    def test_una_clase_en_lista_provee_el_simbolo(self):
+        sal = self.coherencia("- `class guardar:` — `def __init__(self, ruta: str)`.")
+        self.assertNotIn("importa `guardar`", sal, sal)
+        self.assertIn("✓", sal, sal)
+        self.assertIn("importa `guardar`", self.coherencia("- es de la class guardar que persiste."),
+                      "la palabra en prosa no declara nada")
+
+    def test_lo_que_una_tarea_entrega_no_lo_espera_de_la_que_viene_despues(self):
+        """Medido el 2026-12-27 (gastos): T04 vuelve sobre el archivo de T02 y depende de ella; el
+        rojo le pedía a T02 depender de T04. El par: si T02 NO lo declara, lo entrega sólo la otra."""
+        def orden(linea):
+            with tempfile.TemporaryDirectory() as d:
+                d = pathlib.Path(d)
+                subprocess.run(["git", "init", "-q", str(d)], check=True)
+                (d / "tareas").mkdir()
+                primera = PROVEE.format(linea=linea)
+                despues = (PROVEE.format(linea="- `def guardar(aviso)` — rechaza los repetidos.")
+                           .replace("# T01", "# T02").replace("**Depende de:** —", "**Depende de:** T01"))
+                (d / "tareas" / "T01-datos.md").write_text(primera)
+                (d / "tareas" / "T02-errores.md").write_text(despues)
+                (d / "PLAN.md").write_text(
+                    "# Plan\n\n| # | Tarea | Depende de | Archivos | Estado |\n|---|---|---|---|---|\n"
+                    "| T01 | Datos | — | `src/datos/avisos.py` | pendiente |\n"
+                    "| T02 | Errores | T01 | `src/datos/avisos.py` | pendiente |\n")
+                r = subprocess.run([sys.executable, "-I", str(COHERENCIA)], cwd=d, capture_output=True, text=True,
+                                   env={"PATH": "/usr/bin:/bin", "PROYECTO": "."}, timeout=60)
+                return r.stdout + r.stderr
+        self.assertNotIn("orden:", orden("- `def guardar(aviso)` — guarda el aviso."))
+        self.assertIn("orden: T01 importa `guardar`", orden("- guarda, sin decir con qué función."))
+
     def test_el_rojo_dice_quien_lo_escribe_y_como_declararlo(self):
         sal = self.coherencia("- guarda el aviso en disco, sin decir con qué función.")
         self.assertIn("Ese archivo lo escribe T01: declaralo en su `## Contrato`", sal, sal)

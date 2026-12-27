@@ -289,6 +289,16 @@ class TestLaPuertaConColabHive(unittest.TestCase):
         self.assertNotIn(self.CLAVE, r.stdout + r.stderr, "la clave no se muestra")
         self.assertFalse((self.dir / ".metodo" / "planificar.pid").exists(), "en seco no se lanza")
 
+    def test_una_corrida_niega_lo_de_afuera_sin_cortar_la_sesion(self):
+        """Medido el 2026-12-27: con «ask», una ruta mal tipeada mataba la sesión del arquitecto y el
+        plan quedaba en punto muerto; con «deny» el modelo recibe el error y sigue. Lo que la persona
+        haya fijado en su entorno manda."""
+        (self.dir / "OBJETIVO.md").write_text("# x\n")
+        r = correr(["planificar"], self.dir, METODO_SECO="1", **self.env)
+        self.assertIn('OPENCODE_PERMISSION={"external_directory":"deny"}\n', r.stdout)
+        r = correr(["planificar"], self.dir, METODO_SECO="1", **{**self.env, "OPENCODE_PERMISSION": '{"bash":"deny"}'})
+        self.assertIn('OPENCODE_PERMISSION={"bash":"deny"}\n', r.stdout)
+
     def test_el_par_nvidia_no_calienta_ni_prende_la_sonda(self):
         (self.dir / "OBJETIVO.md").write_text("# x\n")
         clave = pathlib.Path(self.tmp.name) / "nv"; clave.write_text("x")

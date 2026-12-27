@@ -810,6 +810,11 @@ def main():
             for m in re.finditer(r"(?:^|[\s`])(?:async\s+)?def\s+([a-z_][a-z0-9_]*)\s*\(",
                                  bloque, re.M):
                 provee.setdefault(m.group(1), []).append(tid)
+            # Y la clase, con sus dos puntos o su paréntesis para que la prosa no se cuele. Medido el
+            # 2026-12-27: «- `class Miembro:` — …» en la tarea que la escribe, y siete vueltas de «no
+            # lo declara el contrato de ninguna tarea».
+            for m in re.finditer(r"(?:^|[\s`])class\s+([A-Za-z_]\w*)\s*[(:]", bloque, re.M):
+                provee.setdefault(m.group(1), []).append(tid)
             for m in re.finditer(r"^\s*([a-z_][a-z0-9_]*)\s*#.*APIRouter", bloque, re.M):
                 provee.setdefault(m.group(1), []).append(tid)
 
@@ -1030,6 +1035,11 @@ def main():
                                for m in mios)
                 return any(la_carpeta_puede_ser_el_modulo(modulo, c) for c in carpetas)
 
+            # Lo que esta misma tarea entrega en su archivo no lo espera de nadie. Medido el
+            # 2026-12-27: T04 volvía sobre el archivo de T02 y dependía de ella; el rojo le pedía a
+            # T02 depender de T04, o sea un ciclo.
+            if tid in provee.get(simbolo, []) and provee_en_ese_modulo(tid):
+                continue
             proveedores = [p for p in provee.get(simbolo, [])
                            if p != tid and pendiente.get(p, False)
                            and provee_en_ese_modulo(p)]
