@@ -391,12 +391,30 @@ vuelta_cambio_el_oraculo() {
   git -C "$dir" diff HEAD -- "$enun" 2>/dev/null | grep -qE '^[+]- Sobra:'
 }
 
-# ¿La sesión del arquitecto entregó? <dir del proyecto> <test> <grupo> <enunciado, relativo>
-# Fuera de la vuelta, que el test declare el grupo. En la vuelta, con el test ya en el tronco,
-# además que haya cambiado el oráculo.
+# ¿Está en el árbol la implementación de referencia? <dir del proyecto> <test> <rutas de la tarea>
+# Las rutas van una por línea; sin rutas no hay con qué contestar y no se acusa.
+#
+# El pedido decía «es sólo para validarte: no se entrega», y el arquitecto obedecía: la escribía,
+# probaba con ella y la borraba. Sin referencia no hay contra qué validar el test. Tres intentos
+# en dos proyectos el 2026-12-27; gastos frenó ahí, y con un motivo ajeno («importa paquetes que
+# los requirements no declaran: src»), porque sin ella tampoco existe `src/`.
+hay_referencia() {
+  local dir="$1" test="$2" rutas="$3" f
+  [ -n "$rutas" ] || return 0
+  while IFS= read -r f; do
+    [ -n "$f" ] && [ "$f" != "$test" ] && [ -e "$dir/$f" ] || continue
+    [ -n "$(git -C "$dir" status --porcelain --untracked-files=all -- "$f" 2>/dev/null | grep -v '^.\{0,1\}D')" ] && return 0
+  done <<< "$rutas"
+  return 1
+}
+
+# ¿La sesión del arquitecto entregó? <dir del proyecto> <test> <grupo> <enunciado, relativo> <rutas>
+# Que el test declare el grupo y que haya dejado la referencia. En la vuelta, con el test ya en
+# el tronco, además que haya cambiado el oráculo.
 arquitecto_entrego() {
   local dir="$1" test="$2" grupo="$3" enun="$4"
   declara_grupo "$dir" "$dir/$test" "$grupo" || return 1
+  hay_referencia "$dir" "$test" "${5:-}" || return 1
   [ "${VUELTA:-0}" = 1 ] || return 0
   git -C "$dir" cat-file -e "HEAD:./$test" 2>/dev/null || return 0
   vuelta_cambio_el_oraculo "$dir" "$test" "$enun"
@@ -710,7 +728,7 @@ for id in "$@"; do
       PEDIDO_DEL_AGENTE="${PEDIDO_VUELTA}${MOTIVO_TESTS:+Un intento anterior tuyo falló la validación así: $MOTIVO_TESTS. ${DETALLE_TESTS:+El chequeo dijo exactamente esto: $(printf '%s' "$DETALLE_TESTS" | head -45 | cut -c1-200 | tr '\n' ' ') }No repitas ese camino. }Sos el arquitecto. Escribí los TESTS DE ACEPTACIÓN de la tarea $id (\`$ENUNCIADO_WT\`) antes de que exista su implementación: esta corrida es la que CREA los tests, y otro agente, un modelo chico, va a implementar contra tus tests sin poder cambiarlos.
 1. Leé el enunciado entero, AGENTS.md, el código y los tests. Si el enunciado deja algo ambiguo que un implementador podría resolver de dos formas, DECIDILO: agregá al final de \`$ENUNCIADO_WT\` una sección «## Decisiones del arquitecto» con cada decisión en una línea, y testeala. No cambies el texto que ya tiene el enunciado: sólo agregás al final. No repitas ahí cabeceras del enunciado (\`# T…\`, \`**Estado:**\`, \`**Depende de:**\`, \`**Archivos que podés tocar:**\`, \`## Tests\`). Una decisión precisa el contrato, no lo recorta: nada de «fuera de alcance» ni «no se verifica en esta tarea». No dejes requisitos sin verificar por ambiguos.
 2. Escribí $ruta con el agrupador $clase ($(como_se_declara "$BASE" "$clase")). Verificá cada ítem del contrato y de tus decisiones; cada test cita en su docstring el ítem. No exijas nada que ni el enunciado ni tus decisiones fijen (nombres internos, atributos, textos no dados). Tests sin cuelgues: timeouts y cierre de servidores. Tu test tiene que FALLAR con el código de hoy.${ORACULO_ESTADOS_TXT}
-3. Escribí una implementación de referencia en $ARCHIVOS_TAREA que pase tus tests. Es sólo para validarte: no se entrega. No toques otros archivos.
+3. Escribí una implementación de referencia en $ARCHIVOS_TAREA que pase tus tests y DEJALA ESCRITA al terminar: el método corre tus tests contra ella para aceptarlos, y después la descarta él. Si la borrás, tus tests se rechazan. No toques otros archivos.
 4. Si un test de una tarea ANTERIOR contradice este enunciado (fija algo que esta tarea cambia a propósito), corregí ese assert en su archivo, sin borrar métodos, y anotá en tus decisiones el archivo y por qué. Nunca para tapar un bug de tu referencia. El implementador va a seguir tus DECISIONES, no tu referencia: un assert viejo que exige una estructura que tus decisiones reemplazan también es obsoleto aunque tu referencia lo cumpla, así que corregilo igual.
 5. Corré 'bash scripts/correr-suite.sh $ruta::$clase' y 'bash scripts/correr-suite.sh'. Los tests de otras tareas de esta etapa pueden estar rojos porque su implementación todavía no existe; lo que no puede aparecer con tu referencia es una falla NUEVA.
 No leas nada fuera de este directorio, y tampoco escribas fuera: OpenCode rechaza ese permiso y tu sesión termina sin entregar. Para probar algo, usá tu referencia y la suite del paso 5. Escribí $ruta temprano —una primera versión apenas entendiste el contrato— y mejorala después: una sesión que se corta antes de escribir no entrega nada.${ITEMS_C:+
@@ -739,13 +757,19 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
         # tiene leído lo que necesita. No con un IMPOSIBLE declarado, ni después de un corte.
         seguir=0
         _enun_rel="tareas/${archivo##*/}"
+        _rutas_ref="$(printf '%s\n' "$ARCHIVOS_TAREA" | rutas_de_la_lista)"
         while [ "$rc_arq" = 0 ] && [ "$seguir" -lt "${SEGUIMIENTOS_ARQ:-2}" ] \
-              && ! arquitecto_entrego "$wt/$PROYECTO" "$ruta" "$clase" "$_enun_rel" \
+              && ! arquitecto_entrego "$wt/$PROYECTO" "$ruta" "$clase" "$_enun_rel" "$_rutas_ref" \
               && ! grep -qE '^ *IMPOSIBLE:' "$log" 2>/dev/null; do
           seguir=$((seguir+1))
-          if [ "$VUELTA" = 1 ] && declara_grupo "$wt/$PROYECTO" "$wt/$PROYECTO/$ruta" "$clase"; then
+          if [ "$VUELTA" = 1 ] && declara_grupo "$wt/$PROYECTO" "$wt/$PROYECTO/$ruta" "$clase" \
+             && ! vuelta_cambio_el_oraculo "$wt/$PROYECTO" "$ruta" "$_enun_rel"; then
             echo "  ↻ seguimiento $seguir: la sesión terminó sin cambiar $ruta ni anotar «- Sobra:»; sigue la MISMA sesión"
-            _sigue="Seguí con la vuelta de la tarea $id: tu sesión terminó sin cambiar $ruta y sin agregar ninguna línea «- Sobra:» en «## Decisiones del arquitecto» de $_enun_rel, así que los mutantes siguen vivos. No vuelvas a leer lo que ya leíste. AHORA, por cada línea viva del pedido: agregá en $ruta la aserción que la verifica (con la herramienta edit), o anotá «- Sobra: <archivo>:<línea> \`<la sentencia>\` — <por qué el contrato no la pide>» al final de $_enun_rel. Después corré la suite como dice el pedido."
+            _sigue="Seguí con la vuelta de la tarea $id: tu sesión terminó sin cambiar $ruta y sin agregar ninguna línea «- Sobra:» en «## Decisiones del arquitecto» de $_enun_rel, así que los mutantes siguen vivos. No vuelvas a leer lo que ya leíste. AHORA, por cada línea viva del pedido: agregá en $ruta la aserción que la verifica (con la herramienta edit), o anotá «- Sobra: <archivo>:<línea> \`<la sentencia>\` — <por qué el contrato no la pide>» al final de $_enun_rel. Dejá también escrita tu implementación de referencia en $ARCHIVOS_TAREA: el método valida con ella y la descarta después. Al final corré la suite como dice el pedido."
+          elif declara_grupo "$wt/$PROYECTO" "$wt/$PROYECTO/$ruta" "$clase" \
+             && ! hay_referencia "$wt/$PROYECTO" "$ruta" "$_rutas_ref"; then
+            echo "  ↻ seguimiento $seguir: la sesión terminó sin dejar la implementación de referencia; sigue la MISMA sesión"
+            _sigue="Seguí con la tarea $id: tu test está, pero falta tu implementación de referencia en $ARCHIVOS_TAREA. El método corre tus tests contra ella para aceptarlos y después la descarta él: tiene que quedar escrita cuando termines. Escribila AHORA con la herramienta write (si la borraste, volvé a escribirla), corré la suite como dice el pedido y NO la borres."
           else
             echo "  ↻ seguimiento $seguir: la sesión terminó sin escribir $ruta; sigue la MISMA sesión"
             _sigue="Seguí con la tarea $id: tu sesión terminó y $ruta todavía no existe o no declara $clase. No vuelvas a leer lo que ya leíste. Escribilo AHORA con la herramienta write (una primera versión que verifique el contrato), después la referencia, y corré la suite como dice el pedido."
@@ -876,6 +900,15 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
   RUTAS_OK="$(sed -n 's/^\*\*Archivos que podés tocar:\*\* *//p' "tareas/$(basename "$archivo")" \
               | rutas_de_la_lista)"
   PERMITIDOS="$(echo "$RUTAS_OK" | grep . | sed 's#[.]#\\.#g; s#/$#/.*#; s#^#^#; s#$#$#' | tr '\n' '|' | sed 's/|$//')"
+  # Un `__init__.py` nuevo y vacío que la tarea no declara no es una entrega ni un HUECO del plan:
+  # es costumbre. Se saca antes de validar, así el test se prueba en las condiciones en que lo va
+  # a recibir el ejecutor. Si de verdad hiciera falta, la suite lo dice en rojo. Rechazó un
+  # intento en turnos y otro en gastos (2026-12-27). Con contenido, se juzga como cualquier otro.
+  git ls-files --others --exclude-standard | grep -E '(^|/)__init__\.py$' | while IFS= read -r _f; do
+    [ -n "$PERMITIDOS" ] && printf '%s\n' "$_f" | grep -qE "$PERMITIDOS" && continue
+    grep -q '[^[:space:]]' "$_f" && continue
+    rm -f "./$_f"; echo "  · saqué $_f: vacío y no declarado, el test se valida sin él"
+  done
   # Lo que el agente tocó = lo que difiere ahora MENOS lo que ya difería antes de que corra.
   TOCADOS="$( { git diff --name-only --relative HEAD 2>/dev/null; git ls-files --others --exclude-standard; } \
               | sort -u | comm -23 - "$wt/.sucio-antes" 2>/dev/null \
@@ -1104,6 +1137,11 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
   # y el método lo informó como «el test no pasa ni con la implementación del propio agente»,
   # que manda a mirar el test en vez del contrato.
   paso imports
+  # Sin la referencia no existe ni el paquete que el test importa: ese motivo va primero.
+  if [ "$fallos" -eq 0 ] && ! hay_referencia "$PWD" "$ruta" "$RUTAS_OK"; then
+    malo "no escribió implementación: sin ella no se puede validar el test" \
+         "Falta la referencia en $(echo $RUTAS_OK): tiene que quedar escrita al terminar, el método la descarta después."
+  fi
   if [ "$fallos" -eq 0 ] && [ -f "$AQUI/_imports.py" ]; then
     PY_TOCADOS="$(echo "$TOCADOS" | grep -E '\.py$' | tr '\n' ' ')"
     if [ -n "$PY_TOCADOS" ]; then

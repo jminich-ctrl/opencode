@@ -105,6 +105,10 @@ case "$CASO" in
          awk -v d="$dec" '{ print } /^- Del plan:/ { print d }' "$enun" > "$enun.n" && mv "$enun.n" "$enun" ;;
   en_la_raiz) mv tests/test_s1.py test_s1.py ;;
   sobra) printf -- '- Sobra: src/servicios/s1.py:5 — el contrato no pide dividir.\n' >> "$enun" ;;
+  borra_ref) rm -f src/servicios/s1.py ;;
+  borra_ref_paquete) rm -f src/servicios/s1.py; sed -i.bak 's/^import unittest/import unittest, paquete_que_no_esta/' tests/test_s1.py; rm -f tests/test_s1.py.bak ;;
+  init_vacio) mkdir -p src/extra; : > src/extra/__init__.py ;;
+  init_lleno) mkdir -p src/extra; echo 'X = 1' > src/extra/__init__.py ;;
   nota) printf -- '- Mutantes resueltos: src/servicios/s1.py:5 ya queda cubierta.\n' >> "$enun" ;;
   cuelga) printf 'import time, unittest\ntry:\n    from src.servicios.s1 import calcular1\nexcept ImportError:\n    time.sleep(600)\n\n\nclass TestS1(unittest.TestCase):\n    def test_calcular1(self):\n        self.assertEqual(calcular1(), 10)\n' > tests/test_s1.py ;;
   rompe_y_base) sed -i.bak 's/assertEqual(leer1(), 1)/assertEqual(leer1(), 2)/' tests/test_viejo.py; rm -f tests/test_viejo.py.bak
@@ -231,6 +235,46 @@ exit 0
         r, salida = self.correr(CASO="valido", ARQ_MOTOR="opencode", SEGUIMIENTOS_ARQ=0)
         self.assertNotIn("aceptado y copiado", salida)
         self.assertNotIn("run --continue", self.opencode.read_text())
+
+    # Los arquitectos de turnos T03 y gastos T04a (2026-12-27): prueban con su referencia y la borran.
+    OPENCODE_BORRA_LA_REFERENCIA = r'''#!/usr/bin/env bash
+echo "$*" >> "$OPENCODE_LLAMADO"
+[ "$1" = agent ] && exit 0
+if [ "$1" = run ] && [ "$2" = "--continue" ]; then
+  CASO=valido exec bash "$CLAUDE_FALSO" -p "${@: -1}"
+fi
+[ "$1" = run ] && CASO=borra_ref exec bash "$CLAUDE_FALSO" -p "${@: -1}"
+exit 0
+'''
+
+    def test_la_referencia_borrada_se_pide_en_la_misma_sesion(self):
+        (self.bin / "opencode").write_text(self.OPENCODE_BORRA_LA_REFERENCIA)
+        r, salida = self.correr(CASO="valido")
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        llamadas = [l for l in self.opencode.read_text().splitlines() if l.startswith("run --continue")]
+        self.assertEqual(1, len(llamadas), llamadas)
+        self.assertIn("falta tu implementación de referencia en src/servicios/s1.py", llamadas[0])
+
+    def test_sin_referencia_el_motivo_es_ese_y_no_los_imports(self):
+        r, salida = self.correr(CASO="borra_ref_paquete", SEGUIMIENTOS_ARQ=0)
+        self.assertRechazado(salida, "no escribió implementación")
+        self.assertNotIn("importa paquetes", salida)
+
+    def test_el_pedido_no_le_dice_que_la_referencia_no_se_entrega(self):
+        self.correr(CASO="valido")
+        pedido = self.args.read_text()
+        self.assertIn("DEJALA ESCRITA al terminar", pedido)
+        self.assertNotIn("no se entrega", pedido)
+
+    def test_un_init_vacio_de_mas_no_rechaza_y_no_llega_al_tronco(self):
+        r, salida = self.correr(CASO="init_vacio")
+        self.assertIn("aceptado y copiado", salida, salida[-2500:])
+        self.assertIn("saqué src/extra/__init__.py", salida)
+        self.assertNotEqual(0, self.tronco("src/extra/__init__.py").returncode)
+
+    def test_un_init_con_codigo_fuera_del_alcance_se_rechaza(self):
+        r, salida = self.correr(CASO="init_lleno")
+        self.assertRechazado(salida, "tocó archivos que no le corresponden")
 
     # El arquitecto real de T04 (2026-12-24): escribe el test y la referencia, la suite le da
     # OK, y se queda verificando por su cuenta hasta que lo corta el límite total.

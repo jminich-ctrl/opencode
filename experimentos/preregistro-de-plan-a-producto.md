@@ -157,4 +157,24 @@ Un arreglo más que salió de turnos (8410156): el cruce del contrato rechazó u
 **Carga de la máquina:** durante recetas corrió otro programa del usuario (carga 17 a 31 en 8 núcleos). No cambió ningún veredicto de recetas; los
 topes de tiempo no llegaron a cortar.
 
-**gastos:** pendiente (lanzado 16:25).
+**gastos: no entregado.** 16:24 a 16:56, 32 min. Frenó escribiendo los tests de T04a, en la etapa 1 de 5; T01 tenía los suyos aceptados y ninguna tarea llegó
+al ejecutor. El producto no existe: no hay nada que juzgar.
+
+Causa: **el método**. El pedido al arquitecto dice que su implementación de referencia «es sólo para validarte: no se entrega», y dos veces seguidas la
+escribió, probó con ella (12 tests en verde) y la borró, citando esa frase. El método la necesita para validar los tests. Además informó otro motivo,
+«importa paquetes que los requirements no declaran: src», porque sin ella no existe `src/`: el reintento no podía saber qué corregir. El primer rechazo
+había sido por crear dos `__init__.py`. Las dos cosas ya habían pasado en turnos T03.
+
+## Cierre
+
+**0 de 3 entregados, y los tres frenaron por el método.** Ninguno por el plan ni por falta de capacidad del modelo, y ninguno por la plataforma. No hubo verdes falsos de
+producto, porque no hubo producto terminado: esta medición no dice nada de la calidad de lo que el método entregaría.
+
+| proyecto | dónde frenó | causa |
+|---|---|---|
+| turnos | T03 de 4, ejecutor | gate huérfano que mutaba lo juzgado; mutación que el ejecutor no llega a ver |
+| recetas | T01 de 4, ejecutor | dos lectores de la misma línea que no coinciden |
+| gastos | T04a de 9, arquitecto | instrucción que pide borrar lo que después se exige |
+
+La etapa que preocupaba (planes que no salían) está resuelta para estos tres; lo que sigue son defectos de la ejecución que ningún test
+del método había visto, porque los tests usan agentes falsos que hacen lo que el autor del test esperaba.
