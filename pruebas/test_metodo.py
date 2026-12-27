@@ -540,11 +540,14 @@ class TestGate(CasoBase):
                         motivo="no corrió ningún test")
 
     def test_sin_alcance_declarado_da_rojo(self):
-        """Decía 'sin límite de alcance declarado' y seguía en verde."""
-        self.p.implementar()
+        """Decía 'sin límite de alcance declarado' y seguía en verde.
+
+        El enunciado sin el campo va commiteado: lo escribe el plan, y el gate lo lee de la base."""
         t = self.p.dir / "tareas" / "T01-cosa.md"
         t.write_text(t.read_text().replace("**Archivos que podés tocar:** src/cosa.py",
                                            "**Archivos que podés tocar:**"))
+        self.p.git("add -A"); self.p.git('commit -qm "enunciado sin alcance"')
+        self.p.implementar()
         self.assertRojo(self.p.gate("T01"), "la tarea no declara alcance",
                         motivo="no declara")
 

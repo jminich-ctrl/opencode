@@ -14,7 +14,7 @@ class TestGateRutasConEspacios(unittest.TestCase):
         self.addCleanup(self.p.tirar)
 
     def test_declarar_una_ruta_con_espacios_es_rojo_y_no_un_alcance_ancho(self):
-        self.p.escribir_tarea("T01", "src/mi modulo.py")
+        self.p.declarar("src/mi modulo.py")     # commiteado, como lo deja el plan
         (self.p.dir / "src" / "ajeno.py").write_text("X = 1\n")
         r = self.p.gate("T01")
         self.assertNotEqual(0, r.returncode, r.stdout)
