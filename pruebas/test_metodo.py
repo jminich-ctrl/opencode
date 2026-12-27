@@ -8114,6 +8114,19 @@ class TestValidarPlan(CasoBase):
         p.write_text(p.read_text() + "\nContrato: `Promise<void>` y `<any>`\n")
         self.assertVerde(self.validar(), "los genéricos no son plantillas sin completar")
 
+    def test_una_etiqueta_html_sin_comillas_da_rojo_y_el_rojo_dice_como_escribirla(self):
+        """El rojo tiene que traer su salida, y la salida tiene que andar: con comillas, verde."""
+        for ruta in (self.p.dir / "PLAN.md", self.p.dir / "tareas" / "T01-cosa.md"):
+            with self.subTest(archivo=ruta.name):
+                antes = ruta.read_text()
+                ruta.write_text(antes + '\nLa página lleva <title> y <meta charset="utf-8">.\n')
+                r = self.validar()
+                self.assertRojo(r, "etiquetas sueltas", motivo="plantillas sin completar")
+                self.assertIn("comillas invertidas: `<title>`", r.stdout + r.stderr)
+                ruta.write_text(antes + '\nLa página lleva `<title>` y `<meta charset="utf-8">`.\n')
+                self.assertVerde(self.validar(), "entre comillas es texto literal")
+                ruta.write_text(antes)
+
 
     def test_un_enunciado_que_declara_un_HUECO_da_rojo(self):
         """El defecto que costó un día entero. El 2026-10-24, T05c de clasificados tenía en su
@@ -29607,6 +29620,59 @@ class TestUnaTareaNoPuedeContradecirLaArquitecturaQueElProyectoDeclara(unittest.
         r = self.correr(d)
         self.assertNotIn(self.ROJO, r.stdout, f"declaró su servicio:\n{r.stdout}")
         self.assertEqual(0, r.returncode, f"no debería haber ningún rojo:\n{r.stdout}")
+
+    DOS_CAPAS = 'REQUERIDAS = [("servicios", "datos"), ("rutas", "servicios")]'
+
+    def test_un_servicio_que_parte_de_otro_servicio_llega_a_datos_a_traves_de_el(self):
+        """El par discriminante: la misma tarea, y sólo cambia si el servicio del que parte usa
+        datos. El motor juzga el código por ese mismo cierre; el plan no puede pedir más."""
+        for llega in (True, False):
+            with self.subTest(llega=llega):
+                d = self.proyecto(requeridas=self.DOS_CAPAS)
+                self.tarea(d, "T01", "app/datos/gastos.py", "def leer(): ...\n")
+                self.tarea(d, "T02", "app/servicios/saldos.py",
+                           ("from app.datos.gastos import leer\n" if llega else "import json\n")
+                           + "def saldos(): ...\n", depende="T01")
+                self.tarea(d, "T03", "app/servicios/liquidar.py",
+                           "from app.servicios.saldos import saldos\ndef liquidar(): ...\n",
+                           depende="T02")
+                r = self.correr(d)
+                acusadas = [l for l in r.stdout.splitlines() if self.ROJO in l]
+                self.assertEqual(not llega, any("T03" in l for l in acusadas), r.stdout)
+
+    def test_la_que_sigue_un_archivo_hereda_lo_que_ese_archivo_ya_usa(self):
+        """T03 completa el archivo de T02. Si depende de ella, el servicio ya está importado; si
+        no declara la dependencia, nadie le prometió que el archivo exista."""
+        for depende in ("T02", "—"):
+            with self.subTest(depende=depende):
+                d = self.proyecto()
+                self.tarea(d, "T01", "app/servicios/fav.py", "def listar(): ...\n")
+                self.tarea(d, "T02", "app/rutas/cli.py",
+                           "from app.servicios.fav import listar\ndef main(): ...\n", depende="T01")
+                self.tarea(d, "T03", "app/rutas/cli.py",
+                           "import sys\ndef validar(): ...\n", depende=depende)
+                r = self.correr(d)
+                acusadas = [l for l in r.stdout.splitlines() if self.ROJO in l]
+                self.assertEqual(depende == "—", any("T03" in l for l in acusadas), r.stdout)
+
+    def test_lo_que_ya_esta_en_el_tronco_se_lee_del_codigo(self):
+        for cuerpo, rojo in (("from app.datos import gastos\n", False), ("import json\n", True)):
+            with self.subTest(cuerpo=cuerpo):
+                d = self.proyecto(requeridas=self.DOS_CAPAS)
+                (d / "app" / "servicios").mkdir(parents=True)
+                (d / "app" / "servicios" / "saldos.py").write_text(cuerpo + "def saldos(): ...\n")
+                self.tarea(d, "T03", "app/servicios/liquidar.py",
+                           "from app.servicios.saldos import saldos\ndef liquidar(): ...\n")
+                r = self.correr(d)
+                self.assertEqual(rojo, self.ROJO in r.stdout, r.stdout)
+
+    def test_saltarse_la_capa_sigue_siendo_rojo(self):
+        d = self.proyecto(requeridas=self.DOS_CAPAS)
+        self.tarea(d, "T01", "app/datos/gastos.py", "def leer(): ...\n")
+        self.tarea(d, "T02", "app/rutas/cli.py",
+                   "from app.datos.gastos import leer\ndef main(): ...\n", depende="T01")
+        r = self.correr(d)
+        self.assertIn(self.ROJO, r.stdout, f"la ruta habla con datos sin pasar por servicios:\n{r.stdout}")
 
     def test_brazo_nulo_una_tarea_que_no_declara_NINGUN_import_no_es_rojo(self):
         """El discriminador que decide si el chequeo sirve o es ruido. Sin esta restricción

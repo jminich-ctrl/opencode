@@ -43,6 +43,7 @@ bien y falló en cuatro de estas reglas, las cuatro por no tenerlas.
    **Si tu archivo está en una capa que tiene que usar otra, el contrato trae el import exacto
    de esa otra.** Los pares están en `REQUERIDAS` de `scripts/_arquitectura.py`: con
    `("rutas", "servicios")`, la tarea de `src/rutas/x.py` nombra un `from src.servicios… import …`.
+   También vale llegar a través de otro módulo: un servicio que parte de otro servicio importa ése.
 
 7. **La línea del test, exacta** (con esas comillas invertidas y sin barras):
 

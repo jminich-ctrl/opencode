@@ -900,17 +900,24 @@ def placeholders(cuerpo):
     limpio = re.sub(r"`[^`\n]*`", "", limpio)
     return set(re.findall(r"<[a-záéíóúñ][^<>\n]{2,40}>", limpio))
 
+# Un `<title>` que la tarea pide de verdad no se distingue de un marcador por su forma: el rojo
+# dice la salida. Medido el 2026-12-27: cuatro etiquetas de un contrato web, dos vueltas seguidas.
+COMO_SE_ESCRIBE = ("completalas; lo que sea texto literal —una etiqueta HTML— va entre comillas "
+                   "invertidas: `<title>`")
+
 # La línea de firma de G0 tiene <quién> y <fecha> a propósito: los completa la persona
 # que aprueba, no el planificador. Su ausencia ya la cubre el aviso de «borrador».
 texto_sin_firma = re.sub(r"^\*\*Estado del gate G0:\*\*.*$", "", texto, flags=re.M)
 p = placeholders(texto_sin_firma)
 if p:
-    errores.append(f"{PLAN.name} tiene plantillas sin completar: {', '.join(sorted(p))}")
+    errores.append(f"{PLAN.name} tiene plantillas sin completar: {', '.join(sorted(p))}. "
+                   f"{COMO_SE_ESCRIBE}")
 for tid in sorted(set(tareas) & set(en_disco)):
     f = en_disco[tid][0]
     p = placeholders(f.read_text())
     if p:
-        errores.append(f"{f.name} tiene plantillas sin completar: {', '.join(sorted(p))}")
+        errores.append(f"{f.name} tiene plantillas sin completar: {', '.join(sorted(p))}. "
+                       f"{COMO_SE_ESCRIBE}")
 
 # ── Trabajo de código delegado en una persona
 # Medido en la tanda 9 (ola 1, UU) y en el banco de arquitectos: el arquitecto aceptó la

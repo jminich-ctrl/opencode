@@ -752,6 +752,58 @@ def duenios_del_archivo(textos: dict, ruta: str):
     return encontrados
 
 
+def modulos_que_alcanza(base: pathlib.Path, textos: dict, tid: str) -> set:
+    """Los módulos que la tarea usa, directos o a través de lo que importa.
+
+    Es el cierre con el que el motor de arquitectura juzga el código («pasar por una capa
+    intermedia cuenta como usarla»), leído de los enunciados. Mirar sólo los imports directos era
+    más estricto que ese juez: el 2026-12-27 acusó tres vueltas a un servicio que parte de otro
+    servicio, y el arquitecto lo resolvió mudando el cálculo a la capa de datos.
+
+    Se sigue por la tarea que escribe cada módulo; por la que ya escribió ESTE archivo, si se
+    depende de ella; y por el código, si el módulo está en el tronco y no lo escribe nadie."""
+    alcanzados, vistas, pila = set(), {tid}, [tid]
+    m = RE_TOCAR.search(textos[tid])
+    depende = re.search(r"^\*\*Depende de:\*\*(.*)$", textos[tid], re.M)
+    previas = set(re.findall(r"\bT\d+[a-z]*\b", depende.group(1))) if depende else set()
+    for ruta in (re.findall(r"[A-Za-z0-9_./-]+\.py", m.group(1)) if m else []):
+        for otra, _ in duenios_del_archivo(textos, ruta):
+            if otra in previas and otra not in vistas:
+                vistas.add(otra)
+                pila.append(otra)
+    while pila:
+        for modulo, _ in imports_del_contrato(textos[pila.pop()]):
+            if modulo in alcanzados:
+                continue
+            alcanzados.add(modulo)
+            duenios = duenios_del_archivo(textos, modulo.replace(".", "/") + ".py")
+            for otra, _ in duenios:
+                if otra not in vistas:
+                    vistas.add(otra)
+                    pila.append(otra)
+            if not duenios:
+                for ruta in candidatos_del_modulo(base, modulo):
+                    if ruta.is_file():
+                        alcanzados |= imports_del_archivo(ruta)
+                        break
+    return alcanzados
+
+
+def imports_del_archivo(ruta: pathlib.Path) -> set:
+    """Los módulos que importa un archivo del tronco; vacío si no se puede leer."""
+    try:
+        arbol = ast.parse(ruta.read_text())
+    except (OSError, SyntaxError, UnicodeDecodeError):
+        return set()
+    salida = set()
+    for nodo in ast.walk(arbol):
+        if isinstance(nodo, ast.ImportFrom):
+            salida |= {f"{nodo.module or ''}.{a.name}".strip(".") for a in nodo.names}
+        elif isinstance(nodo, ast.Import):
+            salida |= {a.name for a in nodo.names}
+    return salida
+
+
 def main():
     base = pathlib.Path(os.environ.get("PROYECTO", "."))
     # Los terceros se leen de los manifiestos DEL PROYECTO, una vez. Ver
@@ -901,7 +953,7 @@ def main():
     #
     # Lo que lo hace falsable y no una corazonada: la tarea declara su capa (sus archivos) y
     # declara sus imports (su contrato). Si su capa exige usar otra capa y sus imports no
-    # nombran NINGÚN módulo de esa capa, las dos declaraciones de la misma tarea se
+    # llegan a NINGÚN módulo de esa capa, ni a través de otro, las dos declaraciones de la misma tarea se
     # contradicen. No hay que adivinar qué quiso decir.
     #
     # Sólo habla de tareas que SÍ declaran imports. La versión sin esa restricción marcó 12
@@ -938,7 +990,7 @@ def main():
             exige = sorted({d for c in mis for d in exige_de.get(c, set())} - mis)
             if not exige:
                 continue
-            partes = {p for mo, _ in imps for p in mo.split(".")}
+            partes = {p for mo in modulos_que_alcanza(base, textos, tid) for p in mo.split(".")}
             falta = [d for d in exige if d not in partes]
             if falta:
                 rojos.append((tid, (
@@ -949,7 +1001,7 @@ def main():
                     f"declaraciones de esta misma tarea se contradicen: el agente no tiene de "
                     f"dónde sacar la lógica, así que la va a inventar en la capa equivocada y "
                     f"el paso 5 del gate se lo va a rechazar. Declará en el contrato el import "
-                    f"exacto de lo que consume")))
+                    f"exacto de lo que consume: vale el de un módulo que ya llega a esa capa")))
 
     # ── ROJO: un import del contrato que nadie provee ────────────────────────────────
     for tid, texto in sorted(textos.items()):

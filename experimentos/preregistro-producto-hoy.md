@@ -89,6 +89,20 @@ plan, juzgado de nuevo sin tocarlo, da un solo rojo y es verdadero: tres tareas 
 **Antes del segundo y último relanzamiento**, tres planes de otros encargos (regla escrita antes en
 `producto-hoy-20261227/planes/regla.md`): se relanza cuando ninguno termina rojo por un rojo falso.
 
+- **Ronda 1** (`7c8c0ae`): recetas verde; gastos rojo por un falso (un orden que era un ciclo); turnos murió por una
+  ruta mal tipeada. Cinco arreglos en `a94e18b`.
+- **Ronda 2** (`a94e18b`): ningún plan. Los lancé de a tres y NVIDIA cortó por exceso de pedidos; el método cobraba
+  el corte como intento. Arreglo en `a0c769d`. Cuenta como gastada.
+- **Ronda 3** (`2dae69d`, de a uno): los tres verdes, con 5 objeciones respondidas cada uno, las 15 aceptadas. Se cumple
+  la regla. gastos 66 min (32 de ellos esperando a dos objetores que no contestaron), recetas 47, turnos 64.
+
+Que terminen verdes no quiere decir que no hubo rojos falsos: gastos cargó uno tres vueltas seguidas. Un servicio que
+parte de otro servicio «no usaba datos», y el arquitecto lo resolvió mudando el cálculo a la capa de datos: verde, con
+peor diseño. El motor que juzga el código acepta llegar a través de otro módulo; el chequeo del plan, no. Se
+arregla para después; esta corrida va con `2dae69d` congelado.
+
+**Tercera corrida (2026-12-27, desde las 09:06, `2dae69d`): el segundo y último relanzamiento.**
+
 ## Resultado
 
 Pendiente.
