@@ -51,7 +51,7 @@ restaurar() { rm -rf tareas; cp -R "$RESPALDO" tareas; }
 fallo=""
 while IFS= read -r rojo; do
   [ -n "$rojo" ] || continue
-  tid="$(printf '%s\n' "$rojo" | grep -oE '\bT[0-9]+[a-z]?\b' | head -1)"
+  tid="$(printf '%s\n' "$rojo" | grep -oE '\bT[0-9]+[a-z]*\b' | head -1)"
   # DOS CLASES DE ROJO, no una. Este script nació para las tablas y desde el 2026-10-24 el
   # preflight también da rojos de COLUMNA. Sin esto decía «no pude ubicar archivo o tabla» y
   # el rojo se quedaba sin nadie que lo trate.

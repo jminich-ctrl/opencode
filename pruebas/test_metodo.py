@@ -7839,6 +7839,39 @@ class TestValidarPlan(CasoBase):
         self.assertIn("tareas partidas", r.stdout + r.stderr,
                       "lo calla en vez de informarlo: borrarlo sigue siendo del humano")
 
+    def test_una_pieza_vuelta_a_partir_sigue_siendo_una_tarea(self):
+        """Medido el 2026-12-27: el arquitecto partió T01 en T01a/T01b/T01c y después T01c en
+        T01ca/T01cb, como se le pidió. El método leía una sola letra: las filas nuevas no existían,
+        los enunciados eran «T01c tiene más de un archivo», y G0 no podía ponerse verde."""
+        self.p.escribir_tarea("T01a", "src/a_cosa.py")
+        self.p.escribir_tarea("T01b", "src/b_cosa.py")
+        plan = self.p.dir / "PLAN.md"
+        texto = plan.read_text()
+        fila = next(l for l in texto.splitlines() if l.startswith("| T01 "))
+        piezas = ("aa", "ab", "ba", "bb")   # las dos se volvieron a partir: a T01 no le queda hija directa
+        for x in piezas:
+            self.p.escribir_tarea(f"T01{x}", f"src/{x}_cosa.py")
+        plan.write_text(texto.replace(fila, "\n".join(
+            fila.replace("| T01 ", f"| T01{x} ").replace("src/", f"src/{x}_") for x in piezas)))
+        r = self.validar()
+        sal = r.stdout + r.stderr
+        self.assertNotIn("más de un archivo", sal, sal)
+        self.assertNotIn("que la tabla no menciona", sal, sal)
+        self.assertRegex(sal, r"tareas partidas que quedaron en disco: T01 T01a T01b \(", sal)
+        # Y se JUZGAN: una fila que el validador no lee también callaría lo de arriba.
+        (self.p.dir / "tareas" / "T01bb-cosa.md").unlink()
+        self.assertRojo(self.validar(), "T01bb está en la tabla y no tiene archivo")
+
+    def test_ningun_lector_del_metodo_acepta_una_sola_letra(self):
+        """La forma del identificador está escrita en una veintena de lugares, en Python, sed, grep
+        y awk: uno que se quede en `[a-z]?` no ve las piezas de una pieza."""
+        corta = re.compile(r"T(?:\\d|\[0-9\])[+*]\[a-z\](?!\*)")
+        malos = [f"{f.relative_to(RAIZ)}:{n}" for c in ("scripts", "plantillas")
+                 for f in sorted((RAIZ / c).rglob("*")) if f.is_file() and f.suffix in (".py", ".sh", "")
+                 for n, l in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1)
+                 if corta.search(l)]
+        self.assertEqual([], malos)
+
     def test_fila_sin_archivo_da_rojo(self):
         (self.p.dir / "tareas" / "T01-cosa.md").unlink()
         self.assertRojo(self.validar(), "T01 está en la tabla y no tiene archivo")

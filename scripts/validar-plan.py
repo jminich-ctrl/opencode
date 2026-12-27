@@ -58,7 +58,7 @@ if ARREGLAR:
         # justo para las filas que más se duplican al reabrir. El conteo de columnas de abajo
         # es lo que distingue la tabla de tareas (5) de la de tests (3), no la forma del
         # Estado.
-        m = re.match(r"^\|\s*(T\d+[a-z]?)\s*\|.*\|\s*[^|\s][^|]*\|\s*$", linea)
+        m = re.match(r"^\|\s*(T\d+[a-z]*)\s*\|.*\|\s*[^|\s][^|]*\|\s*$", linea)
         if m and len(linea.strip("|").split("|")) >= 4:
             if m.group(1) in vistas:
                 quitadas += 1
@@ -87,7 +87,7 @@ if ARREGLAR:
 
 # ── La tabla de tareas: la primera tabla cuyas filas tienen 5 columnas.
 filas = []
-for linea in re.findall(r"^\|\s*(T\d+[a-z]?)\s*\|(.*)$", texto, re.M):
+for linea in re.findall(r"^\|\s*(T\d+[a-z]*)\s*\|(.*)$", texto, re.M):
     celdas = [c.strip() for c in linea[1].strip("|").split("|")]
     if len(celdas) >= 4:
         filas.append((linea[0], celdas))
@@ -97,8 +97,8 @@ for linea in re.findall(r"^\|\s*(T\d+[a-z]?)\s*\|(.*)$", texto, re.M):
 ajenas = set()
 for bloque in re.findall(r"(?:^\|.*\n?)+", texto, re.M):
     ids = re.findall(r"^\|\s*([A-Z]+\d+[a-z]?)\s*(?:\|[^|\n]*){4,}", bloque, re.M)
-    if any(re.fullmatch(r"T\d+[a-z]?", i) for i in ids):
-        ajenas |= {i for i in ids if not re.fullmatch(r"T\d+[a-z]?", i)}
+    if any(re.fullmatch(r"T\d+[a-z]*", i) for i in ids):
+        ajenas |= {i for i in ids if not re.fullmatch(r"T\d+[a-z]*", i)}
 ajenas = sorted(ajenas)
 if filas and ajenas:
     print(f"✗ filas de la tabla de tareas con ids que el método no lee ({', '.join(ajenas[:5])}): "
@@ -122,7 +122,7 @@ for tid, celdas in filas:
     if tid in tareas:
         duplicadas.append(tid)
         continue
-    deps_crudas = set(re.findall(r"T\d+[a-z]?", celdas[1]))
+    deps_crudas = set(re.findall(r"T\d+[a-z]*", celdas[1]))
     tareas[tid] = {"titulo": celdas[0], "deps": deps_crudas - {tid},
                    "archivos": celdas[2], "hecha": "✅" in celdas[-1],
                    # Que la tabla la declare dependiente de sí misma se ANOTA y no se tira:
@@ -161,7 +161,7 @@ dir_tareas = RAIZ / "tareas"
 en_disco = {}
 if dir_tareas.is_dir():
     for f in sorted(dir_tareas.glob("T*.md")):
-        m = re.match(r"(T\d+[a-z]?)", f.name)
+        m = re.match(r"(T\d+[a-z]*)", f.name)
         if m:
             en_disco.setdefault(m.group(1), []).append(f)
 
@@ -178,7 +178,8 @@ huerfanos = sorted(set(en_disco) - set(tareas))
 #
 # Sin hijas sigue siendo rojo: un enunciado nuevo sin fila es una tarea que nadie va a correr.
 def _partida(tid):
-    return any(re.fullmatch(re.escape(tid) + r"[a-z]", t) for t in tareas)
+    # Y una pieza se puede volver a partir (`T01c` → `T01ca`, `T01cb`): son de los dos.
+    return any(re.fullmatch(re.escape(tid) + r"[a-z]+", t) for t in tareas)
 retirados = [t for t in huerfanos if _partida(t)]
 sin_fila = [t for t in huerfanos if t not in retirados]
 if sin_fila:
@@ -284,7 +285,7 @@ for tid in sorted(set(tareas) & set(en_disco)):
 
     m_dep = re.search(r"^\*\*Depende de:\*\* *(.*)$", cuerpo, re.M)
     if m_dep:
-        del_archivo = set(re.findall(r"T\d+[a-z]?", m_dep.group(1)))
+        del_archivo = set(re.findall(r"T\d+[a-z]*", m_dep.group(1)))
         if tid in del_archivo:
             errores.append(f"{f.name} declara que {tid} depende de sí misma")
             # Y se saca ANTES de comparar, para que el rojo de abajo compare lo mismo contra
@@ -547,7 +548,7 @@ if gate.exists():
 # divergían: la tabla decía `backend/tests/test_auth_backend.py` y 23 de 27 archivos de
 # tarea decían otra cosa (`tests/...`, `tests/backend/...`). El agente busca el test donde
 # le dicen, no lo encuentra, y la tarea se cae por una razón que no es la suya.
-FILA_TEST = re.compile(r"^\|\s*(T\d+[a-z]?)\s*\|\s*`?([^|`]+?)`?\s*\|\s*`?([A-Za-z_][\w]*)`?\s*\|\s*$", re.M)
+FILA_TEST = re.compile(r"^\|\s*(T\d+[a-z]*)\s*\|\s*`?([^|`]+?)`?\s*\|\s*`?([A-Za-z_][\w]*)`?\s*\|\s*$", re.M)
 tests_plan = {}
 for tid, ruta, clase in FILA_TEST.findall(texto):
     # La tabla de tareas tiene 5 columnas y no matchea este patrón de 3; igual chequeamos

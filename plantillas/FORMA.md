@@ -38,7 +38,10 @@ bien y falló en cuatro de estas reglas, las cuatro por no tenerlas.
    importa». Si la tarea consume algo y no lo declara, el consumidor se lleva un rojo que es
    de su proveedora, no suyo.
 
-7. **La línea del test, exacta:** `Archivo: \`ruta/al/test.py\`, clase \`NombreClase\`.`
+7. **La línea del test, exacta** (con esas comillas invertidas y sin barras):
+
+       Archivo: `ruta/al/test.py`, clase `NombreClase`.
+
    Con backticks en los DOS y con el punto final. Sin el punto, el validador no la reconoce y
    lo informa como **aviso**: se pierde callado. Sin los backticks en la clase, el gate no
    puede acotar la suite y se conforma con que falle entera.

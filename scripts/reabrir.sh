@@ -208,7 +208,7 @@ fi
 # quien decida la cascada no tiene que adivinar cuál.
 ajenos=""
 for tf in "$BASE"/tareas/T*.md; do
-  otro="$(basename "$tf" | sed -E 's/^(T[0-9]+[a-z]?)-.*/\1/')"
+  otro="$(basename "$tf" | sed -E 's/^(T[0-9]+[a-z]*)-.*/\1/')"
   # Todas las de la cascada quedan fuera del juicio: sus tests TIENEN que romperse.
   #
   # Hoy esto es redundante —el paso 1 ya las dejó en `pendiente`, así que el filtro de

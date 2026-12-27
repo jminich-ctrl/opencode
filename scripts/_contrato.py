@@ -708,7 +708,7 @@ def columnas_del_esquema(proyecto):
 
 # Con sangría también (G2 de Ultra): una línea «Depende de» que no se quita haría heredar.
 DEPENDE = re.compile(r"^[ \t>*-]*\*\*Depende de:\*\*.*$", re.M)
-ID_TAREA = re.compile(r"\bT\d+[a-z]?\b")
+ID_TAREA = re.compile(r"\bT\d+[a-z]*\b")
 
 
 def enunciado_con_lo_que_hereda(tarea):

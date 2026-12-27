@@ -400,7 +400,7 @@ test_de_la_tarea() {
       for (i = 2; i <= 4; i++) { c[i] = $i; gsub(/^[ \t`]+|[ \t`]+$/, "", c[i]) }
       if (c[2] == t && c[3] !~ / / \
           && c[3] ~ /(^|\/)(test_[^\/]*|[^\/]*_test\.[^\/]*|[^\/]*\.(test|spec)\.[^\/]*)$/ \
-          && c[4] ~ /^[A-Za-z_][A-Za-z0-9_]*$/ && c[4] !~ /^T[0-9]+[a-z]?$/) { print c[3] " " c[4]; exit }
+          && c[4] ~ /^[A-Za-z_][A-Za-z0-9_]*$/ && c[4] !~ /^T[0-9]+[a-z]*$/) { print c[3] " " c[4]; exit }
     }' PLAN.md 2>/dev/null)"
   printf '%s\n' "$d" | grep . || true
 }

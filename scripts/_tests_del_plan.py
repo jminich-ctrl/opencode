@@ -21,7 +21,7 @@ import sys
 
 # Una fila de la tabla de tests: | T01a | tests/test_x.py | TestX | — el id de tarea, y en la
 # celda siguiente una ruta de test (con o sin backticks).
-FILA = re.compile(r"^\|\s*T\d+[a-z]?\s*\|\s*`?([^|`]+?)`?\s*\|", re.M)
+FILA = re.compile(r"^\|\s*T\d+[a-z]*\s*\|\s*`?([^|`]+?)`?\s*\|", re.M)
 ES_TEST = re.compile(r"(^|/)(test_[^/]*|[^/]*_test\.[^/]*|[^/]*\.(test|spec)\.[^/]*)$")
 
 

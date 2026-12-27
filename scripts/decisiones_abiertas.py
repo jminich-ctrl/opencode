@@ -19,7 +19,7 @@ import re
 import sys
 import unicodedata
 
-TAREA = re.compile(r"\bT\d+[a-z]?\b")
+TAREA = re.compile(r"\bT\d+[a-z]*\b")
 
 
 def secciones(texto: str) -> dict:
@@ -50,7 +50,7 @@ def pendientes(cuerpo: list) -> set:
     res = set()
     for linea in cuerpo:
         celdas = [c.strip() for c in linea.strip().strip("|").split("|")]
-        if len(celdas) >= 2 and re.fullmatch(r"T\d+[a-z]?", celdas[0]) \
+        if len(celdas) >= 2 and re.fullmatch(r"T\d+[a-z]*", celdas[0]) \
                 and "hecha" not in celdas[-1].lower():
             res.add(celdas[0])
     return res

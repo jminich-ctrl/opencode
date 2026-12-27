@@ -199,7 +199,7 @@ EOF_FUERA
 # no el primero que se escribió; los otros, sólo si son nuevos de esta sesión, se apartan.
 apartar_enunciados_repetidos() {
   local tid f conserva n destino="" apartados=""
-  for tid in $(ls "$BASE/tareas" 2>/dev/null | sed -nE 's/^(T[0-9]+[a-z]?)-.*\.md$/\1/p' | sort | uniq -d); do
+  for tid in $(ls "$BASE/tareas" 2>/dev/null | sed -nE 's/^(T[0-9]+[a-z]*)-.*\.md$/\1/p' | sort | uniq -d); do
     conserva=""; n=0
     for f in "$BASE/tareas/$tid"-*.md; do
       grep -qF "${f##*/}" "$BASE/PLAN.md" 2>/dev/null && { n=$((n + 1)); conserva="$f"; }
@@ -545,7 +545,7 @@ pedido_de_la_vuelta() {
   # entera se descarte. Es el mismo principio que el comentario de arriba: si el arnés sabe las
   # rutas y no las pasa, le está cobrando al modelo una búsqueda que nosotros teníamos hecha.
   local tid archivo tids
-  tids="$(printf '%s\n' "$uno" | grep -oE '\bT[0-9]+[a-z]?\b' | sort -u | tr '\n' ' ')"
+  tids="$(printf '%s\n' "$uno" | grep -oE '\bT[0-9]+[a-z]*\b' | sort -u | tr '\n' ' ')"
   archivo=""
   for tid in ${tids:-}; do
     local uno_arch

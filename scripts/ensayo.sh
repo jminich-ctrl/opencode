@@ -94,7 +94,7 @@ RC_PIPELINE=$?
 # grande es la respuesta correcta a un defecto del plan— y un patrón que no lo acepta parte
 # las subtareas. Hay un test de la suite que barre los scripts buscando justo esto, y me lo
 # marcó: el generador del ensayo usa a/b/c, pero el patrón es del método, no del generador.
-CERRADAS="$(grep -cE '^\| T[0-9]+[a-z]? \|.*✅' "$PROY/PLAN.md" 2>/dev/null || true)"
+CERRADAS="$(grep -cE '^\| T[0-9]+[a-z]* \|.*✅' "$PROY/PLAN.md" 2>/dev/null || true)"
 TOTAL=$((GRUPOS * 3))
 VERDES="$(grep -cE 'gate VERDE' "$LOG" 2>/dev/null || true)"
 CERRADAS="${CERRADAS:-0}"; VERDES="${VERDES:-0}"

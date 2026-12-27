@@ -210,6 +210,10 @@ HUERFANOS = []
 # mientras el veredicto decía «34 tareas cruzadas».
 RE_IMPORT_EN_PROSA = re.compile(r"`(from\s+[A-Za-z_][\w.]*\s+import\s+[^`]+)`")
 
+# El mismo import como ítem de una lista y con su explicación en la línea: «- `from m import x` — qué es».
+RE_ENTREGA_EXPLICADA = re.compile(
+    r"^\s*[-*]\s+`(from\s+[A-Za-z_][\w.]*\s+import\s+[^`]+)`\s*(?:—|–|-|:)[ \t]*\S", re.M)
+
 
 def la_carpeta_puede_ser_el_modulo(modulo: str, carpeta: str) -> bool:
     """¿Un archivo declarado en `carpeta` puede ser el módulo `modulo`?
@@ -830,6 +834,28 @@ def main():
             carpeta_del_submodulo.setdefault((stem, tid), set()).add(
                 str(pathlib.PurePosixPath(ruta).parent))
 
+    # Los módulos que cada tarea escribe, con puntos: `src/servicios/avisos.py` es
+    # `src.servicios.avisos`, y un `__init__.py` es su paquete.
+    modulos_de = {}
+    for tid, texto in textos.items():
+        m = re.search(r"^\*\*Archivos que podés tocar:\*\* *(.*)$", texto, re.M)
+        for ruta in re.findall(r"[A-Za-z0-9_./-]+\.py", m.group(1)) if m else []:
+            punteado = str(pathlib.PurePosixPath(ruta).with_suffix("")).strip("./").replace("/", ".")
+            if punteado.endswith(".__init__"):
+                punteado = punteado[: -len(".__init__")]
+            modulos_de.setdefault(tid, set()).add(punteado)
+
+    # Un import de un módulo que la MISMA tarea escribe, CON la explicación de qué es, es una
+    # entrega: «- `from src.rutas.avisos import app` — la aplicación». Una `app` WSGI o una constante
+    # no tienen `def` que escribir. Medido el 2026-12-27: con esa línea escrita, «no lo declara el
+    # contrato de ninguna tarea» frenó al planificador siete vueltas y lo llevó a partir una tarea
+    # que estaba bien. Sin la explicación sigue rojo: quien lo consume no sabría qué recibe.
+    for tid, texto in textos.items():
+        for linea in RE_ENTREGA_EXPLICADA.findall(texto):
+            for modulo, simbolo in imports_del_contrato(f"`{linea}`"):
+                if simbolo and modulo in modulos_de.get(tid, ()):
+                    provee.setdefault(simbolo, []).append(tid)
+
     rojos, avisos = [], []
 
     # Cuántas tareas NO se pudieron cruzar. El veredicto decía «✓ 19 tareas cruzadas: ningún
@@ -933,8 +959,14 @@ def main():
             en_tronco = any(c.is_file() and simbolo in simbolos_de(c) for c in candidatos)
             if en_tronco or simbolo in provee or submodulo_en_tronco(base, modulo, simbolo):
                 continue
-            rojos.append((tid, f"importa `{simbolo}` de `{modulo}` y no existe en el tronco "
-                               f"ni lo declara el contrato de ninguna tarea"))
+            rojo = (f"importa `{simbolo}` de `{modulo}` y no existe en el tronco "
+                    f"ni lo declara el contrato de ninguna tarea")
+            quien = sorted(t for t, ms in modulos_de.items() if modulo in ms)
+            if quien:
+                rojo += (f". Ese archivo lo escribe {', '.join(quien)}: declaralo en su `## Contrato`, con "
+                         f"la firma si es una función (`def {simbolo}(…)`), y si no lo es, con "
+                         f"«- `from {modulo} import {simbolo}` — qué es»")
+            rojos.append((tid, rojo))
 
     # ── ROJO: el que PROVEE un import corre después del que lo CONSUME ──────────────
     #
@@ -968,22 +1000,11 @@ def main():
     deps_declaradas = {}
     for tid, texto in textos.items():
         m = re.search(r"^\*\*Depende de:\*\*\s*(.+)$", texto, re.M)
-        deps_declaradas[tid] = (set(re.findall(r"T\d+[a-z]?", m.group(1))) - {tid}) if m else set()
+        deps_declaradas[tid] = (set(re.findall(r"T\d+[a-z]*", m.group(1))) - {tid}) if m else set()
 
     pendiente = {}
     for tid, texto in textos.items():
         pendiente[tid] = not tarea_esta_hecha(texto)
-
-    # Los módulos que cada tarea escribe, con puntos: `src/servicios/avisos.py` es
-    # `src.servicios.avisos`, y un `__init__.py` es su paquete.
-    modulos_de = {}
-    for tid, texto in textos.items():
-        m = re.search(r"^\*\*Archivos que podés tocar:\*\* *(.*)$", texto, re.M)
-        for ruta in re.findall(r"[A-Za-z0-9_./-]+\.py", m.group(1)) if m else []:
-            punteado = str(pathlib.PurePosixPath(ruta).with_suffix("")).strip("./").replace("/", ".")
-            if punteado.endswith(".__init__"):
-                punteado = punteado[: -len(".__init__")]
-            modulos_de.setdefault(tid, set()).add(punteado)
 
     for tid, texto in sorted(textos.items()):
         antes = _cierre(tid)

@@ -29,7 +29,7 @@ CLAVES="${ENSAYO_CLAVES:?falta ENSAYO_CLAVES}"
 
 # Here-strings y no tuberías: con `pipefail`, `grep -q` cierra la tubería al primer match y el
 # `printf` de un prompt largo muere con SIGPIPE: el 141 hacía perder la coincidencia (Codex).
-TID="$(grep -oE 'tareas/T[0-9]+[a-z]?' <<< "$PROMPT" | head -1 | sed 's|tareas/||')"
+TID="$(grep -oE 'tareas/T[0-9]+[a-z]*' <<< "$PROMPT" | head -1 | sed 's|tareas/||')"
 [ -n "$TID" ] || { echo "[ensayo] no encontré la tarea en el prompt"; exit 1; }
 
 CREA_TESTS=0

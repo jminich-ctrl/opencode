@@ -76,6 +76,10 @@ declaró el corredor de tests en 3 intentos; no hubo plan ni código.
 
 Es el primero de los dos relanzamientos.
 
+**Desvío, escrito antes de relanzar:** la segunda corrida planifica desde `d8685b5` mientras corre la suite
+completa sobre ese mismo commit, en vez de esperar a que esté en main. Si la suite da un rojo que no es de los
+tres conocidos, la corrida se anula.
+
 ## Resultado
 
 Pendiente.

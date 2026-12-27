@@ -95,7 +95,7 @@ while IFS= read -r rojo; do
   n=$((n+1))
   # De qué tarea es, para nombrarle el archivo exacto: con la ruta en el prompt, la corrida
   # que anduvo tardó 4:09; sin ella, el agente gasta el techo buscando.
-  tid="$(printf '%s\n' "$rojo" | grep -oE '\bT[0-9]+[a-z]?\b' | head -1)"
+  tid="$(printf '%s\n' "$rojo" | grep -oE '\bT[0-9]+[a-z]*\b' | head -1)"
   arch="$(cd "$BASE" && ls tareas/${tid}-*.md 2>/dev/null | head -1)"
   if [ -z "$arch" ]; then
     echo "  ⊘ rojo $n: no pude ubicar el archivo de «${tid}», lo salteo"

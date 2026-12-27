@@ -67,6 +67,30 @@ class TestElDefEnUnaListaEsUnaDeclaracion(unittest.TestCase):
         sal = self.coherencia("- la def guardar es la que persiste.")
         self.assertIn("importa `guardar` de `src.datos.avisos`", sal, sal)
 
+    def test_lo_que_no_es_una_funcion_se_entrega_con_su_import_explicado(self):
+        """Medido el 2026-12-27: «- `from src.rutas.avisos import app` — la aplicación WSGI» en la
+        tarea que escribe ese archivo era «no lo declara el contrato de ninguna tarea», siete
+        vueltas. Una aplicación o una constante no tienen `def` que escribir."""
+        for explica in ("el almacén de avisos.", "`python3 -m src.datos` lo arranca."):
+            with self.subTest(explica=explica):
+                sal = self.coherencia(f"- `from src.datos.avisos import guardar` — {explica}")
+                self.assertNotIn("importa `guardar`", sal, sal)
+                self.assertIn("✓", sal, sal)
+        # La raya sola no explica nada, ni aunque abajo venga otro ítem.
+        self.assertIn("importa `guardar`",
+                      self.coherencia("- `from src.datos.avisos import guardar` —\n- otra cosa"))
+
+    def test_el_import_explicado_de_un_modulo_AJENO_no_entrega_nada(self):
+        """El que consume también explica para qué: eso no lo vuelve el proveedor."""
+        sal = self.coherencia("- `from src.otro.lado import guardar` — el almacén de avisos.")
+        self.assertIn("importa `guardar` de `src.datos.avisos`", sal, sal)
+
+    def test_el_rojo_dice_quien_lo_escribe_y_como_declararlo(self):
+        sal = self.coherencia("- guarda el aviso en disco, sin decir con qué función.")
+        self.assertIn("Ese archivo lo escribe T01: declaralo en su `## Contrato`", sal, sal)
+        self.assertIn("`def guardar(…)`", sal, sal)
+        self.assertIn("«- `from src.datos.avisos import guardar` — qué es»", sal, sal)
+
 
 SERVICIO = ("# T02 — Servicio\n\n**Estado:** pendiente\n**Depende de:** —\n"
             "**Archivos que podés tocar:** src/servicios/avisos.py\n**Prohibido tocar:** Ninguno\n\n"

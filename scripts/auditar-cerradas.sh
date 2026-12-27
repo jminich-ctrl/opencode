@@ -53,7 +53,7 @@ test_de() {
 }
 
 for tf in "$BASE"/tareas/T*.md; do
-  id="$(basename "$tf" | sed -E 's/^(T[0-9]+[a-z]?)-.*/\1/')"
+  id="$(basename "$tf" | sed -E 's/^(T[0-9]+[a-z]*)-.*/\1/')"
   [ -z "$PEDIDAS" ] || echo " $PEDIDAS " | grep -q " $id " || continue
   grep -qE '^\*\*Estado:\*\* *(✅|hecha)' "$tf" || continue
 

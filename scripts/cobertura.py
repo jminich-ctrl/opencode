@@ -121,7 +121,7 @@ def huella(t):
 plan = PLAN.read_text()
 filas = []
 vistos = set()
-for linea in re.findall(r"^\|\s*T\d+[a-z]?\s*\|.*$", plan, re.M):
+for linea in re.findall(r"^\|\s*T\d+[a-z]*\s*\|.*$", plan, re.M):
     celdas = [c.strip() for c in linea.strip("|").split("|")]
     # Un plan tiene MÁS DE UNA tabla indexada por tarea: la de tareas y la de tests que hay
     # que escribir, y la plantilla de PLAN.md enseña a declarar las dos. Sin esta guarda, un

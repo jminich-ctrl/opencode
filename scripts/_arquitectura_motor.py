@@ -422,7 +422,7 @@ def censo_de_la_tabla(texto_del_plan):
 
     Vive aca y no en `_etapas.py` para que el juez pueda preguntar sin importar un script."""
     tareas = collections.OrderedDict()
-    for linea in re.findall(r"^\|\s*T\d+[a-z]?\s*\|.*$", texto_del_plan, re.M):
+    for linea in re.findall(r"^\|\s*T\d+[a-z]*\s*\|.*$", texto_del_plan, re.M):
         celdas = [c.strip() for c in linea.strip("|").split("|")]
         tid = celdas[0]
         # Un plan puede tener mas de una tabla indexada por tarea (la de tareas y la de tests
@@ -431,7 +431,7 @@ def censo_de_la_tabla(texto_del_plan):
         if tid in tareas or len(celdas) < 4:
             continue
         # Por posicion, no por texto suelto: | # | Tarea | Depende de | Archivos | Estado |
-        deps = set(re.findall(r"T\d+[a-z]?", celdas[2]))
+        deps = set(re.findall(r"T\d+[a-z]*", celdas[2]))
         deps.discard(tid)
         # Con o sin backticks: el plan de Pacman los usaba y el de clasificados no, y por eso
         # los choques de archivo no se detectaban.
