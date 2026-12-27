@@ -87,3 +87,34 @@ primaria: 66 (T06a 39, T06b 21, T07b 3, T08b 3). Todas las huellas finales coinc
 y una prueba de uso puede fallar por tiempo. Igual que el juez, el uso corre dos veces completas, la
 segunda sin otro trabajo mío en paralelo. La unidad cuyas dos pasadas no coinciden se excluye y se
 cuenta.
+
+## Resultado (2026-12-26)
+
+Controles en verde. Juez y uso, estables en sus dos pasadas en todas las unidades.
+Primaria: 17 rotas (13 corridas) y 49 sanas (25 corridas).
+
+| | detecta rotas | rechaza sanas | ¿distingue? (Fisher, posterior) |
+|---|---|---|---|
+| pruebas de uso | 1/17 = 6 % [1, 27] | 4/49 = 8 % [3, 19] | p = 1,00 |
+| mutación | 9/17 = 53 % [31, 74] | 22/49 = 45 % [32, 59] | p = 0,59 |
+
+**Por la regla: no alcanza.** El A/B de la etapa 4 no se corre y la mutación sigue frenando. Las dos
+partes de la predicción se cumplieron.
+
+Lo que sigue es posterior, no decide:
+
+- **La mutación tampoco distingue acá.** Pone en rojo casi la misma proporción de sanas que de rotas.
+  No prueba que no sirva (17 rotas, unidades no independientes); sí que en estos datos su rojo no
+  informa si el producto cumple.
+- **14 de las 17 rotas son un solo requisito**, `acceso_a_publicar`. Está en las decisiones cerradas del
+  encargo y no en la lista `## Requisitos`, que es de donde salen las pruebas de uso: ninguna lo
+  mira. Las otras 3 son `formulario_conserva_lo_escrito` (2) y `catalogo` (1). Es un resultado
+  sobre un hueco del encargo repetido 14 veces, no sobre 17 defectos distintos.
+- **De los 4 rechazos del uso a sanas**, 3 exigen el texto «Todavía no hay avisos», que el encargo no
+  fija: son falsos. El otro es una unidad que publica un precio de −1: el juez no lo mira.
+- La lectura secundaria (a) salió vacía: `publicar` y `persistencia`, sin tarea en el mapa, ya
+  fallaban en las bases revisadas. La definición de base limpia estaba mal; no se rehace.
+- En T05, T07a y T08a no hay rotas. La mutación rechaza 30 de 83 y el uso 8 de 83.
+
+**Pregunta que sigue:** ¿pruebas de uso escritas a partir de cada frase verificable del encargo, y no de
+la lista corta, separan? Va en `preregistro-uso-por-frase.md`.
