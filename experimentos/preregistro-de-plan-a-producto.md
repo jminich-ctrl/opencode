@@ -94,6 +94,13 @@ frenado en las pruebas de uso. El pedido, congelado:
 > clave en pruebas-de-uso/. Si el programa guarda datos y el contrato no dice cómo elegir dónde, la prueba usa una copia del proyecto en su
 > carpeta temporal. Escribilas, corré la verificación, dejalas todas en ✓ y commitealas. No planifiques ni lances nada más.
 
+**Predicción sobre las pruebas de uso de turnos (10:15, antes de la primera tarea).** El agente las escribió en 7 minutos y un
+pedido; las 5 pasan la calibración sin producto. Contra el producto sano del juez de turnos, 3 de 5 dan rojo: `cancelar` busca
+la ruta `/cancelar/<id>`, que el plan sí fija; `reservar` no sigue la redirección después del POST y `choques` exige la palabra «choque», que ni
+el encargo ni el plan piden. Esas dos pueden dar rojo con el producto bien hecho. No se corrigen: quien usa el método no lee ese
+bash, y el veredicto del producto lo da el juez aparte. La calibración sin producto sólo ve que la prueba falle, no que un
+producto correcto la pueda pasar.
+
 ## Resultado
 
 Pendiente.
