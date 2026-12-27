@@ -46,3 +46,12 @@ el contrato, ni los tests, ni el gate. El plan no cambia, así que puede volver 
 cambió el gate que traían copiado por el vigente (`jueces_al_dia`).
 
 **recetas**, método `cfc5b03`, lanzado el 2026-12-27 a las 19:54.
+19:54 a 20:37, 43 min. **No entregado: frenó al integrar, en la etapa 2 de 3.** T01, donde había frenado la primera ronda, cerró
+e integró en 14 min. T02 y T03 dieron gate verde al primer intento del ejecutor.
+
+Causa: **el método**. `integrar.sh` mide el tronco en un checkout con nombre al azar y compara las fallas por nombre. `node --test` nombra
+con la ruta absoluta el archivo que no carga, así que la falla vieja de T03, todavía sin integrar, salió con otro nombre después de mezclar
+T02 y se le cobró. Con ese corredor, ninguna etapa de más de una tarea se podía integrar. **Es la primera de las dos frenadas** que fija la regla.
+Arreglo: la carpeta de la medición se saca del nombre antes de comparar.
+
+Una copia del proyecto sigue desde ahí con el arreglo, sólo para encontrar antes otros defectos. No cuenta como resultado de recetas.

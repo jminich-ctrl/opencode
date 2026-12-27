@@ -68,6 +68,14 @@ retirar_checkout_limpio() {
   }
   rm -rf "$temporal"
 }
+# Saca de cada falla la carpeta donde se midió. Cada medición usa un checkout con nombre al azar, y
+# hay corredores que nombran la falla con la ruta absoluta (`node --test`, cuando el archivo no carga):
+# la misma falla vieja salía con otro nombre después del merge y se le cobraba a la tarea. Medido el
+# 2026-12-27 en recetas: dos tareas con el gate verde, y ninguna se pudo integrar.
+sin_la_carpeta_de_la_medicion() {
+  local azar; azar="$(basename "$1")"
+  sed -e "s#[^[:space:]'\"(]*$azar/repo/##g" -e "s#$azar#metodo-integrar-limpio#g"
+}
 fallas_del_tronco() {
   local temporal limpio proyecto_limpio salida rc salida_gate rc_gate suite_roja
   # La línea resumen del paso 1 del gate, que colapsa la suite en una sola y se saca para no
@@ -124,7 +132,7 @@ fallas_del_tronco() {
        && [ -z "$(printf '%s\n' "$salida_gate" | grep '✗' || true)" ]; then
       echo "✗ el gate del checkout limpio no pudo verificar (código $rc_gate)"
     fi
-  } | sort -u
+  } | sin_la_carpeta_de_la_medicion "$temporal" | sort -u
   retirar_checkout_limpio "$limpio" "$temporal" || return 2
   return 0
 }

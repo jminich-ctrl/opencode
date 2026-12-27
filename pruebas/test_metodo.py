@@ -6752,6 +6752,49 @@ class TestLaIntegracionJuzgaElCheckoutLimpio(unittest.TestCase):
         r = self.integrar(p)
         self.assertEqual(r.returncode, 0, f"el control correcto quedó rechazado:\n{r.stdout}{r.stderr}")
 
+    def con_rutas_absolutas(self, rompe):
+        """Un corredor que nombra cada falla con su ruta absoluta, un rojo viejo de otra tarea en el
+        tronco y, si `rompe`, uno nuevo que trae la rama."""
+        p = Proyecto()
+        self.addCleanup(p.tirar)
+        cs = p.dir / "scripts" / "correr-suite.sh"
+        cs.rename(cs.with_name("corredor-real.sh"))
+        cs.write_text('cd "$(dirname "$0")/.." || exit 3\n'
+                      'if [ "${1:-}" = --fallas ]; then\n'
+                      '  bash scripts/corredor-real.sh --fallas | sed "s#^#$(pwd -P)/tests/#"; exit 0\n'
+                      'fi\nexec bash scripts/corredor-real.sh "$@"\n')
+        rojo = ("import unittest\n\nclass Test{0}(unittest.TestCase):\n"
+                "    def test_{0}(self):\n        self.fail('pendiente')\n")
+        (p.dir / "tests" / "test_vieja.py").write_text(rojo.format("Vieja"))
+        p.git("add -A"); p.git("commit -qm 'test de otra tarea, todavía sin implementar'")
+        tronco = p.git("branch --show-current").stdout.strip()
+        p.git("switch -qc tarea/T01")
+        p.implementar("def f():\n    return 42\n\n\ndef g():\n    return 1\n")
+        if rompe:
+            (p.dir / "tests" / "test_nueva.py").write_text(rojo.format("Nueva"))
+        p.git("add -A"); p.git("commit -qm 'implementar tarea'")
+        p.git(f"switch -q {tronco}")
+        log = p.repo.parent / "trabajo-T01"
+        if log.exists():
+            tirar_dir(log)
+        log.mkdir()
+        self.addCleanup(tirar_dir, log)
+        (log / ".tarea.log").write_text("=== gate ===\nGATE VERDE\n=== rc=0\n=== fin T01\n")
+        return self.integrar(p)
+
+    def test_una_falla_vieja_nombrada_con_su_ruta_no_se_le_cobra_a_la_tarea(self):
+        r = self.con_rutas_absolutas(rompe=False)
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertRegex(r.stdout, r"(?m)^ +proyecto/tests/FAIL: test_Vieja ", "la vieja tiene que estar en la base")
+        self.assertIn("✓ T01 no agregó fallas nuevas", r.stdout)
+
+    def test_el_par_una_falla_nueva_nombrada_con_su_ruta_se_rechaza(self):
+        r = self.con_rutas_absolutas(rompe=True)
+        self.assertNotEqual(0, r.returncode, r.stdout)
+        culpadas = r.stdout.split("Merge deshecho.")[1]
+        self.assertIn("Nueva", culpadas)
+        self.assertNotIn("Vieja", culpadas)
+
 
 class TestEditarUnScriptEnCursoNoPuedeQuedarCallado(unittest.TestCase):
     """bash lee el script por POSICIÓN mientras ejecuta: si el archivo cambia a mitad de
