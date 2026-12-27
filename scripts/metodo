@@ -250,6 +250,8 @@ entorno_de_corrida() {
   # Sin nadie delante, «preguntar» por una ruta de afuera es rechazarla Y cortar la sesión: un error de
   # tipeo en una ruta dejó un plan en punto muerto en la vuelta 2 de 7. Con «deny» tampoco lee afuera,
   # pero recibe el error y sigue. Medido el 2026-12-27 con el mismo pedido y los dos valores.
+  # Una corrida desatendida espera más: hasta cinco cortes seguidos (60 s, 120 s… 300 s).
+  printf '%s\n' "PLAN_CORTES_MAX=${PLAN_CORTES_MAX:-5}"
   printf '%s\n' "OPENCODE_PERMISSION=${OPENCODE_PERMISSION:-$PERMISOS_DE_CORRIDA}"
   printf '%s\n' AUTONOMO_LOCAL=1 "SONDA_PLATAFORMA=${SONDA_PLATAFORMA:-$sonda}" "SONDA_NVIDIA=${SONDA_NVIDIA:-$sonda_nv}" "NVIDIA_CLAVE=$CLAVE_NVIDIA" "AGENTES=$AGENTES" \
     "MODELO=$GRANDE" ARQ_MOTOR=opencode "MODELO_ARQ=$GRANDE" "MODELO_ARQ_VUELTA=$GRANDE" \

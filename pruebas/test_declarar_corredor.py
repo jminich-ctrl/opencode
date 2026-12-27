@@ -463,6 +463,20 @@ class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
         # intento: el arquitecto no trabajó. Sin el arreglo salía tres veces «no está declarado».
         self.assertNotIn("no está declarado", r.stdout, "no se acusa al arquitecto")
 
+    def test_un_corte_pasajero_no_gasta_un_intento(self):
+        """Medido el 2026-12-27: tres 429 seguidos eran tres intentos, en un minuto. El par: pasado
+        el tope de cortes seguidos se rinde, y dice que fue la plataforma."""
+        cuenta = pathlib.Path(self.tmp.name) / "llamadas.txt"
+        self.opencode_falso(f"echo x >> {cuenta}\n"
+                            "printf '\\033[91m\\033[1mError: \\033[0mToo Many Requests: {\"status\":429,\"title\":\"Too Many Requests\"}\\n'\n"
+                            "exit 1\n")
+        self.env.update(PLAN_PLATAFORMA_ESPERA="0", PLAN_CORTES_MAX="4", INTENTOS_CORREDOR="1")
+        r = self.declarar()
+        self.assertEqual(2, r.returncode, r.stdout)
+        self.assertEqual(4, r.stdout.count("No cuenta como intento"), r.stdout)
+        self.assertEqual(5, len(cuenta.read_text().split()), "los cuatro que no cuentan y el intento")
+        self.assertIn("la plataforma cortó los 1 intentos", r.stdout)
+
     def test_un_permiso_que_el_arnes_rechaza_es_del_agente_y_se_le_dice(self):
         """Arkanoid, 2026-12-22: el agente pidió leer /…/metodo-agentes, opencode lo rechazó y
         terminó la sesión, y el declarador informó «la plataforma cortó el intento 1 … el agente
@@ -740,6 +754,25 @@ class TestLaBibliotecaDeCorredores(_Proyecto):
             if d.is_dir():
                 self.assertIn(f"- {d.name}: " + (d / "cuando.txt").read_text().strip(), t)
         self.assertIn("- ninguno:", t)
+
+    def test_un_corte_de_la_plataforma_al_elegir_no_es_un_ninguno(self):
+        """Medido el 2026-12-27: un 429 se leyó «contestó nada» y se fue a escribir el corredor."""
+        cuenta = pathlib.Path(self.tmp.name) / "llamadas.txt"
+        oc = self.bin / "opencode"
+        oc.write_text(f'#!/bin/bash\necho x >> {cuenta}\nif [ "$(wc -l < {cuenta})" -le 2 ]; then\n'
+                      "  printf '\\033[91m\\033[1mError: \\033[0mBad Gateway: {\"status\":502}\\n'; exit 1\nfi\n"
+                      "mkdir -p scripts/corredor; echo python-unittest > scripts/corredor/elegido.txt\n")
+        oc.chmod(0o755)
+        for tope, sale in (("2", "✓ corredor elegido: python-unittest"), ("1", "contestó «nada»")):
+            with self.subTest(tope=tope):
+                cuenta.write_text("")
+                antes = self.git("rev-parse", "HEAD").strip()
+                r = subprocess.run(["bash", str(DECLARAR)], cwd=self.dir, capture_output=True, text=True, timeout=600,
+                                   env={**self.env, "PATH": f"{self.bin}:{os.environ['PATH']}",
+                                        "INTENTOS_CORREDOR": "1", "SEGUIMIENTOS_CORREDOR": "0",
+                                        "PLAN_PLATAFORMA_ESPERA": "0", "PLAN_CORTES_MAX": tope})
+                self.assertIn(sale, r.stdout, r.stdout + r.stderr)
+                self.git("reset", "-q", "--hard", antes)
 
     def test_ninguno_sigue_por_el_camino_de_escribirlo(self):
         r = self.declarar("ninguno")

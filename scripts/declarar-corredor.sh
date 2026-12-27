@@ -377,15 +377,31 @@ elegir_corredor() {
   done
   [ -n "$opciones" ] || return 1
   echo "  ▶ $AGENTE elige entre los corredores ya resueltos"
+  local log="$BASE/.metodo/corredor.log" desde tramo err seguidos=0
+  while :; do
   ses="$(mktemp -d "${TMPDIR:-/tmp}/corredor-sesion.XXXXXX")" || return 1
   rm -f -- "$BASE/scripts/corredor/elegido.txt"   # la respuesta es la de esta vez
+  desde=0; [ -f "$log" ] && desde="$(wc -l < "$log" | tr -d ' ')"
   ( cd "$BASE" && XDG_DATA_HOME="$ses" con_limite "${LIMITE_ELEGIR_CORREDOR:-300}" \
       opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} "Tu única tarea: decir con qué corredor de tests se prueba el producto que pide ${ENCARGO}. Leelo y elegí de esta lista el que corresponde al lenguaje y a las restricciones del encargo:
 $opciones
-- ninguno: si el encargo pide otra cosa, o si dudás. Es una respuesta válida: después se escribe uno a medida.
-Escribí en el archivo scripts/corredor/elegido.txt una sola palabra: el nombre tal cual está en la lista, o ninguno. No escribas nada más ni toques otro archivo." ) >> "$BASE/.metodo/corredor.log" 2>&1 < /dev/null
+- ninguno: si la lista no tiene el lenguaje del encargo, o si el encargo pide otra herramienta de pruebas o algo que la descripción excluye. Es una respuesta válida: después se escribe uno a medida.
+Casi ningún encargo dice con qué se prueba. Si no lo dice, no es motivo para descartar: alcanza con que coincida el lenguaje. Da igual que el producto sea un sitio, un comando o una biblioteca.
+Escribí en el archivo scripts/corredor/elegido.txt una sola palabra: el nombre tal cual está en la lista, o ninguno. No escribas nada más ni toques otro archivo." ) >> "$log" 2>&1 < /dev/null
   rm -rf -- "$ses"
-  elegido="$(tr -d '[:space:]`' < "$BASE/scripts/corredor/elegido.txt" 2>/dev/null)"
+  elegido=""
+  [ -f "$BASE/scripts/corredor/elegido.txt" ] \
+    && elegido="$(tr -d '[:space:]`' < "$BASE/scripts/corredor/elegido.txt")"
+  [ -z "$elegido" ] || break
+  # Sin respuesta porque la plataforma cortó no es «ninguno»: se vuelve a preguntar.
+  tramo="$(mktemp "${TMPDIR:-/tmp}/corredor-tramo.XXXXXX")"
+  tail -n +"$((desde + 1))" "$log" > "$tramo" 2>/dev/null
+  err="$(error_del_agente "$tramo")"; rm -f -- "$tramo"
+  corte_pasajero "$err" || break
+  seguidos=$((seguidos + 1))
+  echo "  ↻ la plataforma cortó la elección ($err): vuelvo a preguntar si queda margen ($seguidos de ${PLAN_CORTES_MAX:-2})"
+  esperar_corte "$seguidos" || break
+  done
   deshacer_fuera
   deshacer_intentos
   # Sólo un nombre de la lista: lo que escribe el agente no se usa como ruta.
@@ -419,8 +435,9 @@ if elegir_corredor; then
   exit 0
 fi
 
-cortes=0
-for intento in $(seq 1 "$INTENTOS"); do
+cortes=0; seguidos=0; intento=0
+while [ "$intento" -lt "$INTENTOS" ]; do
+  intento=$((intento + 1))
   echo "  ▶ intento $intento/$INTENTOS · $AGENTE declara el corredor para el stack del encargo"
   # El alcance que dice el pedido es el MISMO que se le permite abajo (`fuera`). Medido el 2026-12-27
   # (Super VL, Python): decía «no toques ningún otro archivo», el corredor necesitaba uno de soporte
@@ -507,6 +524,15 @@ $previo"
   ✗ tu sesión anterior terminó porque pediste un permiso que el arnés rechaza${afuera:+ ($afuera)}: $consejo."
     corte=""; continue ;;
   esac
+  if [ -n "$corte" ] && corte_pasajero "$corte"; then
+    seguidos=$((seguidos + 1))
+    if [ "$seguidos" -le "${PLAN_CORTES_MAX:-2}" ]; then
+      echo "  ↻ la plataforma cortó la declaración: $corte. No cuenta como intento; espero y sigo ($seguidos de ${PLAN_CORTES_MAX:-2})"
+      esperar_corte "$seguidos"
+      intento=$((intento - 1)); continue
+    fi
+  else seguidos=0
+  fi
   if [ -n "$corte" ]; then
     echo "  ⊘ la plataforma cortó el intento $intento: $corte. El agente no llegó a trabajar: no es un defecto del corredor."
     cortes=$((cortes + 1))

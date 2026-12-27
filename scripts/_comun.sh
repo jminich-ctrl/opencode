@@ -401,6 +401,17 @@ corte_pasajero() {
 }
 
 # ¿El corte es una CUOTA AGOTADA —saldo o límite de uso del proveedor— y no un corte pasajero?
+# LA PACIENCIA CON LA PLATAFORMA, una sola regla para los que la llaman: un corte pasajero no
+# gasta un intento del agente, y cada corte SEGUIDO espera más que el anterior. Medido el
+# 2026-12-27: con tres planes a la vez NVIDIA contestó 429, el declarador del corredor reintentó
+# en el acto y gastó sus tres intentos en un minuto.
+#   esperar_corte <cortes seguidos, contando éste>  → 1 si ya se llegó al tope; si no, espera y 0
+esperar_corte() {
+  local n="$1" base="${PLAN_PLATAFORMA_ESPERA:-60}" tope="${PLAN_CORTES_MAX:-2}"
+  [ "$n" -le "$tope" ] || return 1
+  sleep "$((base * n))"
+}
+
 # Entra por `corte_de_plataforma` como cualquier otro (`"type":"api_error"`), y ahí se
 # reintentaba con espera hasta CORTES_MAX: doce vueltas contra un muro que no se mueve hasta
 # que el saldo se renueve. Tomado de trellis (`provider_budget.py`, leído el 2026-12-21): la

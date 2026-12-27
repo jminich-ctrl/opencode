@@ -611,7 +611,7 @@ log="$BASE/.plan.log"
 inicio=$(date +%s)
 huella=""
 vuelta=0
-# Cortes PASAJEROS de la plataforma en esta corrida: no gastan una vuelta (ver abajo).
+# Cortes PASAJEROS y seguidos de la plataforma: no gastan una vuelta (ver abajo).
 cortes_plan=0
 limpias=0
 # `revisar` la llena, pero puede no haber corrido todavía (modo INSTRUCCION) y abajo se la
@@ -725,16 +725,24 @@ $FORMA_TESTS"
   #
   # El discriminante no es el error: es si habló y no escribió. Un corte con 20 bytes de
   # salida es la plataforma —`hablo_sin_escribir` exige 500— y ése sí termina la vuelta.
-  if hablo_sin_escribir "$HUELLA_VUELTA" "$DESDE_BYTE"; then
+  # Salvo que lo haya cortado la plataforma: las lecturas de antes del 429 también son «hablar», y
+  # partir el pedido lo mandaba contra la misma pared y se lo cobraba al arquitecto (2026-12-27).
+  if hablo_sin_escribir "$HUELLA_VUELTA" "$DESDE_BYTE" && ! corte_pasajero "$err"; then
+    desde_partido="$(wc -c < "$log" | xargs)"
     dos_fases "$pedido"
+    err_antes="$err"
+    tail -c "+$((desde_partido + 1))" "$log" > "$BASE/.plan-vuelta.log" 2>/dev/null || true
+    err="$(error_del_agente "$BASE/.plan-vuelta.log")"
+    corte_pasajero "$err" || err=""
     # Y si partido TAMPOCO escribió, otra vuelta es otro muro igual: no hay forma de pedirlo
     # que no hayamos probado ya en esta misma vuelta.
-    if [ "$(huella_del_plan)" = "$HUELLA_VUELTA" ]; then
-      echo "  ✗ partido en dos y tampoco escribió${err:+ · último error: $err}"
+    if [ -z "$err" ] && [ "$(huella_del_plan)" = "$HUELLA_VUELTA" ]; then
+      echo "  ✗ partido en dos y tampoco escribió${err_antes:+ · último error: $err_antes}"
       revisar
       break
     fi
-  elif [ -n "$err" ] && corte_pasajero "$err" && [ "$cortes_plan" -lt "${PLAN_CORTES_MAX:-2}" ]; then
+  fi
+  if [ -n "$err" ] && corte_pasajero "$err" && [ "$cortes_plan" -lt "${PLAN_CORTES_MAX:-2}" ]; then
     # UN 502 NO ES UN PLAN EN ROJO. Hasta el 2026-12-14 cualquier error terminaba el G0, y
     # `escribir-tests.sh` ya trataba el mismo corte como «no cuenta contra la tarea» y
     # reintentaba: el arreglo vivía en un hermano y no en el otro. Medido en la genericidad m5,
@@ -742,8 +750,8 @@ $FORMA_TESTS"
     # ola entera se perdió por eso. Sólo los cortes pasajeros (5xx, 429, conexión caída): el
     # techo de tiempo NO —«el agente no respondió» ya gastó 1200 s y otra vuelta es otro muro—.
     cortes_plan=$((cortes_plan+1))
-    echo "  ↻ la plataforma cortó la vuelta ($err): no cuenta; reintento en ${PLAN_PLATAFORMA_ESPERA:-60}s ($cortes_plan de ${PLAN_CORTES_MAX:-2})"
-    sleep "${PLAN_PLATAFORMA_ESPERA:-60}"
+    echo "  ↻ la plataforma cortó la vuelta ($err): no cuenta; reintento en $((${PLAN_PLATAFORMA_ESPERA:-60} * cortes_plan))s ($cortes_plan de ${PLAN_CORTES_MAX:-2})"
+    esperar_corte "$cortes_plan"
     vuelta=$((vuelta-1))
     continue
   elif [ -n "$err" ]; then
@@ -753,6 +761,7 @@ $FORMA_TESTS"
     revisar
     break
   fi
+  cortes_plan=0   # el tope es de cortes SEGUIDOS: una vuelta que anduvo los olvida
 
   revisar
   if [ -z "$PROBLEMAS" ]; then

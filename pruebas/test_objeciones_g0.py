@@ -469,6 +469,8 @@ class TestPlanificarRespondeLasObjeciones(unittest.TestCase):
                   # CORTA=N: las primeras N llamadas mueren con el 502 de NVIDIA, pintado como opencode.
                   'n=$(cat "$MARCAS/cortes" 2>/dev/null || echo 0)\n'
                   'if [ "$n" -lt "${CORTA:-0}" ]; then echo $((n+1)) > "$MARCAS/cortes"; '
+                  # CHARLA=1: antes del corte alcanzó a leer y a decir más de 500 bytes.
+                  '[ -n "${CHARLA:-}" ] && printf "%0700d\\n" 0; '
                   'printf "\\033[91m\\033[1mError: \\033[0mBad Gateway: {\\"status\\":502}\\n"; exit 1; fi\n'
                   'case "$*" in *OBJECIONES-G0.md*)\n'
                   '  [ "${RESPONDE:-1}" = 1 ] && sed -i.bak '
@@ -562,6 +564,15 @@ class TestPlanificarRespondeLasObjeciones(unittest.TestCase):
         self.assertNotIn("el agente cortó por un error", salida)
         self.assertEqual(r.returncode, 0, salida[-3000:])
         self.assertIn("1. acepto:", (self.proy / "OBJECIONES-G0.md").read_text())
+
+    def test_lo_que_dijo_antes_del_corte_no_es_hablar_sin_escribir(self):
+        """Medido el 2026-12-27: 904 bytes de lecturas y un 429 eran «habló y no escribió»: se partía
+        el pedido contra la misma pared y el rojo era del arquitecto."""
+        r = self.planificar(CORTA="1", CHARLA="1", PLAN_PLATAFORMA_ESPERA="0")
+        salida = r.stdout + r.stderr
+        self.assertIn("la plataforma cortó la vuelta", salida, salida[-3000:])
+        self.assertNotIn("parto el pedido en dos", salida)
+        self.assertEqual(r.returncode, 0, salida[-3000:])
 
     def test_una_plataforma_caida_sigue_cortando(self):
         """El par: con más cortes que el tope, el G0 corta igual, con el motivo."""
