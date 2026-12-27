@@ -1,0 +1,1 @@
+El código que se prueba es Python y los tests se escriben con unittest, de la biblioteca estándar. No sirve si el encargo pide otro corredor (pytest) o si lo que hay que probar está en otro lenguaje.

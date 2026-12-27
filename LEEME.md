@@ -72,6 +72,7 @@ las mediciones en `research/findings.md`. Instalación de punta a punta en su RE
 plantillas/gate.sh        el juez: ocho pasos, decide si una tarea terminó
 plantillas/correr-suite.sh  cómo se corre TU suite (dos funciones que saben del corredor)
 plantillas/correr-suite-sin-declarar.sh  el corredor neutro: lo declara el arquitecto para tu stack
+plantillas/corredores/     corredores ya resueltos: el arquitecto elige uno o escribe el suyo
 plantillas/PLAN.md        plan de proyecto
 plantillas/TAREA.md       una tarea
 plantillas/AGENTS.md      las reglas que el agente lee

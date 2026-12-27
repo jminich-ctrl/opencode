@@ -1,0 +1,1 @@
+El código que se prueba es JavaScript en módulos que Node carga con require, y los tests se escriben con node:test, que viene con Node. No sirve con TypeScript, con módulos ES (import), con otro corredor (vitest, jest) ni con código que vive adentro de un HTML.

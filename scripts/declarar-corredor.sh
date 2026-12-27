@@ -309,6 +309,104 @@ trap al_salir EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
+# Lo que el agente tocó fuera de lo que puede tocar, vuelve a como estaba.
+deshacer_fuera() {
+  local f fuera
+  fuera=""
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    case "$f" in "$CS"|scripts/corredor/*|tests/*|.metodo/corredor.en-curso|.metodo/corredor.antes) continue ;; esac
+    fuera="$fuera $f"
+    if git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then git checkout -q -- "$f"
+    elif ! printf '%s\n' "$antes_sin_seguir" | grep -qxF -- "$f"; then rm -rf -- "$f"; fi
+  done < <( { git diff --name-only; git ls-files --others --exclude-standard; } | sort -u)
+  [ -n "$fuera" ] && echo "  ⊘ deshice lo que tocó fuera de su alcance:$fuera"
+  return 0
+}
+commitear_declarado() {
+  local forma g x f declarados
+  # Los tests que haya dejado, salvo el soporte: un test acá no lo juzga nadie.
+  forma="$(bash "$CS" --forma 2>/dev/null)"
+  for g in $(printf '%s\n' "$forma" | sed -n 's/^tests=//p'); do
+    for x in $g; do
+      if [ -f "$x" ] && ! git ls-files --error-unmatch -- "$x" >/dev/null 2>&1; then rm -f -- "$x"; fi
+    done
+  done
+  # Los archivos EXACTOS: un pathspec que no casa nada (`tests` sin soporte) hacía fallar el
+  # commit, y el `2>/dev/null` lo tapaba. Lo encontró su test el 2026-12-21.
+  declarados=()
+  while IFS= read -r f; do [ -n "$f" ] && declarados+=("$f"); done \
+    < <( { git diff --name-only -- "$CS" scripts/corredor tests
+           git ls-files --others --exclude-standard -- "$CS" scripts/corredor tests; } | sort -u)
+  if [ "${#declarados[@]}" -gt 0 ]; then
+    git add -- "${declarados[@]}" \
+      && git -c user.name="${GIT_AUTHOR_NAME:-metodo}" -c user.email="${GIT_AUTHOR_EMAIL:-metodo@local}" \
+           commit -qm "Corredor de tests declarado (arquitecto)" -- "${declarados[@]}" \
+      || { echo "  ✗ el corredor se verificó pero no pude commitearlo"; return 1; }
+  fi
+  return 0
+}
+
+# ── Antes de escribir uno: ¿alguno de los ya resueltos es el de este encargo? ───────────────
+# Medido el 2026-12-27 (Super VL, encargo en Python con biblioteca estándar): escribir el corredor
+# de cero salió 4 de 7 veces, con las mismas trampas del contrato en todas. ELEGIR es una lectura;
+# escribirlo, ochenta líneas de shell sin poder correrlas. Quién decide el stack no cambia —el
+# arquitecto, leyendo el encargo— y quién juzga tampoco: el elegido pasa por el mismo verificador.
+# Sin elección válida, o si el elegido no pasa, sigue el camino de siempre. No es una lista de
+# lenguajes soportados: un stack que no está acá se declara como hasta ahora.
+# CORREDORES_DIR vacía apaga este paso.
+CORREDORES="${CORREDORES_DIR-$AQUI/../plantillas/corredores}"
+elegir_corredor() {
+  local d n opciones="" elegido ses rel dest
+  [ -n "$CORREDORES" ] && [ -d "$CORREDORES" ] || return 1
+  for d in "$CORREDORES"/*/; do
+    [ -s "$d/cuando.txt" ] && [ -d "$d/arbol" ] || continue
+    opciones="$opciones
+- $(basename "$d"): $(tr '\n' ' ' < "$d/cuando.txt")"
+  done
+  [ -n "$opciones" ] || return 1
+  echo "  ▶ $AGENTE elige entre los corredores ya resueltos"
+  ses="$(mktemp -d "${TMPDIR:-/tmp}/corredor-sesion.XXXXXX")" || return 1
+  ( cd "$BASE" && XDG_DATA_HOME="$ses" con_limite "${LIMITE_ELEGIR_CORREDOR:-300}" \
+      opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} "Tu única tarea: decir con qué corredor de tests se prueba el producto que pide ${ENCARGO}. Leelo y elegí de esta lista el que corresponde al lenguaje y a las restricciones del encargo:
+$opciones
+- ninguno: si el encargo pide otra cosa, o si dudás. Es una respuesta válida: después se escribe uno a medida.
+Escribí en el archivo scripts/corredor/elegido.txt una sola palabra: el nombre tal cual está en la lista, o ninguno. No escribas nada más ni toques otro archivo." ) >> "$BASE/.metodo/corredor.log" 2>&1 < /dev/null
+  rm -rf -- "$ses"
+  elegido="$(tr -d '[:space:]`' < "$BASE/scripts/corredor/elegido.txt" 2>/dev/null)"
+  deshacer_fuera
+  deshacer_intentos
+  # Sólo un nombre de la lista: lo que escribe el agente no se usa como ruta.
+  n=""
+  for d in "$CORREDORES"/*/; do
+    [ -s "$d/cuando.txt" ] && [ "$(basename "$d")" = "$elegido" ] && n="$elegido"
+  done
+  if [ -z "$n" ]; then
+    echo "  · ninguno de los ya resueltos (contestó «$(printf '%s' "${elegido:-nada}" | cut -c1-40)»): lo escribe el arquitecto"
+    return 1
+  fi
+  while IFS= read -r rel; do
+    rel="${rel#./}"; dest="$BASE/$rel"
+    # Lo que ya es del proyecto no se pisa; el corredor y las muestras son de este paso.
+    case "$rel" in "$CS"|scripts/corredor/*) ;; *) [ -e "$dest" ] && continue ;; esac
+    mkdir -p "$(dirname "$dest")" && cp -L "$CORREDORES/$n/arbol/$rel" "$dest"
+  done < <(cd "$CORREDORES/$n/arbol" && find . \( -type f -o -type l \) | sort)
+  salida="$(verificar)"; rc=$?
+  if [ "$rc" = 0 ] && commitear_declarado; then
+    echo "  ✓ corredor elegido: $n"
+    return 0
+  fi
+  echo "  ⊘ el corredor «${n}» no pasa la verificación en este proyecto: lo escribe el arquitecto"
+  printf '%s\n' "$salida" | grep '✗' | head -3 | sed 's/^/   /'
+  deshacer_intentos
+  return 1
+}
+if elegir_corredor; then
+  TERMINO=1
+  testigo "$salida"
+  exit 0
+fi
+
 cortes=0
 for intento in $(seq 1 "$INTENTOS"); do
   echo "  ▶ intento $intento/$INTENTOS · $AGENTE declara el corredor para el stack del encargo"
@@ -372,36 +470,10 @@ $previo"
               | sed -n 's/.*permission requested: \([A-Za-z_]*\) (\([^)]*\)).*/\1 \2/p' | head -1)"
     rm -f -- "$tramo"
   fi
-  fuera=""
-  while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    case "$f" in "$CS"|scripts/corredor/*|tests/*|.metodo/corredor.en-curso|.metodo/corredor.antes) continue ;; esac
-    fuera="$fuera $f"
-    if git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then git checkout -q -- "$f"
-    elif ! printf '%s\n' "$antes_sin_seguir" | grep -qxF -- "$f"; then rm -rf -- "$f"; fi
-  done < <( { git diff --name-only; git ls-files --others --exclude-standard; } | sort -u)
-  [ -n "$fuera" ] && echo "  ⊘ deshice lo que tocó fuera de su alcance:$fuera"
+  deshacer_fuera
   salida="$(verificar)"; rc=$?
   if [ "$rc" = 0 ]; then
-    # Los tests que haya dejado, salvo el soporte: un test acá no lo juzga nadie.
-    forma="$(bash "$CS" --forma 2>/dev/null)"
-    for g in $(printf '%s\n' "$forma" | sed -n 's/^tests=//p'); do
-      for x in $g; do
-        if [ -f "$x" ] && ! git ls-files --error-unmatch -- "$x" >/dev/null 2>&1; then rm -f -- "$x"; fi
-      done
-    done
-    # Los archivos EXACTOS: un pathspec que no casa nada (`tests` sin soporte) hacía fallar el
-    # commit, y el `2>/dev/null` lo tapaba. Lo encontró su test el 2026-12-21.
-    declarados=()
-    while IFS= read -r f; do [ -n "$f" ] && declarados+=("$f"); done \
-      < <( { git diff --name-only -- "$CS" scripts/corredor tests
-             git ls-files --others --exclude-standard -- "$CS" scripts/corredor tests; } | sort -u)
-    if [ "${#declarados[@]}" -gt 0 ]; then
-      git add -- "${declarados[@]}" \
-        && git -c user.name="${GIT_AUTHOR_NAME:-metodo}" -c user.email="${GIT_AUTHOR_EMAIL:-metodo@local}" \
-             commit -qm "Corredor de tests declarado (arquitecto)" -- "${declarados[@]}" \
-        || { echo "  ✗ el corredor se verificó pero no pude commitearlo"; exit 1; }
-    fi
+    commitear_declarado || exit 1
     TERMINO=1
     testigo "$salida"
     exit 0

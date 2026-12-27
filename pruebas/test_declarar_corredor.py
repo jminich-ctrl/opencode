@@ -84,6 +84,7 @@ class _Proyecto(unittest.TestCase):
             (self.dir / d).mkdir(parents=True)
         (self.dir / "OBJETIVO.md").write_text("# x\n\n## Decisiones cerradas\n\n- Lenguaje y pruebas: el que sea\n")
         self.env = {**os.environ, "AGENTES": str(RAIZ), "SONDA_PLATAFORMA": "0",
+                    "CORREDORES_DIR": "",   # el camino de escribirlo; el de elegir, en su clase
                     "PYTHONDONTWRITEBYTECODE": "1", "GIT_AUTHOR_NAME": "p", "GIT_AUTHOR_EMAIL": "p@l",
                     "GIT_COMMITTER_NAME": "p", "GIT_COMMITTER_EMAIL": "p@l"}
 
@@ -680,6 +681,105 @@ class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
         r = self.declarar()
         self.assertEqual(0, r.returncode, r.stdout)
         self.assertFalse(self.contador.exists(), "no se llamó al arquitecto")
+
+
+BIBLIOTECA = RAIZ / "plantillas" / "corredores"
+
+
+class TestLaBibliotecaDeCorredores(_Proyecto):
+    """Los corredores ya resueltos: el arquitecto elige, el método copia y el MISMO verificador
+    juzga. Medido el 2026-12-27: escribir de cero el de Python salió 4 de 7 veces."""
+
+    def setUp(self):
+        super().setUp()
+        self.env.pop("CORREDORES_DIR")
+        shutil.rmtree(self.dir / "tests")   # como en un proyecto recién armado
+        shutil.copy(SIN_DECLARAR, self.dir / "scripts" / "correr-suite.sh")
+        self.commitear()
+        self.bin = pathlib.Path(self.tmp.name) / "bin"; self.bin.mkdir()
+        self.pedidos = pathlib.Path(self.tmp.name) / "pedidos"; self.pedidos.mkdir()
+
+    def declarar(self, elige, mas="", **env):
+        """Con un arquitecto falso que contesta `elige`; después no logra escribir ninguno."""
+        oc = self.bin / "opencode"
+        oc.write_text(f"#!/bin/bash\nn=$(ls {self.pedidos} | wc -l | tr -d ' ')\n"
+                      f'printf "%s" "$*" > {self.pedidos}/$n\n[ "$n" = 0 ] || exit 0\n'
+                      f"mkdir -p scripts/corredor; printf '%s\\n' '{elige}' > scripts/corredor/elegido.txt\n{mas}\n")
+        oc.chmod(0o755)
+        return subprocess.run(["bash", str(DECLARAR)], cwd=self.dir, capture_output=True, text=True, timeout=600,
+                              env={**self.env, "PATH": f"{self.bin}:{os.environ['PATH']}", "INTENTOS_CORREDOR": "1",
+                                   "SEGUIMIENTOS_CORREDOR": "0", **env})
+
+    def test_cada_corredor_de_la_biblioteca_pasa_el_verificador(self):
+        """Recorre las carpetas: uno nuevo queda cubierto sin tocar este test."""
+        herramienta = {"node-test": "node"}
+        nombres = sorted(d.name for d in BIBLIOTECA.iterdir() if d.is_dir())
+        self.assertTrue(nombres)
+        for n in nombres:
+            with self.subTest(corredor=n):
+                if n in herramienta and not shutil.which(herramienta[n]):
+                    continue
+                self.assertEqual(1, len((BIBLIOTECA / n / "cuando.txt").read_text().strip().splitlines()))
+                for f in self.pedidos.iterdir():
+                    f.unlink()
+                antes = self.git("rev-parse", "HEAD").strip()
+                r = self.declarar(n)
+                self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+                self.assertIn("✓ corredor verificado", r.stdout)
+                self.assertIn(f"✓ corredor elegido: {n}", r.stdout)
+                self.assertEqual(1, len(list(self.pedidos.iterdir())), "una sola llamada: la de elegir")
+                self.assertEqual("", self.git("status", "--porcelain"))
+                self.assertNotIn("elegido.txt", self.git("show", "--name-only", "--format=", "HEAD"))
+                self.assertFalse((self.dir / "scripts" / "correr-suite.sh").is_symlink())
+                self.git("reset", "-q", "--hard", antes)
+
+    def test_el_pedido_muestra_cada_opcion_y_que_ninguno_es_valido(self):
+        self.declarar("ninguno")
+        t = (self.pedidos / "0").read_text()
+        for d in BIBLIOTECA.iterdir():
+            if d.is_dir():
+                self.assertIn(f"- {d.name}: " + (d / "cuando.txt").read_text().strip(), t)
+        self.assertIn("- ninguno:", t)
+
+    def test_ninguno_sigue_por_el_camino_de_escribirlo(self):
+        r = self.declarar("ninguno")
+        self.assertIn("ninguno de los ya resueltos (contestó «ninguno»)", r.stdout)
+        self.assertIn("▶ intento 1/1", r.stdout)
+        self.assertNotIn("corredor elegido", r.stdout)
+        self.assertEqual("", self.git("status", "--porcelain"), "la respuesta no queda suelta")
+
+    def test_un_nombre_que_no_esta_en_la_lista_no_se_usa_como_ruta(self):
+        for elige in ("../corredores/python-unittest", "pytest", "", "."):
+            with self.subTest(elige=elige):
+                for f in self.pedidos.iterdir():
+                    f.unlink()
+                r = self.declarar(elige)
+                self.assertIn("ninguno de los ya resueltos", r.stdout)
+                self.assertIn("▶ intento 1/1", r.stdout)
+                self.assertEqual("", self.git("status", "--porcelain"))
+
+    def test_uno_elegido_que_no_pasa_no_queda_y_se_dice(self):
+        """La elección no saltea al juez: un corredor de la biblioteca que acá no anda se descarta."""
+        roto = pathlib.Path(self.tmp.name) / "bib"
+        shutil.copytree(BIBLIOTECA / "python-unittest", roto / "roto")
+        c = roto / "roto" / "arbol" / "scripts" / "correr-suite.sh"
+        c.write_text(c.read_text().replace("  return 1\n}", "  return 0\n}", 1))
+        r = self.declarar("roto", CORREDORES_DIR=str(roto))
+        self.assertIn("⊘ el corredor «roto» no pasa la verificación", r.stdout, r.stdout + r.stderr)
+        self.assertIn("▶ intento 1/1", r.stdout)
+        self.assertNotIn("corredor elegido", r.stdout)
+        self.assertEqual("", self.git("status", "--porcelain"))
+
+    def test_no_pisa_lo_que_el_proyecto_ya_tenia_y_deshace_lo_de_fuera(self):
+        (self.dir / "tests").mkdir()
+        (self.dir / "tests" / "__init__.py").write_text("# del usuario\n")
+        self.commitear()
+        r = self.declarar("python-unittest", "echo tocado >> OBJETIVO.md; echo x > suelto.txt")
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertEqual("# del usuario\n", (self.dir / "tests" / "__init__.py").read_text())
+        self.assertNotIn("tocado", (self.dir / "OBJETIVO.md").read_text())
+        self.assertFalse((self.dir / "suelto.txt").exists())
+        self.assertEqual("", self.git("status", "--porcelain"))
 
 
 @unittest.skipUnless(shutil.which("node"), "sin node")
