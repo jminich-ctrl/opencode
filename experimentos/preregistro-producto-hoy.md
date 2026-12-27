@@ -101,8 +101,24 @@ parte de otro servicio «no usaba datos», y el arquitecto lo resolvió mudando 
 peor diseño. El motor que juzga el código acepta llegar a través de otro módulo; el chequeo del plan, no. Se
 arregla para después; esta corrida va con `2dae69d` congelado.
 
-**Tercera corrida (2026-12-27, desde las 09:06, `2dae69d`): el segundo y último relanzamiento.**
+**Tercera corrida (2026-12-27, 09:06 a 09:20, `2dae69d`): plan rojo después de 4 vueltas; no hubo código.** Era el
+segundo y último relanzamiento. Quedaron dos rojos:
+
+- «Plantillas sin completar» por `<title>`, `<meta charset>` y `<html lang>`: falso y nuestro. El pedido de diseño
+  del método trae esas etiquetas sin comillas; el arquitecto las copió al contrato, como se le pide, y el
+  validador las leyó como marcadores.
+- La clave `persistencia`, que no está en la tabla: verdadero. Se imprimió en las cuatro vueltas y no se pidió
+  nunca: el planificador insiste con el primero de la lista, y si no cede se rinde con los demás sin pedir.
+
+Los tres planes previos no lo vieron. El de turnos también es web y recibió el mismo pedido, pero en la única
+ronda que sirvió su arquitecto no copió las etiquetas al contrato (o sea que tampoco cumplió el pedido, y ningún juez lo
+notó). Un plan verde de cada encargo no alcanza para decir que el rojo falso no está.
 
 ## Resultado
 
-Pendiente.
+**Se frenó, tres veces de tres, antes de escribir código.** El método de hoy no entregó este producto. La causa
+fue distinta cada vez —declarar el corredor, identificadores de varias letras, el pedido de diseño contra el
+validador— y las tres son del método, no del modelo. El juez de uso no llegó a correr: de los tests, la
+implementación, la mutación y los cortes por tarea, que es lo que se quería mirar, esto no dice nada.
+
+Se agotaron los dos relanzamientos y no se agrega otro acá. Lo que siga lleva su propio pre-registro.

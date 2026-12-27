@@ -881,9 +881,9 @@ sembrar_diseno() {
   local arquitectura=""
   case "$interfaz" in
     web) arquitectura="La interfaz web se arma así; el plan lo pone en el contrato de la tarea que sirve la página:
-- <!doctype html>, <html lang>, <meta charset=\"utf-8\">, <title> y <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">.
+- \`<!doctype html>\`, \`<html lang>\`, \`<meta charset=\"utf-8\">\`, \`<title>\` y \`<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\`.
 - HTML semántico: header, main, form con un label por campo, article o li por elemento de una lista, y un texto para la lista vacía.
-- Tres hojas enlazadas con <link rel=\"stylesheet\"> y ruta ABSOLUTA, en este orden: /diseno/tokens.css, /diseno/base.css y la hoja propia del proyecto. base.css no se toca: lo propio va en la hoja propia, con las variables de tokens.css (var(--color-…), var(--espacio-…)) y sin colores ni tamaños escritos.
+- Tres hojas enlazadas con \`<link rel=\"stylesheet\">\` y ruta ABSOLUTA, en este orden: /diseno/tokens.css, /diseno/base.css y la hoja propia del proyecto. base.css no se toca: lo propio va en la hoja propia, con las variables de tokens.css (var(--color-…), var(--espacio-…)) y sin colores ni tamaños escritos.
 - El contrato de la tarea que sirve la página nombra esas rutas, una por una (GET /diseno/tokens.css, GET /diseno/base.css, GET de la hoja propia), con Content-Type text/css: sin eso, un servidor que sólo sirve / devuelve 404 y la página sale sin estilo.
 - Sin colores ni tamaños en atributos style= del HTML.
 - Primero el celular: el diseño base se lee bien a 390 px de ancho y se ensancha con grid o flex hasta un ancho máximo; no es un breakpoint de 390.

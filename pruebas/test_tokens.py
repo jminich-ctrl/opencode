@@ -251,6 +251,23 @@ class TestSembrarDiseno(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout), (0, ""))
         self.assertFalse((self.d / "diseno").exists(), "el brazo A corre sin diseño")
 
+    def test_lo_que_se_le_pide_copiado_tal_cual_no_es_una_plantilla_sin_completar(self):
+        """Medido el 2026-12-27: el pedido traía `<title>` suelto, el arquitecto lo copió al
+        contrato y el validador se lo dio en rojo hasta el punto muerto. Lo que el método pide
+        tiene que pasar por el juez del método."""
+        import re
+        fuente = (SCRIPTS / "validar-plan.py").read_text()
+        cuerpo = re.search(r"^def placeholders\(.*?\n(?=\S)", fuente, re.M | re.S).group(0)
+        ambito = {"re": re}
+        exec(cuerpo, ambito)
+        self.assertEqual({"<title>"}, ambito["placeholders"]("lleva <title>"), "el juez ve algo")
+        for interfaz in ("web", "terminal", "canvas"):
+            with self.subTest(interfaz=interfaz):
+                self.encargo(interfaz)
+                r = self.sembrar(METODO_DISENO="1")
+                self.assertTrue(r.stdout, r.stderr)
+                self.assertEqual(set(), ambito["placeholders"](r.stdout))
+
     def test_a_la_web_se_le_pide_una_pagina_de_hoy(self):
         self.encargo("web")
         r = self.sembrar(METODO_DISENO="1")

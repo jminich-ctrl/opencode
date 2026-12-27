@@ -29970,16 +29970,16 @@ class TestElGuardiaDelRumiadoAlcanzaElCasoQueLoMotivo(unittest.TestCase):
                       "`hablo_sin_escribir` ya no exige un piso de salida, así que el "
                       "silencio y la deliberación vuelven a ser indistinguibles")
 
-    def test_si_partido_tampoco_escribio_no_da_otra_vuelta(self):
-        """Partir el pedido es el último recurso de la vuelta. Si después de partirlo la
-        huella del plan sigue igual, repetir es otro muro idéntico: 1200 s más por nada."""
+    def test_si_partido_tampoco_escribio_no_se_vuelve_a_pedir_lo_mismo(self):
+        """Partir el pedido es el último recurso para ESE defecto: repetirlo es otro muro
+        idéntico. Lo que corre se prueba en TestUnRojoQueNoCedeNoTapaALosDemas."""
         s = self.fuente()
         i = s.index("dos_fases \"$pedido\"")
         tramo = s[i:i + 500]
         self.assertIn("huella_del_plan", tramo,
                       f"después de partir el pedido no vuelve a mirar si escribió:\n{tramo[:200]}")
-        self.assertIn("break", tramo,
-                      "partió el pedido, tampoco escribió, y da otra vuelta igual")
+        self.assertIn("sin_escribir=1", tramo,
+                      "partió el pedido, tampoco escribió, y nadie se entera")
 
     def test_el_error_que_corta_es_el_de_ESTA_vuelta_y_no_el_de_anteayer(self):
         """`.plan.log` se acumula entre vueltas y entre corridas —208 KB el 2026-11-28, con

@@ -354,6 +354,21 @@ presupuesto_de_vueltas() {
   echo "$quiere"
 }
 
+# UN ROJO QUE NO CEDE NO TAPA A LOS DEMÁS.
+#
+# Se pide un defecto por vuelta, siempre el primero de la lista. Si ése no cedía, la lista se repetía
+# y era punto muerto con los otros sin pedir. Medido el 2026-12-27: el plan de un sitio web terminó
+# rojo en la vuelta 4 de 8, con «falta la clave persistencia» —una palabra en una fila— impreso
+# cuatro veces y pedido ninguna. `TRABADOS` junta los que se pidieron y dejaron todo igual; acá pasa
+# al frente el primero que no está ahí. Devuelve 1 si no queda ninguno: ése es el punto muerto.
+adelantar_sin_pedir() {
+  local uno
+  uno="$(printf '%s\n' "$PROBLEMAS" | grep . | grep -Fxv -- "$TRABADOS" | head -1)"
+  [ -n "$uno" ] || return 1
+  PROBLEMAS="$uno
+$(printf '%s\n' "$PROBLEMAS" | grep . | grep -Fxv -- "$uno")"
+}
+
 # QUÉ TECHO CORTÓ a una llamada que habló y no escribió: `reloj` o `salida`.
 #
 # Medido el 2026-12-03, en el piloto autónomo: las dos llamadas del arquitecto se cortaron a
@@ -610,6 +625,7 @@ ANTES="$(huella_del_plan)"
 log="$BASE/.plan.log"
 inicio=$(date +%s)
 huella=""
+TRABADOS=""
 vuelta=0
 # Cortes PASAJEROS y seguidos de la plataforma: no gastan una vuelta (ver abajo).
 cortes_plan=0
@@ -657,6 +673,8 @@ PEDIDO_DISENO="$(ENCARGO="$ENCARGO" sembrar_diseno "$BASE" "$AQUI/..")" || exit 
 
 while [ "$YA_VALIDA" -eq 0 ] && [ "$vuelta" -lt "$INTENTOS" ]; do
   vuelta=$((vuelta+1))
+  PEDIDO_UNO="$(printf '%s\n' "$PROBLEMAS" | grep . | head -1)"
+  sin_escribir=0
   pedido="$(pedido_de_la_vuelta "$vuelta")"
   # CÓMO SE ESCRIBEN LOS TESTS ACÁ lo dice el corredor del proyecto, no el lenguaje que uno
   # supone. Medido el 2026-12-21: con el corredor de unittest y un encargo en JavaScript el plan
@@ -734,12 +752,11 @@ $FORMA_TESTS"
     tail -c "+$((desde_partido + 1))" "$log" > "$BASE/.plan-vuelta.log" 2>/dev/null || true
     err="$(error_del_agente "$BASE/.plan-vuelta.log")"
     corte_pasajero "$err" || err=""
-    # Y si partido TAMPOCO escribió, otra vuelta es otro muro igual: no hay forma de pedirlo
-    # que no hayamos probado ya en esta misma vuelta.
+    # Y si partido TAMPOCO escribió, volver a pedir ESTO es otro muro igual: no hay forma de
+    # pedirlo que no hayamos probado ya en esta misma vuelta. Otro defecto sí se puede pedir.
     if [ -z "$err" ] && [ "$(huella_del_plan)" = "$HUELLA_VUELTA" ]; then
       echo "  ✗ partido en dos y tampoco escribió${err_antes:+ · último error: $err_antes}"
-      revisar
-      break
+      sin_escribir=1
     fi
   fi
   if [ -n "$err" ] && corte_pasajero "$err" && [ "$cortes_plan" -lt "${PLAN_CORTES_MAX:-2}" ]; then
@@ -773,11 +790,22 @@ $FORMA_TESTS"
     echo "  · la primera pasada dio limpio y la segunda no: el validador no es estable"
   fi
 
-  if [ "$PROBLEMAS" = "$huella" ]; then
-    echo "  ✗ punto muerto: falló dos veces por lo mismo. Decide un humano (HUMANO.md §4)."
-    break
+  repetido=0
+  [ "$PROBLEMAS" = "$huella" ] && repetido=1
+  huella="$PROBLEMAS"   # antes de reordenar: la próxima vuelta la compara con el orden de los jueces
+  if [ "$repetido" -eq 1 ] || [ "$sin_escribir" -eq 1 ]; then
+    TRABADOS="$TRABADOS${TRABADOS:+
+}$PEDIDO_UNO"
+    # Sin un rojo pedido (la vuelta que escribe el plan entero) no hay «otro» que pedir.
+    if [ -z "$PEDIDO_UNO" ] || ! adelantar_sin_pedir; then
+      [ "$sin_escribir" -eq 1 ] \
+        || echo "  ✗ punto muerto: falló dos veces por lo mismo. Decide un humano (HUMANO.md §4)."
+      break
+    fi
+    echo "  ↻ ése no cedió: pido el siguiente"
+  else
+    adelantar_sin_pedir || true
   fi
-  huella="$PROBLEMAS"
   if [ -z "$INTENTOS_EXPLICITO" ]; then
     n_ahora="$(printf '%s\n' "$PROBLEMAS" | grep -c . || true)"
     nuevo_tope="$(presupuesto_de_vueltas "$vuelta" "$INTENTOS" "${n_ahora:-0}" "${TOPE_VUELTAS:-8}")"

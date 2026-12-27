@@ -611,6 +611,60 @@ class TestPlanificarRespondeLasObjeciones(unittest.TestCase):
         self.assertFalse((self.proy / "OBJECIONES-G0.md").exists())
 
 
+class TestUnRojoQueNoCedeNoTapaALosDemas(unittest.TestCase):
+    """Medido el 2026-12-27: el plan de un sitio web murió en punto muerto en la vuelta 4 de 8 con
+    un defecto de una palabra que se imprimió cuatro veces y no se pidió nunca."""
+
+    # Escribe siempre algo. `<nunca cede>` no lo arregla; `<cede al pedirlo>`, sólo si se lo piden
+    # y CEDE=1. MUDO=1: ante el que no cede habla y no escribe.
+    ARQUITECTO = ('#!/usr/bin/env bash\n'
+                  'if [ "$1" = agent ]; then echo "arquitecto (primary)"; exit 0; fi\n'
+                  'case "$*" in\n'
+                  '  *"nunca cede"*) echo muro >> "$MARCAS/pedidos"\n'
+                  '    if [ "${MUDO:-0}" = 1 ]; then printf "%0700d\\n" 0; else echo >> PLAN.md; fi ;;\n'
+                  '  *"cede al pedirlo"*) echo facil >> "$MARCAS/pedidos"\n'
+                  '    t="$(ls tareas/T*.md | head -1)"; echo >> "$t"\n'
+                  '    [ "${CEDE:-1}" = 1 ] && sed -i.bak "s/<cede al pedirlo>//" "$t" && rm -f "$t.bak" ;;\n'
+                  'esac\nexit 0\n')
+
+    setUp = TestPlanificarRespondeLasObjeciones.setUp
+    planificar = TestPlanificarRespondeLasObjeciones.planificar
+
+    def correr_con(self, dos=True, **env):
+        with (self.proy / "PLAN.md").open("a") as f:
+            f.write("\n<nunca cede>\n")
+        if dos:
+            with sorted((self.proy / "tareas").glob("T*.md"))[0].open("a") as f:
+                f.write("\n<cede al pedirlo>\n")
+        r = self.planificar(OBJECIONES_G0="0", **env)
+        self.assertNotEqual(0, r.returncode, "el que no cede sigue siendo rojo")
+        return (self.marcas / "pedidos").read_text().split(), r.stdout + r.stderr
+
+    def test_se_pide_el_que_falta_antes_de_rendirse(self):
+        pedidos, salida = self.correr_con()
+        self.assertEqual(["muro", "muro", "facil", "muro"], pedidos, salida[-3000:])
+        self.assertNotIn("<cede al pedirlo>", "".join(
+            f.read_text() for f in (self.proy / "tareas").glob("T*.md")))
+        self.assertEqual(1, salida.count("punto muerto"), salida[-3000:])
+
+    def test_pedidos_todos_sin_que_ceda_ninguno_se_corta(self):
+        """El par: no es un permiso para dar vueltas."""
+        pedidos, salida = self.correr_con(CEDE="0")
+        self.assertEqual(["muro", "muro", "facil"], pedidos, salida[-3000:])
+        self.assertIn("punto muerto", salida)
+
+    def test_brazo_nulo_con_uno_solo_se_corta_como_siempre(self):
+        pedidos, salida = self.correr_con(dos=False)
+        self.assertEqual(["muro", "muro"], pedidos, salida[-3000:])
+        self.assertIn("punto muerto", salida)
+
+    def test_si_ni_partido_escribio_se_pasa_al_siguiente_sin_repetirlo(self):
+        pedidos, salida = self.correr_con(MUDO="1")
+        self.assertIn("tampoco escribió", salida, salida[-3000:])
+        i = pedidos.index("facil")
+        self.assertLessEqual(i, 2, f"una llamada y su partición, no más: {pedidos}")
+
+
 if __name__ == "__main__":
     unittest.main()
 
