@@ -237,7 +237,7 @@ deshacer_intentos() {
   # nada seguido (un tests/ vacío), y entonces no restaura ni el corredor. Lo encontró su test.
   while IFS= read -r f; do
     [ -n "$f" ] && git checkout -q -- "$f" 2>/dev/null
-  done < <(git diff --name-only HEAD -- scripts tests 2>/dev/null)
+  done < <(git diff --name-only --relative HEAD -- scripts tests 2>/dev/null)
   while IFS= read -r f; do
     [ -n "$f" ] && ! printf '%s\n' "${antes_sin_seguir:-}" | grep -qxF -- "$f" && rm -f -- "$f"
   done < <(git ls-files --others --exclude-standard -- scripts tests)
@@ -296,6 +296,9 @@ previo="$salida"
 # el arquitecto real quedaron sueltos scripts/corredor/ y un cargador en tests/.
 antes_sin_seguir="$(git ls-files --others --exclude-standard | sort)"
 mkdir -p "$BASE/.metodo"
+# La carpeta se ignora sola: sin esto, en un proyecto cuyo .gitignore no la nombra, el log contaba como
+# «algo que tocó el agente» y se borraba, justo cuando había que leerlo.
+[ -e "$BASE/.metodo/.gitignore" ] || echo '*' > "$BASE/.metodo/.gitignore"
 printf 'pid=%s\nhead=%s\n' "$$" "$(git rev-parse HEAD 2>/dev/null)" > "$MARCA"
 printf '%s\n' "$antes_sin_seguir" > "$ANTES"
 # Si lo cortan (Ctrl-C, kill, se cierra la terminal), deshace como al final. Un SIGKILL o la
@@ -309,17 +312,25 @@ trap al_salir EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
-# Lo que el agente tocó fuera de lo que puede tocar, vuelve a como estaba.
+# Lo que el agente tocó fuera de lo que puede tocar, vuelve a como estaba ANTES DEL AGENTE, no a
+# HEAD: lo que la persona tenía sin commitear es suyo. Medido el 2026-12-27 con su test (lo vio la
+# G2 de Qwen): con el encargo recién editado y sin commitear, `git checkout -- OBJETIVO.md` borraba
+# esa edición y el mensaje se la cargaba al agente. `git stash create` saca la foto sin tocar el
+# árbol ni la lista de stashes; sin cambios no devuelve nada y la foto es HEAD.
+# Un archivo sin seguir que ya estaba no se toca ni se nombra: no hay foto con qué compararlo.
+FOTO="$(git -c user.name=metodo -c user.email=metodo@local stash create 2>/dev/null)"
+[ -n "$FOTO" ] || FOTO=HEAD
 deshacer_fuera() {
-  local f fuera
-  fuera=""
+  local f fuera=""
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    case "$f" in "$CS"|scripts/corredor/*|tests/*|.metodo/corredor.en-curso|.metodo/corredor.antes) continue ;; esac
+    case "$f" in "$CS"|scripts/corredor/*|tests/*|.metodo/*) continue ;; esac
+    if git cat-file -e "$FOTO:./$f" 2>/dev/null; then
+      git restore --source="$FOTO" --worktree -- "$f" || { echo "  ✗ no pude devolver $f a como estaba"; continue; }
+    elif printf '%s\n' "$antes_sin_seguir" | grep -qxF -- "$f"; then continue
+    else rm -rf -- "$f"; fi
     fuera="$fuera $f"
-    if git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then git checkout -q -- "$f"
-    elif ! printf '%s\n' "$antes_sin_seguir" | grep -qxF -- "$f"; then rm -rf -- "$f"; fi
-  done < <( { git diff --name-only; git ls-files --others --exclude-standard; } | sort -u)
+  done < <( { git diff --name-only --relative "$FOTO"; git ls-files --others --exclude-standard; } | sort -u)
   [ -n "$fuera" ] && echo "  ⊘ deshice lo que tocó fuera de su alcance:$fuera"
   return 0
 }
@@ -336,7 +347,7 @@ commitear_declarado() {
   # commit, y el `2>/dev/null` lo tapaba. Lo encontró su test el 2026-12-21.
   declarados=()
   while IFS= read -r f; do [ -n "$f" ] && declarados+=("$f"); done \
-    < <( { git diff --name-only -- "$CS" scripts/corredor tests
+    < <( { git diff --name-only --relative -- "$CS" scripts/corredor tests
            git ls-files --others --exclude-standard -- "$CS" scripts/corredor tests; } | sort -u)
   if [ "${#declarados[@]}" -gt 0 ]; then
     git add -- "${declarados[@]}" \
@@ -367,6 +378,7 @@ elegir_corredor() {
   [ -n "$opciones" ] || return 1
   echo "  ▶ $AGENTE elige entre los corredores ya resueltos"
   ses="$(mktemp -d "${TMPDIR:-/tmp}/corredor-sesion.XXXXXX")" || return 1
+  rm -f -- "$BASE/scripts/corredor/elegido.txt"   # la respuesta es la de esta vez
   ( cd "$BASE" && XDG_DATA_HOME="$ses" con_limite "${LIMITE_ELEGIR_CORREDOR:-300}" \
       opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} "Tu única tarea: decir con qué corredor de tests se prueba el producto que pide ${ENCARGO}. Leelo y elegí de esta lista el que corresponde al lenguaje y a las restricciones del encargo:
 $opciones

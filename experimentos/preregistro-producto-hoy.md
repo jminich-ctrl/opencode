@@ -58,6 +58,24 @@ límites de la cuenta y los criterios escritos antes. No es cierto que los núme
 rechazos de 66 contra 27 de 146): unos cuentan implementaciones y los otros tareas. No se recalcula el
 techo por arquitecto vigente: casi no hay datos.
 
+## Qué pasó
+
+**Primera corrida (2026-12-27, 03:05 a 03:22, `baf5962`): frenada en el primer paso.** El arquitecto no
+declaró el corredor de tests en 3 intentos; no hubo plan ni código.
+
+- Primera hipótesis, el pedido contradecía al verificador («no toques ningún otro archivo»). Medida con 3 y
+  3 corridas: 2 de 3 con el pedido viejo y 2 de 3 con el nuevo. No era toda la causa. El arreglo se queda.
+- El paso entero salió 4 de 7 veces, entre 9 y 18 minutos. Arreglo general: el arquitecto elige primero de una
+  biblioteca de corredores ya resueltos, o «ninguno», y el elegido pasa por el mismo verificador.
+- Elección con el modelo real, 12 encargos con la respuesta fijada antes: 12 de 12, ninguna equivocada (5 en
+  la biblioteca, 7 «ninguno»). Encargos cortos y una corrida de cada uno: no dice cómo anda con uno ambiguo.
+- G2 de Qwen: rechazo. Confirmado con su test y arreglado: el paso borraba lo que la persona tenía sin
+  commitear fuera de scripts/ y tests/ (estaba en main), y también el log. De ahí salió otro: con el proyecto en
+  un subdirectorio el corredor no se commiteaba. No aplican: tests sin seguir de la persona (el paso exige
+  tests/ limpio), el corredor que se cuelga (ya corrió con límite) y árboles que copian afuera (lo fija un test).
+
+Es el primero de los dos relanzamientos.
+
 ## Resultado
 
 Pendiente.

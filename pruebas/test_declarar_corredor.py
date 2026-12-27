@@ -770,6 +770,52 @@ class TestLaBibliotecaDeCorredores(_Proyecto):
         self.assertNotIn("corredor elegido", r.stdout)
         self.assertEqual("", self.git("status", "--porcelain"))
 
+    def test_lo_que_la_persona_tenia_sin_commitear_no_se_pierde(self):
+        """Encontrado por la G2 de Qwen (2026-12-27): «deshacer lo de afuera» volvía a HEAD, y el
+        encargo recién editado y sin commitear se perdía sin que el agente lo tocara. Se vuelve a
+        como estaba ANTES del agente, también si el agente lo editó encima."""
+        for camino in ("python-unittest", "ninguno"):
+            for encima in ("", "echo del agente >> OBJETIVO.md"):
+                with self.subTest(camino=camino, encima=encima):
+                    for f in self.pedidos.iterdir():
+                        f.unlink()
+                    antes = self.git("rev-parse", "HEAD").strip()
+                    mio = (self.dir / "OBJETIVO.md").read_text() + "- lo que acabo de escribir\n"
+                    (self.dir / "OBJETIVO.md").write_text(mio)
+                    (self.dir / "borrador.txt").write_text("mio\n")
+                    r = self.declarar(camino, encima)
+                    self.assertEqual(mio, (self.dir / "OBJETIVO.md").read_text(), r.stdout)
+                    self.assertEqual("mio\n", (self.dir / "borrador.txt").read_text())
+                    self.assertEqual(bool(encima), "deshice lo que tocó fuera de su alcance" in r.stdout,
+                                     "sólo se dice si el agente tocó algo:\n" + r.stdout)
+                    self.assertNotIn("OBJETIVO.md", self.git("diff", "--name-only", antes, "HEAD"))
+                    self.git("reset", "-q", "--hard", antes)
+                    (self.dir / "borrador.txt").unlink()
+
+    def test_con_el_proyecto_en_un_subdirectorio_tambien_se_deshace(self):
+        """`git diff --name-only` nombra desde la raíz del repo y el resto desde el proyecto."""
+        (self.dir / "sub" / "scripts").mkdir(parents=True)
+        for x in ("tareas", "tests"):
+            (self.dir / "sub" / x).mkdir()
+            (self.dir / "sub" / x / ".gitkeep").write_text("")
+        shutil.copy(SIN_DECLARAR, self.dir / "sub" / "scripts" / "correr-suite.sh")
+        (self.dir / "sub" / "OBJETIVO.md").write_text("# sub\n")
+        shutil.rmtree(self.dir / "tareas", ignore_errors=True)
+        self.commitear()
+        self.dir = self.dir / "sub"
+        r = self.declarar("python-unittest", "echo tocado >> OBJETIVO.md; echo x >> scripts/correr-suite.sh")
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertEqual("# sub\n", (self.dir / "OBJETIVO.md").read_text())
+        self.assertEqual("", self.git("status", "--porcelain"))
+
+    def test_los_arboles_solo_traen_lo_que_se_puede_deshacer(self):
+        """Lo elegido que no pasa se deshace en scripts/ y tests/: un corredor no puede traer más."""
+        for d in BIBLIOTECA.iterdir():
+            if d.is_dir():
+                self.assertLessEqual({x.name for x in (d / "arbol").iterdir()}, {"scripts", "tests"}, d.name)
+                for f in (d / "arbol").rglob("*"):
+                    self.assertTrue(f.exists(), f"enlace roto: {f}")
+
     def test_no_pisa_lo_que_el_proyecto_ya_tenia_y_deshace_lo_de_fuera(self):
         (self.dir / "tests").mkdir()
         (self.dir / "tests" / "__init__.py").write_text("# del usuario\n")
