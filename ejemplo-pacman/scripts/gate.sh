@@ -85,7 +85,8 @@ los imports: no hay archivos .py que cruzar
 las señales suprimidas: no hay archivos que revisar
 gemelos de estado: el test de la tarea no es Python
 gemelos de estado: no hay ninguno que armar
-gemelos de estado: la tarea no declara un test que exista'
+gemelos de estado: la tarea no declara un test que exista
+gemelos de estado: el test no se pudo cargar'
 # El porqué de cada uno, en el mismo orden: integración no tiene alcance de tarea; sin archivos
 # cambiados no hay dónde buscar; sin implementación, o nueva, o ya en HEAD, no hay qué revertir;
 # sin .py o sin mutantes útiles no hay qué mutar; sin arquitectura ni suite reservada declaradas
@@ -1331,6 +1332,10 @@ if [ -n "${TAREA:-}" ] && [ "$GATE_GEMELOS" = "1" ] && [ "${FALLOS:-0}" = "0" ];
              echo "     en el resumen y no lo cambies (AGENTS.md, regla 16)."
              FALLOS=$((FALLOS+N_G-1)) ;;
           3) vacuo "gemelos de estado: no hay ninguno que armar" ;;
+          # El ejecutor no puede arreglar un test que carga con el corredor del proyecto y no con
+          # éste (un conftest, por ejemplo): queda nombrado como no juzgado y no lo traba.
+          2) vacuo "gemelos de estado: el test no se pudo cargar"
+             printf '%s\n' "$SAL_G" | head -1 | sed 's/^/     /' ;;
           *) rojo "gemelos de estado: no pude correrlos (código $RC_G)"
              printf '%s\n' "$SAL_G" | sed 's/^/     /' ;;
         esac ;;

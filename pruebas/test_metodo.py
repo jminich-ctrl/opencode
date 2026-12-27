@@ -21982,6 +21982,24 @@ class TestElGemeloDeEstado(CasoBase):
         self.assertIn("GATE_GEMELOS=«si» no es un valor conocido", r.stdout)
         self.assertNotEqual(r.returncode, 0)
 
+    def con_auxiliar_que_sale(self, codigo):
+        """El gate con un `_gemelos.py` que sólo sale con ese código."""
+        t = self.p.dir / "scripts" / "_gemelos.py"
+        t.write_text(f"import sys\nprint('el motivo')\nsys.exit({codigo})\n")
+        return self.preparar(self.SIEMPRE, AGENTES="")
+
+    def test_un_test_que_no_carga_queda_nombrado_y_no_traba(self):
+        r = self.con_auxiliar_que_sale(2)
+        self.assertIn("no juzgado: gemelos de estado: el test no se pudo cargar", r.stdout, f"\n{r.stdout}")
+        self.assertIn("el motivo", r.stdout)
+        self.assertEqual(r.returncode, 0, f"\n{r.stdout}")
+
+    def test_un_error_del_programa_sigue_siendo_rojo(self):
+        """El par del anterior: si lo que falló es la herramienta, el gate no puede dar verde."""
+        r = self.con_auxiliar_que_sale(4)
+        self.assertIn("✗ gemelos de estado: no pude correrlos (código 4)", r.stdout, f"\n{r.stdout}")
+        self.assertNotEqual(r.returncode, 0)
+
     def test_sin_el_auxiliar_es_rojo_del_metodo(self):
         r = self.preparar(self.SIEMPRE, auxiliares=False, AGENTES="")
         self.assertIn("falta scripts/_gemelos.py", r.stdout, f"\n{r.stdout}")
@@ -22030,6 +22048,34 @@ class TestLosGemelosPorDentro(unittest.TestCase):
         texto = self.gem(t)[0]
         self.assertIn("pagina(avisos=[{'t': 'a'}])", texto)
         self.assertNotIn("pagina(avisos=[{'x': 1}])", texto)
+
+    DOS = ("## Contrato\n\n```python\ndef pagina(avisos: list[dict]) -> str: ...\n"
+           "def resumen(ventas: list[dict]) -> str: ...\n```\n\n"
+           "- `pagina` termina con el enlace a `#publicar`.\n- `resumen` termina con `Total`.\n")
+
+    def test_cada_funcion_del_contrato_recibe_sus_datos_y_no_los_de_la_otra(self):
+        """G2 de Qwen, 2026-12-26: con una sola lista para todo el archivo, `resumen` recibía
+        avisos y el rojo era por la forma de los datos."""
+        t = ("import unittest\nfrom src.cosa import pagina, resumen\n\n"
+             "class T(unittest.TestCase):\n"
+             "    def test_publicar(self):\n        \"\"\"[C1]\"\"\"\n        pagina([])\n"
+             "    def test_total(self):\n        \"\"\"[C2]\"\"\"\n        resumen([])\n"
+             "    def test_a(self):\n        filas = [{'t': 'a'}]\n        pagina(filas)\n"
+             "    def test_v(self):\n        filas = [{'monto': 1}]\n        resumen(filas)\n")
+        texto = self.gem(t, self.DOS)[0]
+        self.assertIn("pagina([{'t': 'a'}])", texto)
+        self.assertIn("resumen([{'monto': 1}])", texto)
+        self.assertNotIn("resumen([{'t': 'a'}])", texto)
+        self.assertNotIn("pagina([{'monto': 1}])", texto)
+
+    def test_sin_datos_para_esa_funcion_no_se_arma_su_gemelo(self):
+        """El par: la otra función sí tiene los suyos, y ese gemelo se arma."""
+        t = ("import unittest\nfrom src.cosa import pagina, resumen\n\n"
+             "class T(unittest.TestCase):\n"
+             "    def test_publicar(self):\n        \"\"\"[C1]\"\"\"\n        pagina([])\n"
+             "    def test_total(self):\n        \"\"\"[C2]\"\"\"\n        resumen([])\n"
+             "    def test_a(self):\n        pagina([{'t': 'a'}])\n")
+        self.assertEqual(["test_publicar"], [h[2] for h in self.gem(t, self.DOS)[1]])
 
     def test_un_test_que_no_se_puede_leer_sale_con_2_y_no_con_1(self):
         """El gate lee 1 como «hay rojos». Esto cubre el camino de `OSError`; el envoltorio de

@@ -9,8 +9,7 @@ pregunta a la implementación.
 
 Por cada método que llama a una función del contrato sólo con la lista vacía —y cuyos ítems no
 hablan del estado vacío, del import ni de `tests/`—, se agrega a la misma clase una copia
-`<método>__con_elementos` con la lista reemplazada por el primer literal de lista de dicts
-constantes del archivo. Si el original pasa y el gemelo falla, la implementación cumple el ítem
+`<método>__con_elementos` con la lista reemplazada por una que el mismo test le pasa a esa función. Si el original pasa y el gemelo falla, la implementación cumple el ítem
 sólo con la lista vacía.
 
   python3 scripts/_gemelos.py <archivo-de-tarea> <archivo-de-test>  →  test con gemelos, a stdout
@@ -19,7 +18,7 @@ sólo con la lista vacía.
 Con `--correr` (lo usa el paso 4c del gate, desde la raíz del proyecto) corre cada original y su
 gemelo contra la implementación de hoy e imprime un rojo por gemelo que falla con su original
 pasando. Salida: 0 sin rojos, 1 con rojos, 3 si no hay ningún gemelo que armar (no aplica), 2 si
-no pudo leer, parsear o cargar el test.
+no pudo leer, parsear o cargar el test, 4 si falló este programa.
 """
 import ast
 import copy
@@ -52,33 +51,34 @@ def _es_lista_de_dicts(n):
     return True
 
 
-def _fijacion(arbol, params):
-    """La lista con que llenar al gemelo, o None. En orden de preferencia (G2: tomar el primer
-    literal del archivo podía ser el valor esperado de otra aserción):
-    1. un literal que el test ya le pasa a ese parámetro de una función del contrato;
-    2. un literal asignado a un nombre que el test le pasa a ese parámetro;
-    3. el primer literal de lista de dicts constantes del archivo."""
-    pasados, nombres_pasados = [], set()
-    for n in ast.walk(arbol):
-        if isinstance(n, ast.Call) and _nombre_llamado(n.func) in params:
-            for pos, nom in params[_nombre_llamado(n.func)]:
-                kw = next((k.value for k in n.keywords if k.arg == nom), None)
-                arg = kw if kw is not None else (
-                    n.args[pos] if pos is not None and pos < len(n.args) else None)
-                if _es_lista_de_dicts(arg):
-                    pasados.append(arg)
-                elif isinstance(arg, ast.Name):
-                    nombres_pasados.add(arg.id)
-                elif isinstance(arg, ast.Attribute):
-                    nombres_pasados.add(arg.attr)
-    if pasados:
-        return pasados[0]
-    for n in ast.walk(arbol):
-        if isinstance(n, ast.Assign) and len(n.targets) == 1 and _es_lista_de_dicts(n.value):
-            t = n.targets[0]
-            if getattr(t, "id", None) in nombres_pasados or getattr(t, "attr", None) in nombres_pasados:
-                return n.value
-    return next((n for n in ast.walk(arbol) if _es_lista_de_dicts(n)), None)
+def _fijacion(arbol, funcion, pos, nom):
+    """La lista con que llenar ese parámetro de esa función, o None si el test no trae ninguna.
+
+    Sólo vale un literal que el test ya le pasa a ESE parámetro, directo o por un nombre (el del
+    mismo método antes que el de otro lado). Con dos funciones en el contrato, los datos de una no
+    son los de la otra: tomar cualquier literal del archivo daba un rojo por forma de los datos y
+    no por la implementación (G2 de Qwen, 2026-12-26)."""
+    funciones = [n for n in ast.walk(arbol) if isinstance(n, ast.FunctionDef)]
+    por_nombre = []
+    for ambito in funciones + [arbol]:
+        for n in ast.walk(ambito):
+            if not (isinstance(n, ast.Call) and _nombre_llamado(n.func) == funcion):
+                continue
+            kw = next((k.value for k in n.keywords if k.arg == nom), None)
+            arg = kw if kw is not None else (
+                n.args[pos] if pos is not None and pos < len(n.args) else None)
+            if _es_lista_de_dicts(arg):
+                return arg
+            if isinstance(arg, (ast.Name, ast.Attribute)):
+                por_nombre.append((ambito, getattr(arg, "id", None) or arg.attr))
+    for ambito, nombre in por_nombre:
+        for donde in (ambito, arbol):
+            for n in ast.walk(donde):
+                if (isinstance(n, ast.Assign) and len(n.targets) == 1 and _es_lista_de_dicts(n.value)
+                        and nombre in (getattr(n.targets[0], "id", None),
+                                       getattr(n.targets[0], "attr", None))):
+                    return n.value
+    return None
 
 
 def _llamadas_de_estado(metodo, params, locales):
@@ -103,9 +103,13 @@ def gemelos(texto_tarea, texto_test):
         return texto_test, []
     nombres = {p for ps in params.values() for _, p in ps}
     arbol = ast.parse(texto_test)
-    fij = _fijacion(arbol, params)
-    if fij is None:
-        return texto_test, []
+    # Por función y por parámetro: (función, posición o nombre) → lista con que llenarlo.
+    fij = {}
+    for f, ps in params.items():
+        for pos, nom in ps:
+            fij[f, nom] = _fijacion(arbol, f, pos, nom)
+            if pos is not None:
+                fij[f, pos] = fij[f, nom]
     modulo = {}
     _asignaciones([n for n in arbol.body if isinstance(n, ast.Assign)], modulo)
     hechos = []
@@ -134,13 +138,16 @@ def gemelos(texto_tarea, texto_test):
             llamadas = _llamadas_de_estado(m, params, locales)
             if not llamadas or {c for *_, c in llamadas} != {VACIA}:
                 continue
+            if any(fij[_nombre_llamado(sub.func), donde] is None for sub, donde, *_ in llamadas):
+                continue
             g = copy.deepcopy(m)
             g.name = m.name + SUFIJO
             for sub, donde, _, _ in _llamadas_de_estado(g, params, locales):
+                llena = copy.deepcopy(fij[_nombre_llamado(sub.func), donde])
                 if isinstance(donde, str):
-                    next(k for k in sub.keywords if k.arg == donde).value = copy.deepcopy(fij)
+                    next(k for k in sub.keywords if k.arg == donde).value = llena
                 else:
-                    sub.args[donde] = copy.deepcopy(fij)
+                    sub.args[donde] = llena
             nuevos.append(g)
             hechos.append((clase.name, g.name, m.name, [f"C{c}" for c in citas]))
         clase.body.extend(nuevos)
@@ -159,7 +166,7 @@ def correr(texto_tarea, ruta_test):
     texto, hechos = gemelos(texto_tarea, ruta.read_text(encoding="utf-8"))
     if not hechos:
         return 3, ["no hay gemelos de estado que armar: ningún método pide un ítem sólo con la "
-                   "lista vacía, o el test no tiene un literal de lista de dicts"]
+                   "lista vacía, o el test no le pasa a esa función ninguna lista con elementos"]
     sys.path.insert(0, os.getcwd())
     nombre = ".".join(ruta.with_suffix("").parts) + "__gemelos"
     spec = importlib.util.spec_from_loader(nombre, loader=None)
@@ -230,9 +237,9 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    # Un traceback sale con 1, que el gate lee como «hay rojos»: todo error no previsto es 2 (G2).
+    # Un traceback sale con 1, que el gate lee como «hay rojos»: todo error no previsto es 4 (G2).
     try:
         sys.exit(main(sys.argv))
     except Exception as e:  # noqa: BLE001
         print(f"no pude correr los gemelos: {e!r}"[:300])
-        sys.exit(2)
+        sys.exit(4)
