@@ -40,3 +40,19 @@ fase 2. De los grandes sondeados es el único que contestó (MiniMax, Kimi, GLM 
 **Corrección, mismo día.** Dije que Ultra es el arquitecto por omisión, y ya no lo era: NVIDIA lo retiró el
 2026-12-21 y `scripts/_modelos.sh` apunta desde entonces a Super VL. El autor nuevo es, entonces, el
 modelo grande que el método usa hoy.
+
+## Enmienda tras la G2 de Qwen (2026-12-26), antes de ejecutar ninguna prueba generada
+
+- **2, aceptado.** El pedido nombraba «las decisiones cerradas», la sección donde está el requisito que
+  ya sé que falta: es una pista. Las tres muestras hechas con ese texto pasan a ser el brazo **con pista**,
+  informativo. **Decide un brazo nuevo sin pista**, tres muestras del mismo modelo, con el mismo pedido
+  menos esa frase. La regla del texto literal queda: es general, pero sale de los rechazos falsos ya
+  vistos y se declara como tal.
+- **3, aceptado en la lectura.** 14 de 17 son un requisito, así que «a favor» habla de ese hueco. Se
+  informa aparte cuántas de las otras 3 rotas se detectan.
+- **5, aceptado.** Una prueba sin tarea válida se exige sólo donde la base la pasa. Se cuenta cuántas son.
+- **6, aceptado.** La unidad T06b de la tanda 8 (ola 2, US) que publica un precio de −1 sale de las sanas:
+  quedan 48. Se informa también con ella adentro.
+- **1, rechazado.** La predicción es una apuesta, no una condición: si 2 muestras cumplen, da «a favor» y
+  la predicción falla.
+- **4, rechazado.** Los umbrales absolutos ya impiden el caso que describe (21/49 no pasa el 10 %).
