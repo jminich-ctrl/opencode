@@ -1124,12 +1124,22 @@ $f"
   IMPL="$(printf '%s' "$IMPL" | grep . || true)"
   TMP="$(mktemp -d)"; REVERTIDOS=""; REVERSION_CAMBIO_ALGO=0
   PREFIJO="$(git rev-parse --show-prefix)"   # vacío si el proyecto es la raíz del repo
+  # Mientras dura este paso el árbol tiene el código VIEJO. Si cortan al gate acá —el shell del
+  # agente tiene su propio tope, y `gate.sh | head` lo mata con PIPE en el primer renglón de más—
+  # la implementación quedaba revertida sin que nadie lo dijera.
+  reponer_revertidos() {
+    local f
+    for f in $REVERTIDOS; do cp "$TMP/$(echo "$f" | tr / _)" "$f"; done
+    REVERTIDOS=""
+  }
+  trap 'reponer_revertidos; exit 143' TERM INT HUP PIPE
   for f in $IMPL; do
     # `git cat-file` resuelve rutas desde la raíz del repo: sin el prefijo, todo archivo
     # parecía "nuevo" y este paso daba VERDE sin revertir nada.
     if git cat-file -e "HEAD:${PREFIJO}$f" 2>/dev/null; then
       cp "$f" "$TMP/$(echo "$f" | tr / _)"
-      git checkout HEAD -- "$f" && REVERTIDOS="$REVERTIDOS $f"
+      REVERTIDOS="$REVERTIDOS $f"      # antes del checkout: una señal entre los dos no lo pierde
+      git checkout HEAD -- "$f"
       # ¿CAMBIÓ algo al revertir? Si la implementación ya está en HEAD —lo que pasa en cuanto
       # `cerrar-tarea.sh` commitea— el checkout no mueve un byte, la suite sigue verde, y este
       # paso concluía «los tests PASAN con la implementación vieja: no verifican el cambio».
@@ -1177,8 +1187,9 @@ $f"
       # era un falso verde, no un ⊘.
       vacuo "la tarea no declara «Archivo: \`ruta\`, clase \`Clase\`»: no puedo saber si SUS tests distinguen"
     fi
-    for f in $REVERTIDOS; do cp "$TMP/$(echo "$f" | tr / _)" "$f"; done
+    reponer_revertidos
   fi
+  trap - TERM INT HUP PIPE
   rm -rf "$TMP"
 fi
 

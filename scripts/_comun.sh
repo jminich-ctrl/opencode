@@ -2804,9 +2804,17 @@ con_limite() {
     done
     [ -n "$corte" ] && [ ! -f "$corte" ] && echo "límite total ${segundos}s" > "$corte"
     : > "$disparo"
-    kill -TERM -"$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null
+    # Los grupos se juntan ANTES del TERM: muerto el agente, sus hijos ya no son descendientes de
+    # nadie. OpenCode lanza cada comando de su shell en un grupo propio, así que matar sólo el del
+    # agente dejaba huérfano al gate que él había lanzado, mutando el archivo de la tarea mientras
+    # el runner la juzgaba: dio rojo un código que nadie escribió (turnos T03, 2026-12-27).
+    local grupos g
+    grupos="$(grupos_del_arbol "$pid")"
+    kill -TERM "$pid" 2>/dev/null
+    for g in $grupos; do kill -TERM -"$g" 2>/dev/null; done
     sleep 5
-    kill -KILL -"$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null ) >/dev/null 2>&1 &
+    kill -KILL "$pid" 2>/dev/null
+    for g in $grupos; do kill -KILL -"$g" 2>/dev/null; done ) >/dev/null 2>&1 &
   # El guardián NO hereda stdout: si lo hereda, su `sleep` mantiene la tubería abierta y
   # quien capture la salida espera el límite entero aunque el comando ya haya terminado.
   # Medido: tres casos de test tardaban 66s en vez de 3.
@@ -3049,6 +3057,16 @@ descendientes() {
   for h in $(pgrep -P "$raiz" 2>/dev/null); do
     descendientes "$h"
   done
+}
+
+# Los GRUPOS de procesos del árbol, uno por línea, sin el de quien pregunta: un comando que
+# comparte grupo con el runner no puede llevarse puesto al runner.
+grupos_del_arbol() {
+  local p propio
+  propio="$(ps -o pgid= -p $$ 2>/dev/null | tr -d ' ')"
+  for p in $(descendientes "$1"); do
+    ps -o pgid= -p "$p" 2>/dev/null | tr -d ' '
+  done | grep -E '^[0-9]+$' | sort -u | grep -vxE "${propio:-0}|0|1"
 }
 
 # ¿Tiene el agente alguna conexión abierta? Callado no es lo mismo que colgado: generar un

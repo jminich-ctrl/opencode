@@ -7,6 +7,8 @@ import os
 import pathlib
 import re
 import shutil
+import signal
+import subprocess
 import sys
 import tempfile
 import time
@@ -53,6 +55,47 @@ class TestConLimiteCortaALosNSegundos(unittest.TestCase):
         salida, t = self.corte("08")
         self.assertIn("rc=142", salida, salida)
         self.assertLessEqual(abs(t - 8), 2, f"con_limite 08 cortó a los {t:.1f}s")
+
+    # Un agente que lanza un comando en su propia sesión, como el shell de OpenCode.
+    AGENTE = ("import subprocess,sys,time;"
+              "subprocess.Popen(sys.argv[1:],start_new_session=True);time.sleep(120)")
+
+    def test_el_corte_alcanza_a_lo_que_el_agente_lanzo_en_otro_grupo(self):
+        """El huérfano seguía escribiendo en el árbol mientras el runner lo juzgaba. Recibe el
+        TERM (tiene que poder restaurar) y, si lo ignora, el KILL."""
+        for ignora in (False, True):
+            with self.subTest(ignora_term=ignora):
+                d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-huerfano-"))
+                self.addCleanup(shutil.rmtree, d, True)
+                late = d / "late"
+                hijo = d / "hijo.sh"
+                hijo.write_text(
+                    f"trap '{'' if ignora else f'echo si > {d}/restauro; exit 0'}' TERM\n"
+                    f"for i in $(seq 60); do echo $i > {late}; sleep 0.5; done\n")
+                r = tm.correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; con_limite 3 '
+                              f'python3 -c "{self.AGENTE}" bash {hijo} >/dev/null 2>&1; echo "rc=$?"', RAIZ)
+                self.assertIn("rc=142", r.stdout)
+                antes = late.read_text()
+                time.sleep(1.5)
+                self.assertEqual(antes, late.read_text(), "el comando del agente sigue vivo")
+                self.assertEqual(not ignora, (d / "restauro").exists())
+
+    def test_el_corte_no_toca_lo_que_no_lanzo_el_agente(self):
+        """Un proceso del runner, en el grupo del runner o en otro, sobrevive al corte."""
+        r = tm.correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; sleep 40 & a=$!; '
+                      f'python3 -c "import os,time;os.setsid();time.sleep(40)" & b=$!; '
+                      f'con_limite 2 sleep 30; echo "rc=$?"; '
+                      f'kill -0 $a && kill -0 $b && echo vivos; kill $a $b', RAIZ)
+        self.assertIn("rc=142", r.stdout)
+        self.assertIn("vivos", r.stdout, r.stderr)
+
+    def test_el_grupo_del_runner_no_entra_en_los_que_se_cortan(self):
+        """Un hijo que comparte grupo con el runner no lo arrastra; uno en grupo propio, sí va."""
+        r = tm.correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; sleep 5 & a=$!; '
+                      f'python3 -c "import os,time;os.setsid();time.sleep(5)" & b=$!; sleep 1; '
+                      f'echo "$b=[$(grupos_del_arbol $$ | xargs)]"; kill $a $b', RAIZ)
+        b, grupos = r.stdout.strip().split("=")
+        self.assertEqual(f"[{b}]", grupos, r.stderr)
 
     def test_un_142_del_propio_comando_no_es_un_corte(self):
         """[C1] 142 es «lo cortamos nosotros»: si el comando sale 142 solo, no es eso."""
@@ -380,3 +423,65 @@ class TestValidarPlanDiceQueLosIdsNoSonTNN(unittest.TestCase):
                             "\n## Gates\n\n| gate | qué | quién | cuándo | estado |\n|---|---|---|---|---|\n"
                             "| G3 | usar | persona | al final | pendiente |\n")
         self.assertNotIn("ids que el método no lee", salida, salida)
+
+
+class TestElGateInterrumpidoDevuelveElCodigo(unittest.TestCase):
+    """El paso 4 pone el código viejo para ver si los tests lo notan. Interrumpido ahí —el shell
+    del agente tiene su propio tope— dejaba al ejecutor con su implementación revertida."""
+
+    VIEJO, NUEVO = "def f():\n    return 1\n", "def f():\n    return 42\n"
+
+    def test_cortado_con_el_codigo_viejo_puesto_repone_el_nuevo(self):
+        for senal in (signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(senal=senal):
+                p = tm.Proyecto()
+                self.addCleanup(p.tirar)
+                p.declarar("src/cosa.py")
+                p.implementar(self.VIEJO)
+                (p.dir / "tests" / "test_cosa.py").write_text(
+                    "import time, unittest\nfrom src.cosa import f\n\n"
+                    "class TestCosa(unittest.TestCase):\n    def test_f(self):\n"
+                    "        if f() == 1:\n            time.sleep(20)\n"
+                    "        self.assertEqual(f(), 42)\n")
+                p.git("add -A"); p.git('commit -qm "código viejo"')
+                p.implementar(self.NUEVO)
+                ruta = p.dir / "src" / "cosa.py"
+                proc = subprocess.Popen(["bash", "scripts/gate.sh"], cwd=p.dir,
+                                        env=dict(os.environ, TAREA="T01"), start_new_session=True,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                try:
+                    limite = time.monotonic() + 30
+                    while ruta.read_text() != self.VIEJO and time.monotonic() < limite:
+                        time.sleep(0.02)
+                    self.assertEqual(self.VIEJO, ruta.read_text(), "el paso 4 no llegó a revertir")
+                    time.sleep(0.3)
+                    os.killpg(proc.pid, senal)
+                    proc.wait(timeout=10)
+                finally:
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except (ProcessLookupError, PermissionError):
+                        pass
+                self.assertEqual(self.NUEVO, ruta.read_text())
+
+
+class TestMutarBajoNohup(unittest.TestCase):
+    def test_con_la_senal_ignorada_cerrar_la_terminal_no_lo_corta(self):
+        """`metodo correr` sigue con la terminal cerrada: el HUP que venía ignorado, sigue ignorado."""
+        p = tm.Proyecto()
+        self.addCleanup(p.tirar)
+        p.implementar("def f():\n    return 42\n")
+        p.git("add -A"); p.git('commit -qm candidata')
+        listo = p.dir / "listo"
+        suite = f"touch {listo}; sleep 0.4; grep -q 'return 42' src/cosa.py"
+        proc = subprocess.Popen([sys.executable, str(SCRIPTS / "mutar.py")], cwd=p.dir,
+                                env=dict(os.environ, BASE="HEAD~1", CODIGO="src", SUITE=suite),
+                                preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        limite = time.monotonic() + 10
+        while not listo.exists() and time.monotonic() < limite:
+            time.sleep(0.02)
+        proc.send_signal(signal.SIGHUP)
+        salida, _ = proc.communicate(timeout=30)
+        self.assertNotEqual(128 + signal.SIGHUP, proc.returncode, salida)
+        self.assertNotIn("interrumpida", salida)

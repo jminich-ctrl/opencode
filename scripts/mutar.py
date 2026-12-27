@@ -457,7 +457,7 @@ class InterrupcionMutacion(SystemExit):
 
 def interrumpir_mutacion(numero, _marco):
     """Interrumpe la espera de la suite y permite restaurar el archivo."""
-    for senal in (signal.SIGINT, signal.SIGTERM):
+    for senal in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(senal, signal.SIG_IGN)
     raise InterrupcionMutacion(128 + numero)
 
@@ -867,6 +867,9 @@ def main():
 if __name__ == "__main__":
     for senal in (signal.SIGINT, signal.SIGTERM):
         signal.signal(senal, interrumpir_mutacion)
+    # Cerrar la terminal también interrumpe; bajo `nohup` viene ignorada y tiene que seguir así.
+    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:
+        signal.signal(signal.SIGHUP, interrumpir_mutacion)
     try:
         sys.exit(main())
     except InterrupcionMutacion as error:

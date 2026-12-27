@@ -8774,7 +8774,8 @@ if (fase == "mutante" and "return 43" in codigo
     temporal.replace("suite-en-mutacion")
     time.sleep(30)
 """
-        for fase, senal in (("mutante", signal.SIGTERM), ("centinela", signal.SIGINT)):
+        for fase, senal in (("mutante", signal.SIGTERM), ("centinela", signal.SIGINT),
+                            ("mutante", signal.SIGHUP)):
             with self.subTest(fase=fase, senal=senal):
                 ruta.write_bytes(original)
                 marca.unlink(missing_ok=True)
