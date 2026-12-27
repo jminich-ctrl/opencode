@@ -543,3 +543,66 @@ class TestLaClaveQueEscribioElTestNoEsContrato(unittest.TestCase):
         for nombre, (texto, esperado) in casos.items():
             with self.subTest(nombre):
                 self.assertEqual(esperado, self.obliga(texto))
+
+
+class TestElAlcanceNoLoEscribeElQueSeJuzga(unittest.TestCase):
+    """El gate leía «Archivos que podés tocar» del árbol, que el ejecutor puede editar."""
+
+    def setUp(self):
+        self.p = tm.Proyecto()
+        self.addCleanup(self.p.tirar)
+        self.p.declarar("src/cosa.py")
+        self.p.git("add -A"); self.p.git('commit -qm plan')
+        self.p.implementar()
+        self.md = next((self.p.dir / "tareas").glob("T01-*.md"))
+
+    def paso2(self):
+        salida = self.p.gate("T01").stdout
+        return salida.split("── 2. Alcance")[1].split("── 3.")[0]
+
+    def test_la_tarea_sin_tocar_el_enunciado_queda_dentro(self):
+        self.assertIn("✓ todo dentro del alcance declarado", self.paso2())
+
+    def test_agregarse_un_archivo_no_lo_habilita(self):
+        texto = self.md.read_text()
+        self.assertIn("src/cosa.py", texto)
+        self.md.write_text(texto.replace("tocar:** ", f"tocar:** {self.md.relative_to(self.p.dir)}, src/otra.py, "))
+        self.assertNotEqual(texto, self.md.read_text())
+        (self.p.dir / "src" / "otra.py").write_text("X = 1\n")
+        s = self.paso2()
+        self.assertIn("fuera del alcance", s)
+        self.assertIn("src/otra.py", s.split("fuera del alcance")[1].splitlines()[0])
+        self.assertIn(self.md.name, s.split("fuera del alcance")[1].splitlines()[0])
+
+    def test_un_enunciado_que_la_base_no_tiene_se_lee_del_arbol(self):
+        """Quien arma una tarea a mano y corre el gate antes de commitearla."""
+        self.p.git(f"rm -q --cached {self.md.relative_to(self.p.dir)}")
+        self.p.git('commit -qm "sin enunciado"')
+        s = self.paso2()
+        self.assertNotIn("no declara", s)
+        self.assertNotIn("src/cosa.py", s.split("fuera del alcance")[-1].splitlines()[0])
+
+
+class TestElRotuloAdentroDeLasComillas(unittest.TestCase):
+    def test_el_gate_lee_la_ruta_y_no_el_rotulo(self):
+        for decl in ("Archivo: `tests/test_cosa.py`, clase `TestCosa`.",
+                     "- `Archivo: tests/test_cosa.py`, clase `TestCosa`."):
+            with self.subTest(decl):
+                p = tm.Proyecto()
+                self.addCleanup(p.tirar)
+                p.declarar("src/cosa.py")
+                md = next((p.dir / "tareas").glob("T01-*.md"))
+                texto = re.sub(r"(?m)^.*`[^`]*`, *clase `[^`]*`.*$", "", md.read_text())
+                md.write_text(texto + f"\n{decl}\n")
+                p.git("add -A"); p.git('commit -qm plan')
+                p.implementar()
+                salida = p.gate("T01").stdout
+                self.assertNotIn("no está en el árbol", salida)
+                self.assertNotIn("no declara su test", salida)
+
+    def test_nadie_mas_lee_esa_declaracion_sin_quitar_el_rotulo(self):
+        """Cinco lectores de la misma línea: se arreglan todos o el que falta miente."""
+        for f in list(SCRIPTS.glob("*.sh")) + [RAIZ / "plantillas" / "gate.sh"]:
+            for n, l in enumerate(f.read_text().splitlines(), 1):
+                if "sed" in l and r"`\([^`]*\)`, *clase" in l:
+                    self.assertIn("`Archivo: */`/", l, f"{f.name}:{n}")

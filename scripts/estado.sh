@@ -76,7 +76,7 @@ elif [ -x "$BASE/scripts/gate.sh" ]; then
       [ -e "$f" ] || continue
       grep -q '^\*\*Estado:\*\* *✅' "$f" 2>/dev/null && continue
       # Mismo extractor que el paso 4 del gate: «Archivo: `x`, clase `Y`».
-      t_decl="$(sed -n 's/.*`\([^`]*\)`, *clase `[A-Za-z0-9_]*`.*/\1/p' "$f" | head -1)"
+      t_decl="$(sed -n -e 's/`Archivo: */`/' -e 's/.*`\([^`]*\)`, *clase `[A-Za-z0-9_]*`.*/\1/p' "$f" | head -1)"
       [ -n "$t_decl" ] && [ -f "$BASE/$t_decl" ] \
         && en_vuelo="$en_vuelo    $t_decl ← $(basename "$f" | cut -d- -f1), pendiente"$'\n'
     done

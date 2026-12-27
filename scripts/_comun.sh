@@ -1925,7 +1925,7 @@ tarea_sin_commitear() {
   sucios="$(cd "$RAIZ" && { git diff --name-only HEAD -- "$PROYECTO/tareas/${id}"-*.md 2>/dev/null
       # Y el archivo de test que la tarea declara: el agente no lo toca, pero el gate lo usa.
       local decl
-      decl="$(sed -n 's/.*`\([^`]*\)`, *clase `[A-Za-z0-9_]*`.*/\1/p' \
+      decl="$(sed -n -e 's/`Archivo: */`/' -e 's/.*`\([^`]*\)`, *clase `[A-Za-z0-9_]*`.*/\1/p' \
               "$BASE/tareas/${id}"-*.md 2>/dev/null | head -1)"
       [ -n "$decl" ] && git diff --name-only HEAD -- "$PROYECTO/$decl" 2>/dev/null
     } | grep . | sort -u || true)"

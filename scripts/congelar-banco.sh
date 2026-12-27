@@ -42,7 +42,7 @@ commits_verdes() {
 
 # Qué declara la tarea: «ruta clase». Mismo lector que el gate.
 declaracion() {
-  sed -n 's/.*`\([^`]*\)`, *clase `\([A-Za-z0-9_]*\)`.*/\1 \2/p' \
+  sed -n -e 's/`Archivo: */`/' -e 's/.*`\([^`]*\)`, *clase `\([A-Za-z0-9_]*\)`.*/\1 \2/p' \
     "$BASE/tareas/${1}"-*.md 2>/dev/null | head -1
 }
 

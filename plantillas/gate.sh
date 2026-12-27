@@ -361,7 +361,16 @@ archivos_de_la_tarea() {
 # Las líneas del campo, crudas: el único lector, que usan `archivos_de_la_tarea` y el rojo de
 # rutas con espacios. Dos lectores del mismo campo se arreglan de a uno. Cada uso acota a la
 # primera línea con `awk 'NR == 1'`, a la vista.
+#
+# De la BASE de la tarea y no del árbol: el que se juzga no se da permisos. Medido el 2026-12-27 en
+# recetas T01: el ejecutor agregó una ruta a su propio «Archivos que podés tocar» y el paso 2 dijo
+# «✓ todo dentro del alcance declarado». Si la base no tiene el enunciado, vale el del árbol.
 campo_archivos() {
+  local f
+  while IFS= read -r f; do
+    case "$f" in tareas/"${TAREA:-}"-*.md) git show "$BASE_REF:./$f" 2>/dev/null ;; esac
+  done <<< "$(git ls-tree --name-only "$BASE_REF" tareas/ 2>/dev/null)" \
+    | sed -n 's/^\*\*Archivos que podés tocar:\*\* *//p' | grep . && return 0
   sed -n 's/^\*\*Archivos que podés tocar:\*\* *//p' "tareas/${TAREA:-}"-*.md 2>/dev/null
 }
 
@@ -386,8 +395,11 @@ test_de_la_tarea() {
   # y lo que la identifica es la ruta y la clase juntas, no el prefijo. Anclar en «Archivo:»
   # perdía T16; anclar en `tests/` perdía las 31 de clasificados, cuyas rutas son
   # `backend/tests/` y `frontend/tests/`. Con esto: 34 de 50 tareas acotables, contra 3.
+  # `Archivo: ruta` con el rótulo ADENTRO de las comillas también: el plan lo acepta, y acá la
+  # ruta salía «Archivo:». El ejecutor corrigió el enunciado para poder pasar (recetas T01,
+  # 2026-12-27).
   local d
-  d="$(sed -n 's/.*`\([^`]*\)`, *clase `\([A-Za-z0-9_]*\)`.*/\1 \2/p' \
+  d="$(sed -n -e 's/`Archivo: */`/' -e 's/.*`\([^`]*\)`, *clase `\([A-Za-z0-9_]*\)`.*/\1 \2/p' \
     "tareas/${TAREA:-}"-*.md 2>/dev/null | head -1)"
   # Y si el enunciado no lo dice, la tabla «Tests que tenemos que escribir» de PLAN.md, que es
   # de donde lo lee `escribir-tests.sh`: el arquitecto escribió y aceptó el test por esa fila.

@@ -176,7 +176,7 @@ for id in "${CANDIDATAS[@]}"; do
   # sin tests— y el código de T14 ni se podía importar. Hubo que revertir las tres.
   #
   # Se lee del archivo de tarea, que es la declaración canónica, igual que en el gate.
-  t_decl="$(sed -n 's/.*`\([^`]*\)`, *clase `[A-Za-z0-9_]*`.*/\1/p' \
+  t_decl="$(sed -n -e 's/`Archivo: */`/' -e 's/.*`\([^`]*\)`, *clase `[A-Za-z0-9_]*`.*/\1/p' \
             "$BASE/tareas/${id}"-*.md 2>/dev/null | head -1)"
   if [ -n "$t_decl" ] && [ ! -f "$BASE/$t_decl" ]; then
     saltadas+=("$id:declara $t_decl y no está en el árbol")
