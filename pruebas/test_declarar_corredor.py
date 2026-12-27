@@ -637,6 +637,29 @@ class TestElArquitectoDeclaraYElMetodoJuzga(_Proyecto):
         self.assertNotIn("↻ seguimiento", r.stdout)
         self.assertEqual(3, len(self.contador.read_text().splitlines()))
 
+    def test_el_pedido_permite_el_soporte_que_el_metodo_acepta(self):
+        """Medido el 2026-12-27: el corredor necesitaba un archivo de soporte en tests/, el método lo
+        aceptaba y el pedido decía «no toques ningún otro archivo». El arquitecto no se animó en tres
+        intentos. Acá el corredor sólo anda con su soporte: tiene que quedar commiteado, y el pedido
+        que recibió el agente tiene que nombrar los tres lugares donde puede escribir."""
+        (self.fix / "con-soporte.sh").write_text(
+            (self.fix / "correr-suite.sh").read_text().replace(
+                "correr_suite() {\n", "correr_suite() {\n  [ -f tests/soporte.cfg ] || return 1\n", 1))
+        self.assertIn("soporte.cfg", (self.fix / "con-soporte.sh").read_text())
+        pedido = pathlib.Path(self.tmp.name) / "pedido"
+        self.opencode_falso(f'printf "%s" "$*" > {pedido}\n'
+                            f"cp {self.fix}/con-soporte.sh scripts/correr-suite.sh\n"
+                            f"cp {self.fix}/pasa.js scripts/corredor/muestra-pasa.js\n"
+                            f"cp {self.fix}/falla.js scripts/corredor/muestra-falla.js\n"
+                            f"cp {self.fix}/sin.js scripts/corredor/muestra-sin-codigo.js\n"
+                            "echo x > tests/soporte.cfg\n")
+        r = self.declarar()
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn("tests/soporte.cfg", self.git("show", "--name-only", "--format=", "HEAD"))
+        texto = pedido.read_text()
+        self.assertIn("Podés escribir en scripts/correr-suite.sh, en scripts/corredor/ y en tests/", texto)
+        self.assertNotIn("No toques ningún otro archivo", texto)
+
     def test_el_pedido_no_da_por_hecho_que_el_agente_tiene_bash(self):
         """Medido el 2026-12-21: el agente arquitecto no tiene bash y el pedido le decía
         «comprobalo con bash» y «corré vos mismo»: 16 llamadas inválidas en tres intentos y
