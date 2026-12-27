@@ -23399,20 +23399,24 @@ class TestUnMutanteQueCuelgaElProgramaColgabaElGate(CasoBase):
         """Matar el shell y no el árbol deja al nieto girando, y el que lo paga es la próxima
         corrida: el repo ya perdió 45 minutos así.
 
-        Se mide el DELTA y no el total, y eso es el arreglo de un rojo falso propio:
-        `pgrep -f correr-suite` cuenta los de toda la máquina, así que el 2026-10-27 este test
-        falló con «quedaron procesos de la suite girando: 2» mientras dos corridas de agente
-        ajenas usaban el gate en otros proyectos. `mutar.py` no había dejado nada: el test
-        medía un recurso global y se lo cobraba al acusado, que es justo el defecto que esta
-        suite persigue en el método. El delta mide lo que el test quiere decir —«no deja MÁS
-        de los que había»— y es inmune a lo que corra al lado."""
+        Se cuentan los que corren DENTRO de este proyecto, por su directorio de trabajo. Antes era
+        `pgrep -f correr-suite` de toda la máquina, primero el total (rojo falso del 2026-10-27) y
+        después el delta, que tampoco era inmune: el 2026-12-27 una medición que arrancó al lado lo
+        llevó de 3 a 5 y el rojo fue para `mutar.py`."""
         self.con_loop()
-        antes = correr("pgrep -f 'correr-suite' | wc -l", self.p.dir).stdout.strip()
         self.mutar(tope=5)
-        despues = correr("pgrep -f 'correr-suite' | wc -l", self.p.dir).stdout.strip()
-        self.assertLessEqual(int(despues or 0), int(antes or 0),
-                             f"mutar.py dejó procesos girando: había {antes}, quedaron "
-                             f"{despues}")
+        dir_ = os.path.realpath(self.p.dir)
+        pids = correr("pgrep -f 'correr-suite|python|pytest'", self.p.dir).stdout.split()
+        quedan = []
+        if pids:
+            r = correr(f"lsof -a -d cwd -Fpn -p {','.join(pids)}", self.p.dir)
+            pid = ""
+            for l in r.stdout.splitlines():
+                if l.startswith("p"):
+                    pid = l[1:]
+                elif l.startswith("n") and (l[1:] == dir_ or l[1:].startswith(dir_ + "/")):
+                    quedan.append(pid)
+        self.assertEqual([], quedan, f"mutar.py dejó procesos girando en su proyecto: {quedan}")
 
     def test_un_tope_menor_que_la_suite_no_es_un_pase(self):
         """El agujero que abre el arreglo, y había que cerrarlo antes de confiar: con un tope
