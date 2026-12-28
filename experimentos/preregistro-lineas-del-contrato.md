@@ -33,3 +33,6 @@ encargo lo nombra sólo en el formato del archivo). En turnos la línea entera f
 B detecta más, entre 15 y 30 puntos, y rechaza algún sano más. La mayor diferencia va a estar en `votacion`.
 
 ## Registro
+
+- **2026-12-28: en pausa, sin resultado.** Sólo se planificó `planilla`; `prestamos` y `votacion` no arrancaron. Al detener el lanzador, ese plan siguió solo y terminó 08:17: escrito
+  y válido, sin aprobar. No se escribió ningún test ni producto. Está en `../lineas-del-contrato-20261228/`.

@@ -1,4 +1,4 @@
-# Estado — 2026-12-27
+# Estado — 2026-12-28
 
 Dónde está el método hoy, qué se midió y qué falta. Es el único documento de estado: lo que
 estaba en `experimentos/fase2-ta-ESTADO.md` quedó absorbido acá, y los estados, handoffs,
@@ -20,6 +20,20 @@ El método es **un pipeline**: `scripts/correr-todo.sh` corre, etapa por etapa, 
 oráculo), un ejecutor chico implementando contra ellos (`correr-plan.sh`, juzgado por el gate) e
 `integrar.sh`. Lo medido a favor es TA (tabla de abajo); el pipeline unificado corrió de punta a
 punta una vez con agentes reales y todavía no se midió contra las tandas.
+
+## Dónde quedamos (2026-12-28)
+
+**Sin avance real en lo que importa: el método no entrega productos.** En las dos rondas de plan a producto, 0 de 5 entregados, los cinco frenados por el método. El código del
+método no cambió desde `1f7fce2`; lo de hoy son documentos y experimentos en pausa.
+
+- **Segunda ronda, cerrada:** recetas y gastos frenaron por el método, así que se dejó de arreglar de a un defecto. Ver [el cierre](experimentos/preregistro-de-plan-a-producto-2.md).
+- **Un modelo solo, en pausa:** los mismos encargos y jueces, sin método. Super 120B terminó recetas (12 y 12 de 12), turnos (11 de 11) y gastos (15 y 21 de 21). Lightning 30B es más
+  desparejo. **Es exploratorio:** el experimento tiene un defecto y hay que correrlo de nuevo. Ver [el registro](experimentos/preregistro-modelo-solo.md).
+- **Entregar no es calidad.** Ningún juez mide diseño, tests ni código. Falta escribir esa medida.
+- **Replanteo de la ejecución, en pausa:** [plan](experimentos/plan-ejecucion-20261228.md) y [líneas del contrato](experimentos/preregistro-lineas-del-contrato.md).
+
+**Para retomar, en este orden:** (1) arreglar el lanzador del modelo solo: rechazos de permiso y servidores que quedan prendidos; (2) escribir la medida de calidad; (3) correr las 18 de nuevo;
+(4) recién ahí decidir qué parte del método se queda.
 
 ## Lo último (2026-12-14 a 2026-12-27)
 
@@ -48,8 +62,7 @@ no estaba acá.
   tres defectos distintos del método al declarar el corredor y planificar. No dice nada de tests, implementación ni gate.
 - **De un plan verde al producto (2026-12-27): 0 de 3 entregados, los tres frenados por defectos del método en la
   ejecución** ([cierre](experimentos/preregistro-de-plan-a-producto.md)). Arreglados en `cfc5b03`. La
-  [segunda ronda](experimentos/preregistro-de-plan-a-producto-2.md) está corriendo; si dos frenan por el método, se
-  replantea la etapa de ejecución en vez de seguir arreglando de a uno.
+  [segunda ronda](experimentos/preregistro-de-plan-a-producto-2.md) también cerró: 0 de 2.
 - **Hasta el 2027-01-23 no entran chequeos nuevos.** Sí se corrigen o se quitan los que dan rojos
   falsos.
 - **OpenCode queda en 1.19.6.** La 2.x cambia permisos y no corre los plugins de la 1.x; nada de

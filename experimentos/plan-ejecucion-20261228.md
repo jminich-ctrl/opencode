@@ -75,3 +75,10 @@ el lugar vacío. M0 permite seguir con M2; no autoriza a sacar el freno.
 - **Aceptado como límite:** M0 no predice qué pasa con agentes reales (7). Por eso sólo habilita M2.
 - **Aceptado a medias:** E1 no recupera lo que el encargo no escribe (4). El título sigue sin arreglo. El `0,00` sí está escrito.
 - **Rechazados:** frenar hasta matar cada mutante (5) es lo de hoy, y es lo que se trabó. Reemplazar todo por revisión humana (8) contradice el objetivo del método.
+
+## Estado al 2026-12-28
+
+En pausa. M0 hecho; M1 empezado y sin resultado; M2 sin empezar. Antes de retomarlo hay que contestar qué entrega un modelo solo
+([preregistro-modelo-solo.md](preregistro-modelo-solo.md)), que puede dejar este plan sin sentido.
+Falta también medir la calidad, no sólo la entrega. Idea sin probar: construir, y después repasos de un tema cada uno (uso, seguridad, diseño, código y tests), donde un repaso que rompe
+algo que andaba se descarta.
