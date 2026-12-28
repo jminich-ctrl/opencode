@@ -65,3 +65,9 @@ juez dio 11 de 12.
 - Ninguno vio que `escalar r.txt cero` escribe `NaN` en todas las cantidades y sale con 0.
 
 **gastos**, método `1f7fce2`, lanzado el 2026-12-27 a las 23:25. La máquina sigue cargada por otros programas del usuario (29 en 8 núcleos).
+
+- 2026-12-28 02:52: T06 (la línea de comandos, etapa 4 de 5) en punto muerto por mutación; el método la devolvió al arquitecto. Las seis
+  tareas anteriores están integradas. El producto rechazado se probó en una copia, sólo para describirlo: 12 de 21.
+- **Defecto del juez de gastos, corregido antes de que hubiera resultado oficial.** Elegía dónde poner `--datos` por el código de salida, y un producto que
+  ignora la opción y sale 0 lo engañaba (3 de 21 en vez de 12). Ahora mira si el comando hizo algo. Recalibrado: 21 la referencia y los
+  dos productos a ciegas; 19 y 20 las roturas; 0 el directorio vacío.
