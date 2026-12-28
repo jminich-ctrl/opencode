@@ -71,3 +71,23 @@ juez dio 11 de 12.
 - **Defecto del juez de gastos, corregido antes de que hubiera resultado oficial.** Elegía dónde poner `--datos` por el código de salida, y un producto que
   ignora la opción y sale 0 lo engañaba (3 de 21 en vez de 12). Ahora mira si el comando hizo algo. Recalibrado: 21 la referencia y los
   dos productos a ciegas; 19 y 20 las roturas; 0 el directorio vacío.
+
+**gastos: no entregado.** 2026-12-27 23:24 a 2026-12-28 05:01, 5 h 37. Frenó en T06, etapa 4 de 5, con seis tareas de nueve integradas; T07b no empezó. T06 se llevó 8
+implementaciones (156 min) y 5 pasadas de tests (67 min). **Las ocho dieron todos los tests en verde y se rechazaron sólo por mutación.**
+
+Las implementaciones rechazadas, por el juez (T07b, sin empezar, es dueña de los rechazos con mensaje claro): la primera 14 de 21, las siguientes 12 y la última
+11. La referencia del arquitecto en su primera pasada daba 17. Más vueltas no mejoraron el producto.
+
+- El reclamo de la mutación era cierto: la suite no notaba esas líneas. Varias son guardados repetidos, sin efecto para quien usa el programa. Una
+  (`cli.py:40`) tapa un error real: `miembro listar` sin `--datos` no lista nada. El mensaje nombra la línea, no ese caso.
+- Ningún test pedía el saldo en `0,00`, que el encargo fija, y todas las implementaciones escriben `+0,00`. La mutación no lo puede ver.
+
+Causa: **el método**. Un requisito del encargo no llegó a los tests, y el freno por mutación no deja salida cuando el ejecutor no sabe qué cambiar.
+
+## Cierre
+
+**Dos frenadas por el método: se aplica la regla.** `turnos` no se lanza, no se arregla de a un defecto y se replantea la etapa de ejecución. 0 de 2 entregados; la
+copia exploratoria de recetas, que no cuenta, terminó con 11 de 12.
+
+Visto al mirar la página de `turnos` de la primera ronda, que el gate había rechazado: `HTTPServer` atiende de a una conexión, y una conexión abierta y muda la deja sin
+contestar. Con Chrome la captura se colgó; no se comprobó que fuera por esto.
