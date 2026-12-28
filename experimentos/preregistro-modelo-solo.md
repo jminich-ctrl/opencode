@@ -41,3 +41,7 @@ Super llega a 90 % en recetas y gastos; Lightning queda entre 60 y 90 %. turnos 
 - **Anuladas por ese corte y se repiten:** lightning-turnos-1, super-gastos-2 (el juez no llegó a dar nota) y super-turnos-2. Ninguna tenía nota.
 - **Desvío:** desde acá va una sola corrida a la vez, y cada una espera 1000 MB de disco y 20 % de memoria libre. Las primeras corrieron con la máquina muy cargada: los
   tiempos no se comparan.
+- **2026-12-28, con 8 corridas completas: entregar no es tener calidad.** Lo marcó Jose y es cierto: el juez mide si hace lo pedido. Mirando por dentro, sin que cambie ninguna
+  nota: turnos de Super (11 de 11) escapa el HTML, avisa el choque y trae 13 tests en verde, pero se ve pelado y deja de contestar con una conexión muda, igual que
+  el del método. Lightning no dejó tests en ninguna de las tres que se miraron, y Super tampoco en gastos-1, aunque la instrucción los pide.
+  La regla de lectura de arriba no se toca y decide sólo sobre entregar. La calidad necesita su propia medida, escrita antes de comparar.
