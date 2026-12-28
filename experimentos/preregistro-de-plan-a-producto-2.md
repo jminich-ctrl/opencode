@@ -63,3 +63,5 @@ juez dio 11 de 12.
 - `errores`, rojo falso: la prueba de uso llama a `escalar` sin las porciones, así que el programa informa que faltan argumentos y no el
   número de línea. Con el comando completo lo informa («línea 4», código 2).
 - Ninguno vio que `escalar r.txt cero` escribe `NaN` en todas las cantidades y sale con 0.
+
+**gastos**, método `1f7fce2`, lanzado el 2026-12-27 a las 23:25. La máquina sigue cargada por otros programas del usuario (29 en 8 núcleos).
