@@ -36,3 +36,8 @@ diferencias grandes. Y no es un A/B: el método se corrió una o dos veces por e
 Super llega a 90 % en recetas y gastos; Lightning queda entre 60 y 90 %. turnos es el más flojo. El repaso sube la nota en la mitad.
 
 ## Registro
+- **2026-12-28 07:40.** Arrancan dos tandas a la vez, una por modelo. Cerca de las 08:20 se cortaron: la máquina quedó sin memoria de intercambio y con 400 MB de disco,
+  por otro trabajo ajeno a esto.
+- **Anuladas por ese corte y se repiten:** lightning-turnos-1, super-gastos-2 (el juez no llegó a dar nota) y super-turnos-2. Ninguna tenía nota.
+- **Desvío:** desde acá va una sola corrida a la vez, y cada una espera 1000 MB de disco y 20 % de memoria libre. Las primeras corrieron con la máquina muy cargada: los
+  tiempos no se comparan.
