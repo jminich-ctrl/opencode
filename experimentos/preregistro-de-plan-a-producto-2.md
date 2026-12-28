@@ -55,3 +55,11 @@ T02 y se le cobró. Con ese corredor, ninguna etapa de más de una tarea se pod�
 Arreglo: la carpeta de la medición se saca del nombre antes de comparar.
 
 Una copia del proyecto sigue desde ahí con el arreglo, sólo para encontrar antes otros defectos. No cuenta como resultado de recetas.
+
+**La copia exploratoria de recetas llegó al final** (no cuenta como resultado): integró las cuatro tareas y las pruebas de uso dieron 2 de 4. El
+juez dio 11 de 12.
+
+- `leer`, rojo cierto: al escalar no se muestra el título. Lo vieron la prueba de uso y el juez; no lo vieron el gate ni los tests.
+- `errores`, rojo falso: la prueba de uso llama a `escalar` sin las porciones, así que el programa informa que faltan argumentos y no el
+  número de línea. Con el comando completo lo informa («línea 4», código 2).
+- Ninguno vio que `escalar r.txt cero` escribe `NaN` en todas las cantidades y sale con 0.
