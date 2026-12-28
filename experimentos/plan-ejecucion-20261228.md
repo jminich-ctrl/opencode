@@ -51,3 +51,18 @@ E3 entra después de M2 y se mide solo.
 - E1 puede producir contratos que copian todo y nadie prueba.
 - E2 puede integrar tareas con tests flojos: el defecto aparece más tarde y cuesta más encontrarlo.
 - M2 vuelve a mezclar capacidad del modelo con método; por eso los dos brazos usan el mismo modelo y arrancan del mismo plan.
+
+## M0, hecho el 2026-12-28
+
+Cruce de `uso-contra-mutacion-20261226/analisis.txt` con `gemelos-3-por-funcion.txt`, las mismas 66 unidades. Es descriptivo: los dos archivos ya se conocían.
+
+| frena | rotas que ve | sanas que rechaza |
+|---|---|---|
+| mutación | 9 de 17 | 22 de 49 |
+| gemelos | 14 de 17 | 1 de 49 |
+| los dos | 14 de 17 | sin cruzar unidad por unidad: entre 22 y 23 |
+
+Las 9 rotas que ve la mutación son todas del enlace, y los gemelos las ven. Las otras 3 se les escapan a los dos.
+
+**Límites, y son serios.** Es un solo producto, y los gemelos se hicieron mirando ese defecto. En otros proyectos no se armó ninguno en 39 tareas con test: ahí, sacar el freno deja
+el lugar vacío. M0 permite seguir con M2; no autoriza a sacar el freno.
