@@ -13,3 +13,15 @@ Escrito el 2026-12-30, antes de lanzar. Lo pidió Jose. Es **exploratorio**: una
 **Predicción:** frenan los dos, o ninguno. Ultra pesa más que el cambio de programa.
 
 ## Registro
+
+**2026-12-30, una corrida por brazo.** Ninguno entregó. Se sumó carga a NVIDIA con otras pruebas en paralelo; en pi hubo un corte 429, que el método reintentó bien.
+
+- **OpenCode** (18:31 a 18:40): frenó en la etapa 1, en los tests de T01. Ciclo entre «ningún test cita C4», que es una línea que sólo nombra el archivo, y «sin la implementación no dio rojo sino que no se pudo verificar».
+- **pi** (18:31 a 18:56): integró T01; T02 y T03 pasaron el gate. Frenó por T02, contada como roja **con el gate en rc=0**.
+- El juez da 0 de 12 en los dos porque no hay producto terminado. No mide calidad.
+
+**Causa del freno en pi: falso rojo del método.** El ejecutor escribió su resumen encima de `.tarea.log`. `correr-tarea.sh:275` abre ese registro con `>`, así que lo que sigue deja bytes nulos (11.939), grep lo trata como binario
+y `veredicto` devuelve ROJO. Reproducido aislado: con `>` da ROJO, con `>>` da VERDE. Pasó en los dos intentos de T02. No depende de pi: el registro está dentro de la carpeta en la que escribe el agente.
+**Arreglo pendiente, sin hacer:** abrir el registro en modo agregar, con su test y la suite completa.
+
+**Lectura:** la predicción (frenan los dos) se cumplió, por causas distintas y las dos del método. Con una corrida no se puede decir que pi sea mejor. Pruebas cortadas por pedido de Jose para no cargar más a NVIDIA.
