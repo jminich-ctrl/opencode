@@ -95,6 +95,7 @@ for modelo in "$@"; do
     # corriendo para siempre y no informa nada. Un instrumento que no sobrevive al defecto
     # que vino a medir no mide ese defecto.
     export LOG_VIGILADO="$wt/.tarea.log"
+    : > "$wt/.tarea.log"  # y se agrega: el agente puede pisarlo (ver correr-tarea.sh)
     {
       echo "=== $TAREA · $modelo"
       # EL PEDIDO, A UNA VARIABLE Y AL DISCO: es la ENTRADA del par de entrenamiento, y el
@@ -109,7 +110,7 @@ for modelo in "$@"; do
       # Por qué se cortó, si se cortó: «✗ error» sin motivo no distingue un modelo lento
       # de uno roto, que es exactamente lo que se está midiendo.
       [ "$rc" = 142 ] && echo "el agente no respondió: $(motivo_del_corte "$wt/.tarea.log")"
-    } > "$wt/.tarea.log" 2>&1
+    } >> "$wt/.tarea.log" 2>&1
     duracion=$(( $(date +%s) - inicio ))
     # Veredicto por código de salida del gate, corrido cuando el agente ya terminó.
     # .segundos se escribe DESPUÉS: el gate vería un archivo nuevo fuera del alcance.

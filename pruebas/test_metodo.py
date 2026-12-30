@@ -4790,6 +4790,51 @@ class TestElEjecutorQueTerminaSinEscribirSeSigueEnSuSesion(CasoBase):
         self.assertEqual(3, len(llamadas), llamadas)
 
 
+class TestElAgenteQuePisaSuRegistroNoCambiaElVeredicto(CasoBase):
+    """2026-12-30, T02 de recetas: el ejecutor escribió su resumen en `.tarea.log`, que el runner
+    tenía abierto con `>`. Lo que siguió se escribió en la posición vieja, el hueco quedó con
+    11.939 bytes nulos, grep tomó el archivo por binario y `veredicto` dijo ROJO con el gate en
+    rc=0. Pasó en los dos intentos y frenó el proyecto con el trabajo aprobado."""
+
+    preparar = TestElEjecutorQueTerminaSinEscribirSeSigueEnSuSesion.preparar
+    PISA = ("printf 'def f():\\n    return 42\\n' > src/cosa.py; "
+            "for i in 1 2 3 4 5 6 7 8 9; do echo \"una línea de trabajo del agente $i\"; done; "
+            "echo 'mi resumen' > \"$(git rev-parse --show-toplevel)/.tarea.log\"; echo 'sigo'")
+
+    def _veredicto(self, log):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-pisa-")).resolve()
+        self.addCleanup(tirar_dir, d)
+        (d / "log").write_text(log)
+        return correr(f'. "{SCRIPTS}/_comun.sh"; veredicto "{d}/log"', d).stdout.strip()
+
+    def test_el_veredicto_es_el_codigo_del_gate(self):
+        _, _, log = self.preparar(self.PISA, "echo no")
+        self.assertIn("mi resumen", log, "el agente falso no pisó el registro")
+        self.assertNotIn("\0", log)
+        rc = re.findall(r"(?m)^=== rc=(\d+)$", log)[-1]
+        self.assertEqual("0", rc, log[-1500:])
+        self.assertEqual("VERDE", self._veredicto(log))
+
+    def test_el_par_un_gate_rojo_sigue_siendo_rojo(self):
+        _, _, log = self.preparar(self.PISA.replace("42", "41"), "echo no")
+        self.assertIn("mi resumen", log)
+        self.assertNotEqual("0", re.findall(r"(?m)^=== rc=(\d+)$", log)[-1])
+        self.assertEqual("ROJO", self._veredicto(log))
+
+    def test_un_intento_nuevo_no_arrastra_el_registro_del_anterior(self):
+        """Agregar sin vaciar antes mezclaría dos intentos en un registro."""
+        for nombre in ("correr-tarea.sh", "escribir-tests.sh", "comparar-modelos.sh"):
+            with self.subTest(guion=nombre):
+                lineas = codigo_de(SCRIPTS / nombre).splitlines()
+                pisan = [l for l in lineas if re.match(r'\s*[)}] > "[^"]*log"', l)]
+                self.assertEqual([], pisan, "el registro que el agente puede tocar se abre con `>`")
+                abre = [i for i, l in enumerate(lineas) if re.match(r'\s*[)}] >> "[^"]*log" 2>&1', l)]
+                self.assertEqual(1, len(abre), "no encontré dónde se abre el registro")
+                destino = re.search(r'>> ("[^"]*")', lineas[abre[0]])[1]
+                self.assertTrue(any(l.split("#")[0].strip() == f": > {destino}" for l in lineas[:abre[0]]),
+                                f"{destino} no se vacía antes de lanzar al agente")
+
+
 class TestElReintentoReanudaCuandoSoloFallaLaMutacion(CasoBase):
     """Medido el 2026-12-03 en T07 del piloto de catálogo: cuatro reintentos abrieron un
     worktree nuevo desde la base y tiraron un código que ya pasaba la suite y el alcance

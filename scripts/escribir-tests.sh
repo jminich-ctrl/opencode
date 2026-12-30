@@ -702,6 +702,7 @@ for id in "$@"; do
   # fila sirve para medir tiempo (junto con la concurrencia).
   SEGUNDOS_DEL_INTENTO=0
   _t0="$(date +%s)"
+  : > "$log"  # y se agrega: el agente puede pisarlo (ver correr-tarea.sh)
   (
     cd "$wt/$PROYECTO" || exit 1
     export XDG_DATA_HOME="$wt/.opencode-data"; mkdir -p "$XDG_DATA_HOME"
@@ -796,7 +797,7 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
     [ -n "${MODELO_TESTS:-}" ] && COMO+=(--model "$(modelo_con_proveedor "$MODELO_TESTS")")
     con_limite "${LIMITE_AGENTE:-1200}" opencode run "${COMO[@]}" \
       "$PEDIDO_DEL_AGENTE" 2>&1 < /dev/null
-  ) > "$log" 2>&1
+  ) >> "$log" 2>&1
   RC_AGENTE=$?
   SEGUNDOS_DEL_INTENTO=$(( $(date +%s) - _t0 ))
   registrar_defectos "$log" arquitecto "${id:-}"

@@ -214,6 +214,10 @@ lanzar() {
   # que era el valor viejo: una tercera copia del mismo número, de las que quedan
   # viejas sin que nadie se entere.
   export LOG_VIGILADO="$log"
+    # Se vacía y se abre para AGREGAR: el registro vive en la carpeta donde escribe el agente. Con
+    # `>`, si lo pisa, lo que sigue va a la posición vieja y el hueco queda con bytes nulos: grep lo
+    # toma por binario y `veredicto` decía ROJO con el gate en rc=0 (2026-12-30, T02 de recetas).
+    : > "$log"
     {
       echo "=== $id · $(date -u +'%Y-%m-%d %H:%M:%S UTC')"
       # --agent ejecutor: primario con el harness mínimo (6 herramientas en vez de 10).
@@ -272,7 +276,7 @@ lanzar() {
       # `error_del_agente` reconoce, así el intento queda como ERROR del agente y no como
       # "la tarea no se hizo", que es el diagnóstico equivocado.
       [ "$rc_eje" = "142" ] && echo "Error: el agente no respondió: $(motivo_del_corte "$log")"
-    } > "$log" 2>&1
+    } >> "$log" 2>&1
     # El agente ya terminó. Recién ahora corre el gate, y el veredicto es su código de
     # salida: nunca lo que el agente escribió. Pasó de verdad: el modelo afirmó
     # "El gate.sh indica GATE VERDE" después de ver fallar el gate tres veces.
