@@ -26,3 +26,15 @@ Al revisor se le agrega un paso: sacar del pedido lo que se tiene que cumplir si
 - **Se instala si** encuentra el error de p1 o el de p2 y en p3 no acusa ese error ni otro inexistente. Se comprueba a mano cada falla que informe.
 - **Límite:** una corrida por sujeto, y la instrucción se escribió conociendo los dos errores. Hace falta un encargo nuevo para saber si generaliza.
 - **Predicción:** encuentra el de p1 y no el de p2.
+
+### Resultado (2026-12-31, 18:01 a 20:38)
+
+**Cumple las tres condiciones.** Cada falla informada se comprobó a mano.
+
+- **p1:** encuentra la persona repetida y su causa. 73 minutos.
+- **p2:** encuentra las porciones truncadas y tres más que nadie había visto: `porciones: 0` responde `Infinity`, redondeos un centésimo abajo en el punto medio, y dos ingredientes que se juntan si el nombre lleva `|`. 27 minutos.
+- **p3 (corregido):** ninguna falla en 2.062 comprobaciones; cuatro mejoras, bien separadas. 57 minutos.
+- **Predicción:** errada en p2, que sí lo encontró.
+- **Costo:** los pasos más largos son scripts que abren el programa cientos de veces, hasta 16 minutos cada uno con la máquina en carga 40.
+
+**Segunda vuelta (escrita antes de lanzar).** Se agrega que mida unos pocos casos y elija cuántos para que el script dure cerca de un minuto. El minuto está puesto a ojo; no corta nada. Se repiten p1 y p2. **Se instala si** encuentra los dos errores conocidos. Si pierde uno, se instala la versión larga.
