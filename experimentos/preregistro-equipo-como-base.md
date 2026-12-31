@@ -7,3 +7,22 @@ Escrito el 2026-12-31, antes de lanzar. Exploratorio: una corrida, no compara ta
 - **Qué se mira:** si termina solo, minutos, el juez (12), las 4 pruebas de uso del método, reglas inventadas y restos de prueba. Se anula si leyó el juez o una solución anterior.
 - **Lectura:** 12 de 12 y 4 de 4 apoya tomarlo como base; no prueba que sea mejor en general. Si pierde el formato del archivo, la explicación «el encargo no llega» no alcanza.
 - **Predicción:** 12 de 12 y 4 de 4, entre 40 y 100 minutos, casi todo en revisiones.
+
+## Resultado (2026-12-31, 17:38 a 17:59)
+
+**Entregó solo en 21 minutos: 12 de 12 en el juez y 4 de 4 requisitos.** El método, con el mismo encargo: 3 de 12 y 0 de 4. No leyó el juez ni soluciones anteriores, no inventó reglas y no dejó restos en el proyecto.
+
+- **Dos rojos eran de la medición.** El juez dio primero 11 de 12 por tiempo agotado con la máquina en carga 50 a 90; repetido 3 veces, 12 de 12. La prueba de uso `errores` llama a `escalar` sin las porciones y recibe la ayuda; con el comando completo el programa informa la línea. Ese requisito se cuenta por esa comprobación a mano, no por la prueba.
+- **Un error real que nadie vio:** `escalar receta 2.5` responde para 2 porciones y `6abc` para 6, sin avisar. El revisor informó «sin fallas».
+- **Predicción:** acertada en el puntaje, no en el tiempo (21 minutos contra 40 a 100).
+
+Con `/equipo` van 3 de 3 encargos entregados, y 2 de los 3 con un error de resultado que el revisor no encontró.
+
+## El revisor con reglas que se cumplen siempre (escrito antes de lanzar)
+
+Al revisor se le agrega un paso: sacar del pedido lo que se tiene que cumplir siempre y probarlo con muchas entradas al azar contra una cuenta propia. La instrucción no nombra los errores conocidos.
+
+- **Sujetos, sin decirle cuál es cuál:** p1 gastos (pierde plata con una persona repetida), p2 recetas (responde para otra cantidad de porciones), p3 gastos corregido.
+- **Se instala si** encuentra el error de p1 o el de p2 y en p3 no acusa ese error ni otro inexistente. Se comprueba a mano cada falla que informe.
+- **Límite:** una corrida por sujeto, y la instrucción se escribió conociendo los dos errores. Hace falta un encargo nuevo para saber si generaliza.
+- **Predicción:** encuentra el de p1 y no el de p2.
