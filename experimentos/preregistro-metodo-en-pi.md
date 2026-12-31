@@ -34,3 +34,13 @@ y `veredicto` devuelve ROJO. Reproducido aislado: con `>` da ROJO, con `>>` da V
 - **Lectura:** si entrega, es un caso y no una tasa. Si frena, se busca la causa concreta y se separa si es del método, del modelo o de la plataforma.
 - **Predicción:** pasa T02, donde frenó la vez anterior, y frena más adelante por el gate o por las pruebas de uso.
 - **Agregado antes de lanzar:** `58f8d4d` traía el gate del 2026-12-27 (`7c8c0ae`), sin tocar. Se reemplazó por el de `1a22116`. La primera corrida usó el viejo: cada proyecto lleva su copia y el método no avisa si quedó atrasada.
+
+### Resultado (2026-12-31, 15:17 a 15:57)
+
+**Llegó al final por primera vez en este encargo, y el producto no sirve.** 4 de 4 tareas integradas, 40 minutos, 133 esperas por NVIDIA que ya no mataron a nadie. 0 de 4 pruebas de uso y **3 de 12 en el juez**. Pi no leyó el juez.
+
+**Causa: el encargo no les llega a los agentes.** `OBJETIVO.md` dice que cada ingrediente es `<cantidad> <unidad> <ingrediente>` (`200 g papas`). El plan y la tarea T01 perdieron ese dato: sólo dicen «fila con menos de tres campos». Los tres pedidos de T01 no traen el formato ni nombran `OBJETIVO.md`, y ningún agente lo abrió. El arquitecto completó el hueco con «separados por coma» y lo anotó como decisión suya. Desde ahí todo fue coherente con el error: 64 tests escritos, gate verde, integración verde.
+
+**Lectura:** es del método, no de la plataforma ni de la capacidad de los modelos. Tests y código salen del mismo contrato, así que un dato perdido ahí no lo ve ningún control hasta las pruebas de uso, que corren al final y no devuelven el trabajo a nadie. Esas pruebas sí lo atraparon.
+**Predicción:** cumplida a medias. Pasó T02 y falló en las pruebas de uso, pero no por un control equivocado: el rojo es justo.
+**Límite:** una corrida. `/equipo` recibe el encargo entero y entregó 2 de 2 en otros encargos; no es la misma comparación.
