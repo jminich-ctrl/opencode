@@ -2715,8 +2715,8 @@ con_limite() {
   segundos=$((10#$segundos))
   local pid guardian rc disparo avance="${AVANCE_EN:-}"
   # Es de ESTA llamada: heredada, el `con_limite` de la suite que lance el agente dejaría de
-  # tener tope.
-  export -n AVANCE_EN
+  # tener tope. `unset` y no `local`: en el bash 3.2 de macOS el hijo seguía viendo la de afuera.
+  unset AVANCE_EN
   # La marca de que el guardián cortó. Sin ella (revisión G2 de Codex, 2026-12-11): al morir el
   # líder por el TERM, `wait` volvía, se mataba al guardián antes de su KILL y un hijo que
   # ignora TERM quedaba vivo; y un 137/143 propio del agente se leía como corte nuestro.
@@ -2755,7 +2755,7 @@ con_limite() {
     # archivos quedan como no habían estado antes en esta llamada. Ir y volver entre dos
     # versiones no es avanzar, así que un agente que da vueltas se corta igual.
     local t=0 quieto=0 callado=0 tam_anterior=-1 tam conex=0 paso vistas="" huella trabajo="" ahora
-    [ -n "$avance" ] && vistas=" $(huella_de_avance "$avance") "
+    [ -n "$avance" ] && vistas=" ? $(huella_de_avance "$avance") "
     # Adónde va el motivo del corte. Sin vigilante de inactividad el único reloj es el total,
     # y un llamador que vigila sólo el total (el arquitecto, que no escribe hasta pensar)
     # quedaba con «cortado por tiempo» a secas: `escribir-tests.sh` lo contaba como cuelgue,
@@ -2767,7 +2767,8 @@ con_limite() {
       kill -0 "$pid" 2>/dev/null || exit 0
       if [ -n "$avance" ]; then
         huella="$(huella_de_avance "$avance")"
-        case "$vistas" in *" $huella "*) ;; *) vistas="$vistas$huella "; t=0 ;; esac
+        # Vacía es que no se pudo mirar, y no poder mirar no es avanzar.
+        case "$vistas" in *" ${huella:-?} "*) ;; *) vistas="$vistas$huella "; t=0 ;; esac
       fi
       if [ -n "${LOG_VIGILADO:-}" ]; then
         tam="$(wc -c < "$LOG_VIGILADO" 2>/dev/null || echo 0)"
@@ -3108,13 +3109,20 @@ trabajo_del_arbol() {
 # generado, que cambian solos, y sin binarios (una base de datos de prueba no es avance).
 # Vacía si no es un repo: ahí no se puede ver el avance y el límite queda como tope total.
 huella_de_avance() {
-  git -C "$1" rev-parse HEAD >/dev/null 2>&1 || return 0
-  { git -C "$1" rev-parse HEAD
-    git -C "$1" diff HEAD 2>/dev/null
-    git -C "$1" ls-files --others --exclude-standard -x '*.log' -x '*.corte' -x '*.pyc' \
-        -x __pycache__ -x node_modules -x .venv 2>/dev/null \
-      | while IFS= read -r f; do grep -Iq '' "$1/$f" 2>/dev/null && cksum "$1/$f"; done
-  } | cksum | tr ' ' '-'
+  local nuevos=--others cambios=""
+  git -C "$1" rev-parse --git-dir >/dev/null 2>&1 || return 0
+  if git -C "$1" rev-parse --verify -q HEAD >/dev/null; then
+    cambios="$(set -o pipefail; git -C "$1" diff HEAD 2>/dev/null | cksum)" || return 0
+  else
+    nuevos="--cached --others"      # todavía sin commits: todo es nuevo
+  fi
+  # Con -z: sin él, git escribe `café.txt` entre comillas y con escapes, y no se lo encuentra.
+  ( cd "$1" || exit 0
+    { echo "$cambios"; git rev-parse --verify -q HEAD
+      git ls-files -z $nuevos --exclude-standard -x '*.log' -x '*.corte' -x '*.pyc' \
+          -x __pycache__ -x node_modules -x .venv 2>/dev/null \
+        | xargs -0 grep -Il '' /dev/null 2>/dev/null | tr '\n' '\0' | xargs -0 cksum /dev/null 2>/dev/null
+    } | cksum | tr ' ' '-' )
 }
 
 # ¿Tiene el agente alguna conexión abierta? Callado no es lo mismo que colgado: generar un

@@ -482,11 +482,11 @@ class TestElRelojDelAgenteCuentaSinAvance(unittest.TestCase):
     """Un tope de tiempo total cortaba a quien venía escribiendo. Con `AVANCE_EN` el reloj vuelve a
     cero con cada versión nueva de los archivos; el que no deja ninguna se corta igual."""
 
-    def correr(self, guion, avance="AVANCE_EN=.", limite=5):
+    def correr(self, guion, avance="AVANCE_EN=.", limite=5, commit=True):
         d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-avance-")).resolve()
         self.addCleanup(tm.tirar_dir, d)
-        subprocess.run("git init -q . && git -c user.name=a -c user.email=a@b commit -q "
-                       "--allow-empty -m base", shell=True, cwd=d, check=True)
+        subprocess.run("git init -q ." + (" && git -c user.name=a -c user.email=a@b commit -q "
+                       "--allow-empty -m base" if commit else ""), shell=True, cwd=d, check=True)
         r = tm.correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; unset LOG_VIGILADO; '
                       f'ARCHIVO_CORTE={d}/x.log.corte; export ARCHIVO_CORTE; '
                       f"{avance} con_limite {limite} bash -c {shlex.quote(guion)}; "
@@ -497,6 +497,23 @@ class TestElRelojDelAgenteCuentaSinAvance(unittest.TestCase):
 
     def test_el_que_deja_versiones_nuevas_sigue_pasado_el_limite(self):
         self.assertIn("rc=0", self.correr(self.ESCRIBE))
+
+    def test_un_nombre_con_acentos_y_un_repo_sin_commits_tambien_cuentan(self):
+        guion = self.ESCRIBE.replace("hecho.txt", "'año 1.txt'")
+        for commit in (True, False):
+            with self.subTest(commit=commit):
+                self.assertIn("rc=0", self.correr(guion, commit=commit))
+
+    def test_no_poder_mirar_no_es_avanzar(self):
+        """git que deja de contestar a mitad de camino no le regala tiempo a nadie."""
+        self.assertIn("rc=142", self.correr("sleep 2; mv .git otro; sleep 30", limite=5))
+
+    def test_la_llamada_siguiente_no_lo_hereda(self):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-fuga-")).resolve()
+        self.addCleanup(tm.tirar_dir, d)
+        r = tm.correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; unset LOG_VIGILADO; '
+                      'AVANCE_EN=. con_limite 9 true; echo "queda=[$AVANCE_EN]"', d)
+        self.assertIn("queda=[]", r.stdout)
 
     def test_sin_avance_en_el_limite_sigue_siendo_total(self):
         """El par: el mismo comando, sin la variable, se corta."""
@@ -542,6 +559,37 @@ class TestElMuroDelGatewayEsPorPedido(unittest.TestCase):
         """Una suite larga y muda: ni una letra ni un socket, y consume CPU."""
         gasta = "import time\nf=time.time()+40\nwhile time.time()<f: pass"
         self.assertIn("rc=0", self.correr(f"python3 -c {shlex.quote(gasta)}", 600))
+
+
+class TestElGateCortadoNoDejaLaSuiteCorriendo(unittest.TestCase):
+    def test_un_test_que_ignora_la_senal_tambien_se_apaga(self):
+        """La suite va al fondo: si el gate se va sin matarla, queda huérfana."""
+        p = tm.Proyecto()
+        self.addCleanup(p.tirar)
+        p.declarar("src/cosa.py")
+        p.implementar("def f():\n    return 1\n")
+        (p.dir / "tests" / "test_cosa.py").write_text(
+            "import os, signal, time, unittest\nfrom src.cosa import f\n\n"
+            "class TestCosa(unittest.TestCase):\n    def test_f(self):\n"
+            "        if f() == 1:\n            signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+            "            open('/tmp/pid-%s' % os.path.basename(os.getcwd()), 'w').write(str(os.getpid()))\n"
+            "            time.sleep(60)\n        self.assertEqual(f(), 42)\n")
+        p.git("add -A"); p.git('commit -qm viejo')
+        p.implementar("def f():\n    return 42\n")
+        marca = pathlib.Path("/tmp") / f"pid-{p.dir.resolve().name}"
+        self.addCleanup(lambda: marca.unlink(missing_ok=True))
+        proc = subprocess.Popen(["bash", "scripts/gate.sh"], cwd=p.dir,
+                                env=dict(os.environ, TAREA="T01"), start_new_session=True,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        limite = time.monotonic() + 40
+        while not (marca.exists() and marca.read_text()) and time.monotonic() < limite:
+            time.sleep(0.05)
+        pid = int(marca.read_text())
+        os.kill(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=10)
+        time.sleep(0.5)
+        with self.assertRaises(ProcessLookupError, msg="el test quedó corriendo"):
+            os.kill(pid, 0)
 
 
 class TestMutarBajoNohup(unittest.TestCase):

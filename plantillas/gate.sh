@@ -1150,20 +1150,19 @@ $f"
   # La suite va al fondo y se la espera con `wait`: con un comando en primer plano bash atiende
   # la señal recién cuando ese comando termina. Medido el 2026-12-31: tardaba 19,7 s en reponer, y
   # quien corta al agente mata a los 5, así que la implementación quedaba revertida.
-  SUITE_4=""
   arbol_4() { local h; for h in $(pgrep -P "$1" 2>/dev/null); do arbol_4 "$h"; done; echo "$1"; }
   suite_4() {
-    local rc
     bash scripts/correr-suite.sh "$@" >/dev/null 2>&1 &
-    SUITE_4=$!
-    wait "$SUITE_4"; rc=$?
-    SUITE_4=""
-    return "$rc"
+    wait "$!"
   }
   cortar_4() {
     trap '' TERM INT HUP PIPE
-    reponer_revertidos
-    [ -n "$SUITE_4" ] && kill -TERM $(arbol_4 "$SUITE_4") 2>/dev/null
+    reponer_revertidos              # primero esto: a los 5 s pueden matar al gate
+    local p quedan=""
+    for p in $(jobs -p); do quedan="$quedan $(arbol_4 "$p")"; done
+    if [ -n "$quedan" ]; then
+      kill -TERM $quedan 2>/dev/null; sleep 1; kill -KILL $quedan 2>/dev/null
+    fi
     exit 143
   }
   trap cortar_4 TERM INT HUP PIPE
