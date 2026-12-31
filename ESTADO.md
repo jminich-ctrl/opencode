@@ -29,6 +29,7 @@ punta una vez con agentes reales y todavía no se midió contra las tandas.
 - **La prueba intermitente del gate escondía una pérdida real:** cortado en plena suite, el gate tardaba 19,7 s en reponer el código y el método lo mata a los 5 s, así que el trabajo quedaba revertido. Ahora lo repone en 0,5 s y apaga la suite.
 - **Suite de `93c9d17`:** 2.116 pasan, 4 fallan. Tres son las conocidas. La cuarta, `test_el_mutante_que_cuelga_muere_por_tope…`, pasa 3 de 3 sola, acá y en la versión anterior: mide la suite una vez para fijar el tope y, con la máquina cargada, la segunda medición lo deja corto (6 s contra 6,30). Sigue **intermitente bajo carga**.
 - **`/equipo` de pi, sin método, encargo de turnos:** terminó solo, 11 de 11 en el juez, 51,8 minutos. Es una sola corrida. Inventó un horario de 8 a 20 que el pedido no decía, y el juez no lo detecta.
+- **`/equipo` de pi, encargo de gastos:** terminó solo, 21 de 21 en el juez, 104 minutos, 80 de ellos en dos revisiones. Con dos encargos, 2 de 2 entregados. Tiene un error que ni el revisor ni el juez vieron: con `--entre Ana,Ana` se pierde la mitad del gasto y los saldos no suman cero. El juez da nota completa a un programa con un error de plata: su 21 no es una medida entera de calidad.
 - **Sigue:** una sola corrida del método con pi, sin nada más usando la clave de NVIDIA.
 
 ## Dónde quedamos (2026-12-28)

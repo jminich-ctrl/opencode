@@ -25,3 +25,11 @@ y `veredicto` devuelve ROJO. Reproducido aislado: con `>` da ROJO, con `>>` da V
 **Arreglo hecho, en main desde `9f4115f` (2026-12-30):** el registro se vacía y se abre en modo agregar, con sus tests. Falta repetir la corrida con pi: el arreglo está probado con tests, no con un proyecto entero.
 
 **Lectura:** la predicción (frenan los dos) se cumplió, por causas distintas y las dos del método. Con una corrida no se puede decir que pi sea mejor. Pruebas cortadas por pedido de Jose para no cargar más a NVIDIA.
+
+## Segunda corrida, sólo pi (escrito el 2026-12-31, antes de lanzar)
+
+- **Igual que antes:** recetas desde `58f8d4d` y los mismos modelos. **Cambia:** el método es `1a22116` (registro, tope por falta de avance, gate cortado) y el adaptador reintenta 1000 veces en lugar de 5, e informa cada espera. Son varios cambios juntos: si mejora, no se sabe por cuál.
+- **Carga:** una sola corrida de esta clave, sin otras pruebas. Sin tope de tiempo total.
+- **Qué se mira:** si termina, tareas integradas, minutos, dónde y por qué frena, y la nota del juez (12) sólo si hay producto. Se revisa si pi leyó el juez; si lo hizo, se anula.
+- **Lectura:** si entrega, es un caso y no una tasa. Si frena, se busca la causa concreta y se separa si es del método, del modelo o de la plataforma.
+- **Predicción:** pasa T02, donde frenó la vez anterior, y frena más adelante por el gate o por las pruebas de uso.
