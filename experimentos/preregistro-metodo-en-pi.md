@@ -22,6 +22,6 @@ Escrito el 2026-12-30, antes de lanzar. Lo pidió Jose. Es **exploratorio**: una
 
 **Causa del freno en pi: falso rojo del método.** El ejecutor escribió su resumen encima de `.tarea.log`. `correr-tarea.sh:275` abre ese registro con `>`, así que lo que sigue deja bytes nulos (11.939), grep lo trata como binario
 y `veredicto` devuelve ROJO. Reproducido aislado: con `>` da ROJO, con `>>` da VERDE. Pasó en los dos intentos de T02. No depende de pi: el registro está dentro de la carpeta en la que escribe el agente.
-**Arreglo pendiente, sin hacer:** abrir el registro en modo agregar, con su test y la suite completa.
+**Arreglo hecho, en main desde `9f4115f` (2026-12-30):** el registro se vacía y se abre en modo agregar, con sus tests. Falta repetir la corrida con pi: el arreglo está probado con tests, no con un proyecto entero.
 
 **Lectura:** la predicción (frenan los dos) se cumplió, por causas distintas y las dos del método. Con una corrida no se puede decir que pi sea mejor. Pruebas cortadas por pedido de Jose para no cargar más a NVIDIA.

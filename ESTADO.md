@@ -1,4 +1,4 @@
-# Estado — 2026-12-28
+# Estado — 2026-12-30
 
 Dónde está el método hoy, qué se midió y qué falta. Es el único documento de estado: lo que
 estaba en `experimentos/fase2-ta-ESTADO.md` quedó absorbido acá, y los estados, handoffs,
@@ -21,10 +21,17 @@ oráculo), un ejecutor chico implementando contra ellos (`correr-plan.sh`, juzga
 `integrar.sh`. Lo medido a favor es TA (tabla de abajo); el pipeline unificado corrió de punta a
 punta una vez con agentes reales y todavía no se midió contra las tandas.
 
+## Novedades (2026-12-30)
+
+- **OpenCode queda en pausa; se sigue con pi.** Una corrida por brazo, exploratoria: ninguno entregó. Ver [el registro](experimentos/preregistro-metodo-en-pi.md).
+- **Arreglado en main (`9f4115f`):** un ejecutor que pisaba su registro convertía un gate verde en rojo. Suite completa: 2.104 pasan, 5 fallan. Tres son las conocidas y dos son de tiempos.
+- **Las dos de tiempos:** `test_corta_a_los_n_segundos…` pasó 3 de 3 sola. `test_cortado_con_el_codigo_viejo…` es intermitente también en `1f7fce2`, sin el arreglo: a veces lee el archivo mientras git lo recrea, y a veces el gate tarda más de 10 s en salir. Lo segundo no se reprodujo en 16 cortes (los 16 repusieron el código en menos de 1 s) y su causa sigue **abierta**.
+- **Sigue:** una sola corrida del método con pi, sin nada más usando la clave de NVIDIA.
+
 ## Dónde quedamos (2026-12-28)
 
 **Sin avance real en lo que importa: el método no entrega productos.** En las dos rondas de plan a producto, 0 de 5 entregados, los cinco frenados por el método. El código del
-método no cambió desde `1f7fce2`; lo de hoy son documentos y experimentos en pausa.
+método no había cambiado desde `1f7fce2`; lo de ese día son documentos y experimentos en pausa.
 
 - **Segunda ronda, cerrada:** recetas y gastos frenaron por el método, así que se dejó de arreglar de a un defecto. Ver [el cierre](experimentos/preregistro-de-plan-a-producto-2.md).
 - **Un modelo solo, en pausa:** los mismos encargos y jueces, sin método. Super 120B terminó recetas (12 y 12 de 12), turnos (11 de 11) y gastos (15 y 21 de 21). Lightning 30B es más
