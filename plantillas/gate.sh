@@ -1147,7 +1147,26 @@ $f"
     for f in $REVERTIDOS; do cp "$TMP/$(echo "$f" | tr / _)" "$f"; done
     REVERTIDOS=""
   }
-  trap 'reponer_revertidos; exit 143' TERM INT HUP PIPE
+  # La suite va al fondo y se la espera con `wait`: con un comando en primer plano bash atiende
+  # la señal recién cuando ese comando termina. Medido el 2026-12-31: tardaba 19,7 s en reponer, y
+  # quien corta al agente mata a los 5, así que la implementación quedaba revertida.
+  SUITE_4=""
+  arbol_4() { local h; for h in $(pgrep -P "$1" 2>/dev/null); do arbol_4 "$h"; done; echo "$1"; }
+  suite_4() {
+    local rc
+    bash scripts/correr-suite.sh "$@" >/dev/null 2>&1 &
+    SUITE_4=$!
+    wait "$SUITE_4"; rc=$?
+    SUITE_4=""
+    return "$rc"
+  }
+  cortar_4() {
+    trap '' TERM INT HUP PIPE
+    reponer_revertidos
+    [ -n "$SUITE_4" ] && kill -TERM $(arbol_4 "$SUITE_4") 2>/dev/null
+    exit 143
+  }
+  trap cortar_4 TERM INT HUP PIPE
   for f in $IMPL; do
     # `git cat-file` resuelve rutas desde la raíz del repo: sin el prefijo, todo archivo
     # parecía "nuevo" y este paso daba VERDE sin revertir nada.
@@ -1174,7 +1193,7 @@ $f"
     # su clase; medido, la tasa agregada casi no se mueve ante una regresión mientras las
     # métricas por porción caen 25 a 91 puntos. "La suite falla" puede ser otro test.
     ESPERADO="$(test_de_la_tarea)"
-    if bash scripts/correr-suite.sh >/dev/null 2>&1; then
+    if suite_4; then
       rojo "los tests PASAN con la implementación vieja: no verifican el cambio"
       echo "     revertí:$REVERTIDOS y la suite siguió verde"
     elif [ -n "$ESPERADO" ]; then
@@ -1186,7 +1205,7 @@ $f"
       # «los tests fallan» — y entonces un corredor ausente (127) o una suite vacía (2) se
       # informaban como «los tests distinguen». Un chequeo que no pudo correr no es un
       # chequeo que pasó, y acá era peor: era un ✓.
-      bash scripts/correr-suite.sh "$RUTA_T::$CLASE" >/dev/null 2>&1; RC_T4=$?
+      suite_4 "$RUTA_T::$CLASE"; RC_T4=$?
       case "$RC_T4" in
         0) rojo "la suite falla, pero NO por los tests de esta tarea ($CLASE pasa con el código viejo)"
            echo "     o los tests de $TAREA no verifican el cambio, o rompiste otra cosa" ;;

@@ -169,7 +169,7 @@ for vuelta in 1 2; do
   [ -n "$motivo" ] && p="$p
 
 Tu respuesta anterior fue rechazada: $motivo. Corregila."
-  salida="$( cd "$copia" && con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} "$p" 2>&1 < /dev/null )"
+  salida="$( cd "$copia" && AVANCE_EN=. con_limite "${LIMITE_AGENTE:-$SIN_AVANCE_S}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} "$p" 2>&1 < /dev/null )"
   printf '=== vuelta %s ===\n%s\n' "$vuelta" "$salida" >> "$alog"
   printf '%s' "$salida" > "$intentos/.salida"
   if veredicto="$(validar "$intentos/.salida" 2>>"$alog")"; then break; fi

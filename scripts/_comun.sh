@@ -16,6 +16,11 @@
 : "${INACTIVIDAD:=90}"
 : "${ARRANQUE:=90}"
 : "${UMBRAL_ARRANQUE:=1024}"
+#   SIN_AVANCE_S segundos que un agente puede pasar sin dejar una versión NUEVA de los archivos
+#                del proyecto (`AVANCE_EN`, en con_limite). Reemplaza al tope de tiempo total:
+#                con 1200 s fijos se cortaba a quien venía escribiendo. El número es una
+#                protección puesta a ojo, no una medición; por eso es amplio.
+: "${SIN_AVANCE_S:=3600}"
 # ARRANQUE_FRIO: cuánto se le concede a un modelo DESALOJADO para levantarse. Medido el
 # 2026-10-20 con `oc --warm`: 91, 97 y 106 s según el modelo, y un POST de sonda contra el
 # ejecutor desalojado contestó 200 a los 41,5 s después de que pedidos anteriores lo
@@ -1957,12 +1962,12 @@ tarea_sin_commitear() {
 explicar_punto_muerto() {
   case "${1:-}" in
     *"límite total"*)
-      echo "      Eso no es el agente fallando igual: trabajó TODO el presupuesto y no"
-      echo "      terminó, las dos veces. Habla de la TAREA, no del modelo."
+      echo "      Eso no es el agente fallando igual: trabajó TODO el presupuesto sin dejar"
+      echo "      una versión nueva de los archivos, las dos veces. Habla de la TAREA, no del modelo."
       echo "      Mirá el transcript y decidí con eso:"
       echo "        · si escribió todo lo que la tarea pide y se cortó iterando, es"
       echo "          presupuesto. Relanzala sola con más:"
-      echo "            LIMITE_AGENTE=2400 bash \$AGENTES/scripts/correr-plan.sh ${2:-TNN}"
+      echo "            LIMITE_AGENTE=$((SIN_AVANCE_S * 2)) bash \$AGENTES/scripts/correr-plan.sh ${2:-TNN}"
       echo "        · si iteró contra algo que no existe, es el enunciado: le falta el medio."
       echo "        · si escribió de más, fuera de su alcance, la tarea es demasiado grande."
       # «el éxito más lento» y no «el máximo»: el máximo que `metricas.sh` imprimía era un
@@ -2708,7 +2713,10 @@ con_limite() {
   # abortaba al guardián (revisión G2 de Codex). Un límite que no es un número no es un límite.
   case "$segundos" in ''|*[!0-9]*) echo "con_limite: límite inválido «${segundos}»" >&2; return 2 ;; esac
   segundos=$((10#$segundos))
-  local pid guardian rc disparo
+  local pid guardian rc disparo avance="${AVANCE_EN:-}"
+  # Es de ESTA llamada: heredada, el `con_limite` de la suite que lance el agente dejaría de
+  # tener tope.
+  export -n AVANCE_EN
   # La marca de que el guardián cortó. Sin ella (revisión G2 de Codex, 2026-12-11): al morir el
   # líder por el TERM, `wait` volvía, se mataba al guardián antes de su KILL y un hijo que
   # ignora TERM quedaba vivo; y un 137/143 propio del agente se leía como corte nuestro.
@@ -2742,7 +2750,12 @@ con_limite() {
     # El tramo es de 15 s salvo el último, que es lo que falta hasta el límite. Con tramos
     # fijos el corte se redondeaba hacia arriba al múltiplo de 15: `con_limite 20` cortaba a
     # los 30, y `con_limite 1` a los 15 (U04, 2026-12-11).
-    local t=0 quieto=0 tam_anterior=-1 tam conex=0 paso
+    #
+    # Con `AVANCE_EN=<carpeta>` el primer reloj no es el total: vuelve a cero cada vez que los
+    # archivos quedan como no habían estado antes en esta llamada. Ir y volver entre dos
+    # versiones no es avanzar, así que un agente que da vueltas se corta igual.
+    local t=0 quieto=0 callado=0 tam_anterior=-1 tam conex=0 paso vistas="" huella trabajo="" ahora
+    [ -n "$avance" ] && vistas=" $(huella_de_avance "$avance") "
     # Adónde va el motivo del corte. Sin vigilante de inactividad el único reloj es el total,
     # y un llamador que vigila sólo el total (el arquitecto, que no escribe hasta pensar)
     # quedaba con «cortado por tiempo» a secas: `escribir-tests.sh` lo contaba como cuelgue,
@@ -2752,6 +2765,10 @@ con_limite() {
       paso=15; [ $((segundos-t)) -lt "$paso" ] && paso=$((segundos-t))
       sleep "$paso"; t=$((t+paso))
       kill -0 "$pid" 2>/dev/null || exit 0
+      if [ -n "$avance" ]; then
+        huella="$(huella_de_avance "$avance")"
+        case "$vistas" in *" $huella "*) ;; *) vistas="$vistas$huella "; t=0 ;; esac
+      fi
       if [ -n "${LOG_VIGILADO:-}" ]; then
         tam="$(wc -c < "$LOG_VIGILADO" 2>/dev/null || echo 0)"
         local limite_quieto="$INACTIVIDAD"
@@ -2760,7 +2777,7 @@ con_limite() {
         # contó que cortó el stream»: medido, en ese caso el log queda en 61 bytes.
         [ "${tam:-0}" -lt "$UMBRAL_ARRANQUE" ] && limite_quieto="$ARRANQUE"
         if [ "$tam" = "$tam_anterior" ]; then
-          quieto=$((quieto+paso))
+          quieto=$((quieto+paso)); callado=$((callado+paso))
           if [ "$quieto" -ge "$limite_quieto" ]; then
             # Callado no es lo mismo que colgado. Antes de matar, se mira si el grupo
             # todavía tiene una conexión abierta: si la tiene, está esperando al modelo
@@ -2783,8 +2800,18 @@ con_limite() {
             # informar, y la ventana donde ese informe es posible termina en el muro del
             # gateway. Después de ahí no hay informe que tapar. Lo único que se saca es el
             # permiso de posponer indefinidamente, no la paciencia.
+            #
+            # El muro se cuenta desde la última letra, no desde que arrancó el agente: es el
+            # tope de UN pedido. Contado desde el arranque, a los 20 minutos de trabajo
+            # cualquier pausa de 90 s mataba a un agente que esperaba al modelo (2026-12-31).
+            # Y sin conexión tampoco está colgado si su árbol trabaja: una suite larga y muda.
+            ahora="$(trabajo_del_arbol "$pid")"
+            if [ "$ahora" != "$trabajo" ] && [ "$callado" -lt "${GATEWAY_TOPE_S:-1200}" ]; then
+              trabajo="$ahora"; quieto=0
+              continue
+            fi
             if [ "$conex" != "SIN_LSOF" ] && [ "${conex:-0}" -gt 0 ] \
-               && [ "$t" -lt "${GATEWAY_TOPE_S:-1200}" ]; then
+               && [ "$callado" -lt "${GATEWAY_TOPE_S:-1200}" ]; then
               quieto=0
               continue
             fi
@@ -2799,11 +2826,11 @@ con_limite() {
             break
           fi
         else
-          quieto=0; tam_anterior="$tam"
+          quieto=0; callado=0; tam_anterior="$tam"; trabajo="$(trabajo_del_arbol "$pid")"
         fi
       fi
     done
-    [ -n "$corte" ] && [ ! -f "$corte" ] && echo "límite total ${segundos}s" > "$corte"
+    [ -n "$corte" ] && [ ! -f "$corte" ] && echo "límite total ${segundos}s${avance:+ sin avance: ninguna versión nueva de los archivos}" > "$corte"
     : > "$disparo"
     # Los grupos se juntan ANTES del TERM: muerto el agente, sus hijos ya no son descendientes de
     # nadie. OpenCode lanza cada comando de su shell en un grupo propio, así que matar sólo el del
@@ -3068,6 +3095,26 @@ grupos_del_arbol() {
   for p in $(descendientes "$1"); do
     ps -o pgid= -p "$p" 2>/dev/null | tr -d ' '
   done | grep -E '^[0-9]+$' | sort -u | grep -vxE "${propio:-0}|0|1"
+}
+
+# Qué procesos tiene el árbol y cuánta CPU llevan. Si cambia entre dos miradas, algo corre.
+trabajo_del_arbol() {
+  ps -o pid=,time= -p "$(descendientes "$1" | tr '\n' ',' | sed 's/,$//')" 2>/dev/null \
+    | awk '{ n = split($2, a, /[-:]/); s = 0; for (i = 1; i <= n; i++) s = s * 60 + a[i]
+             c += s; print $1 } END { print "cpu", int(c) }'
+}
+
+# La huella de los archivos de una carpeta: qué versión del trabajo hay. Sin los registros ni lo
+# generado, que cambian solos, y sin binarios (una base de datos de prueba no es avance).
+# Vacía si no es un repo: ahí no se puede ver el avance y el límite queda como tope total.
+huella_de_avance() {
+  git -C "$1" rev-parse HEAD >/dev/null 2>&1 || return 0
+  { git -C "$1" rev-parse HEAD
+    git -C "$1" diff HEAD 2>/dev/null
+    git -C "$1" ls-files --others --exclude-standard -x '*.log' -x '*.corte' -x '*.pyc' \
+        -x __pycache__ -x node_modules -x .venv 2>/dev/null \
+      | while IFS= read -r f; do grep -Iq '' "$1/$f" 2>/dev/null && cksum "$1/$f"; done
+  } | cksum | tr ' ' '-'
 }
 
 # ¿Tiene el agente alguna conexión abierta? Callado no es lo mismo que colgado: generar un

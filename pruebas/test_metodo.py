@@ -7011,8 +7011,7 @@ class TestUnPuntoMuertoDiceQueSignifica(unittest.TestCase):
 
     def test_no_lleva_numeros_escritos_a_mano(self):
         """Un número en un mensaje envejece y después miente. Lo que lleva es el comando que
-        lo calcula: `metricas.sh`. (El 2400 del ejemplo de relanzamiento es un valor que se
-        pasa, no una medición.)"""
+        lo calcula: `metricas.sh`. (El del ejemplo de relanzamiento se calcula de `SIN_AVANCE_S`.)"""
         s = self.explicar("agente: el agente no respondió: límite total 1200s")
         self.assertIn("metricas.sh", s, "tiene que apuntar al comando que mide el margen")
         for n in ("970", "180", "1200s de presupuesto"):

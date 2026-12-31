@@ -6,6 +6,7 @@ Una clase por ítem del contrato (C1–C6). Usa el andamio de la suite del méto
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -431,9 +432,21 @@ class TestElGateInterrumpidoDevuelveElCodigo(unittest.TestCase):
 
     VIEJO, NUEVO = "def f():\n    return 1\n", "def f():\n    return 42\n"
 
+    @staticmethod
+    def leer(ruta):
+        """git borra y recrea el archivo al revertirlo: leerlo justo ahí no es una falla."""
+        try:
+            return ruta.read_text()
+        except FileNotFoundError:
+            return ""
+
     def test_cortado_con_el_codigo_viejo_puesto_repone_el_nuevo(self):
-        for senal in (signal.SIGTERM, signal.SIGHUP):
-            with self.subTest(senal=senal):
+        """Dos cortes: la señal a todo el grupo, y sólo al gate. En el segundo la suite no se
+        entera, y el gate la esperaba entera antes de reponer (19,7 s el 2026-12-31) mientras
+        quien corta al agente mata a los 5: se perdía la implementación."""
+        for senal, mandar in ((signal.SIGTERM, os.killpg), (signal.SIGHUP, os.killpg),
+                              (signal.SIGTERM, os.kill)):
+            with self.subTest(senal=senal, a=mandar.__name__):
                 p = tm.Proyecto()
                 self.addCleanup(p.tirar)
                 p.declarar("src/cosa.py")
@@ -451,11 +464,11 @@ class TestElGateInterrumpidoDevuelveElCodigo(unittest.TestCase):
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 try:
                     limite = time.monotonic() + 30
-                    while ruta.read_text() != self.VIEJO and time.monotonic() < limite:
+                    while self.leer(ruta) != self.VIEJO and time.monotonic() < limite:
                         time.sleep(0.02)
-                    self.assertEqual(self.VIEJO, ruta.read_text(), "el paso 4 no llegó a revertir")
+                    self.assertEqual(self.VIEJO, self.leer(ruta), "el paso 4 no llegó a revertir")
                     time.sleep(0.3)
-                    os.killpg(proc.pid, senal)
+                    mandar(proc.pid, senal)
                     proc.wait(timeout=10)
                 finally:
                     try:
@@ -463,6 +476,72 @@ class TestElGateInterrumpidoDevuelveElCodigo(unittest.TestCase):
                     except (ProcessLookupError, PermissionError):
                         pass
                 self.assertEqual(self.NUEVO, ruta.read_text())
+
+
+class TestElRelojDelAgenteCuentaSinAvance(unittest.TestCase):
+    """Un tope de tiempo total cortaba a quien venía escribiendo. Con `AVANCE_EN` el reloj vuelve a
+    cero con cada versión nueva de los archivos; el que no deja ninguna se corta igual."""
+
+    def correr(self, guion, avance="AVANCE_EN=.", limite=5):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-avance-")).resolve()
+        self.addCleanup(tm.tirar_dir, d)
+        subprocess.run("git init -q . && git -c user.name=a -c user.email=a@b commit -q "
+                       "--allow-empty -m base", shell=True, cwd=d, check=True)
+        r = tm.correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; unset LOG_VIGILADO; '
+                      f'ARCHIVO_CORTE={d}/x.log.corte; export ARCHIVO_CORTE; '
+                      f"{avance} con_limite {limite} bash -c {shlex.quote(guion)}; "
+                      f'echo "rc=$?"; motivo_del_corte {d}/x.log', d)
+        return r.stdout
+
+    ESCRIBE = "for i in 1 2 3 4 5; do echo $i >> hecho.txt; sleep 2; done"
+
+    def test_el_que_deja_versiones_nuevas_sigue_pasado_el_limite(self):
+        self.assertIn("rc=0", self.correr(self.ESCRIBE))
+
+    def test_sin_avance_en_el_limite_sigue_siendo_total(self):
+        """El par: el mismo comando, sin la variable, se corta."""
+        self.assertIn("rc=142", self.correr(self.ESCRIBE, avance=""))
+
+    def test_el_que_va_y_vuelve_entre_dos_versiones_se_corta(self):
+        s = self.correr("while :; do echo a > x.txt; sleep 1; echo b > x.txt; sleep 1; done")
+        self.assertIn("rc=142", s)
+        self.assertIn("límite total 5s sin avance", s)
+
+    def test_escribir_solo_el_registro_no_es_avanzar(self):
+        self.assertIn("rc=142", self.correr("while :; do date >> x.log; sleep 1; done"))
+
+    def test_lo_que_lanza_el_agente_no_hereda_el_avance(self):
+        self.assertIn("avance=[]", self.correr('echo "avance=[$AVANCE_EN]"'))
+
+
+class TestElMuroDelGatewayEsPorPedido(unittest.TestCase):
+    """El muro es el tope de UN pedido y se contaba desde que arrancó el agente: a los 20 minutos
+    de trabajo, cualquier pausa con la conexión abierta era un corte."""
+
+    CONECTA = ("import socket,sys,time\ns=socket.socket();s.bind(('127.0.0.1',0));s.listen(1)\n"
+               "c=socket.create_connection(s.getsockname());v=s.accept()\n"
+               "for i in range(4):\n  open(sys.argv[1],'a').write('x'*2000);time.sleep(8)\n"
+               "time.sleep(24)\n")
+
+    def correr(self, comando, muro, inactividad=15, limite=90):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="prueba-muro-pedido-")).resolve()
+        self.addCleanup(tm.tirar_dir, d)
+        log = d / "a.log"
+        log.write_text("x" * 2000)
+        r = tm.correr(f'. {SCRIPTS}/_comun.sh >/dev/null 2>&1; con_limite {limite} '
+                      f'{comando.format(log=log)}; echo "rc=$?"', RAIZ, LOG_VIGILADO=str(log),
+                      INACTIVIDAD=inactividad, ARRANQUE=inactividad, GATEWAY_TOPE_S=muro)
+        return r.stdout
+
+    def test_pasado_el_muro_desde_el_arranque_una_pausa_no_lo_corta(self):
+        """Escribe hasta los 24 s y espera hasta los 56: pasó el muro de 40 desde que arrancó, pero
+        no desde su última letra."""
+        self.assertIn("rc=0", self.correr(f"python3 -c {shlex.quote(self.CONECTA)} {{log}}", 40))
+
+    def test_sin_conexion_y_trabajando_no_esta_colgado(self):
+        """Una suite larga y muda: ni una letra ni un socket, y consume CPU."""
+        gasta = "import time\nf=time.time()+40\nwhile time.time()<f: pass"
+        self.assertIn("rc=0", self.correr(f"python3 -c {shlex.quote(gasta)}", 600))
 
 
 class TestMutarBajoNohup(unittest.TestCase):

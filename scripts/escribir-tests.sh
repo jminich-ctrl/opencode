@@ -740,12 +740,12 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
         PEDIDO_DEL_AGENTE="$(pedido_con_enunciado "$PEDIDO_DEL_AGENTE" "$ENUNCIADO_WT")" || exit 1
       fi
       printf '%s' "$PEDIDO_DEL_AGENTE" > "$wt/.pedido.txt" 2>/dev/null || true
-      # [C2] Como en `ta-tarea.sh`: sólo el límite total. `claude -p` no escribe nada hasta
+      # [C2] Como en `ta-tarea.sh`: sólo el reloj de avance. `claude -p` no escribe nada hasta
       # terminar, así que el vigilante de inactividad lo cortaría pensando.
       unset LOG_VIGILADO
       ARCHIVO_CORTE="$log.corte"; rm -f "$ARCHIVO_CORTE"
       if [ "$ARQ_MOTOR" = "opencode" ]; then
-        con_limite "${LIMITE_ARQ:-1800}" \
+        AVANCE_EN=. con_limite "${LIMITE_ARQ:-$SIN_AVANCE_S}" \
           env ${ARQ_OPENCODE_CONFIG:+OPENCODE_CONFIG="$ARQ_OPENCODE_CONFIG"} opencode run --agent build \
           --model "$MODELO_ARQ" "$PEDIDO_DEL_AGENTE" 2>&1 < /dev/null
         rc_arq=$?
@@ -775,7 +775,7 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
             echo "  ↻ seguimiento $seguir: la sesión terminó sin escribir $ruta; sigue la MISMA sesión"
             _sigue="Seguí con la tarea $id: tu sesión terminó y $ruta todavía no existe o no declara $clase. No vuelvas a leer lo que ya leíste. Escribilo AHORA con la herramienta write (una primera versión que verifique el contrato), después la referencia, y corré la suite como dice el pedido."
           fi
-          con_limite "${LIMITE_SEGUIMIENTO_ARQ:-900}" \
+          AVANCE_EN=. con_limite "${LIMITE_SEGUIMIENTO_ARQ:-$SIN_AVANCE_S}" \
             env ${ARQ_OPENCODE_CONFIG:+OPENCODE_CONFIG="$ARQ_OPENCODE_CONFIG"} opencode run --continue \
             --agent build --model "$MODELO_ARQ" \
             "$_sigue" 2>&1 < /dev/null
@@ -785,7 +785,7 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
       else
         # Las herramientas de `ta-tarea.sh` y además la suite del proyecto, que el pedido manda
         # correr: con sólo `Bash(python3:*)` el modo no interactivo le negaría ese comando.
-        con_limite "${LIMITE_ARQ:-1800}" claude -p "$PEDIDO_DEL_AGENTE" \
+        AVANCE_EN=. con_limite "${LIMITE_ARQ:-$SIN_AVANCE_S}" claude -p "$PEDIDO_DEL_AGENTE" \
           --model "$MODELO_ARQ" --permission-mode acceptEdits \
           --allowedTools "Read" "Write" "Edit" "Glob" "Grep" "Bash(python3:*)" "Bash(ls:*)" \
           "Bash(bash scripts/correr-suite.sh:*)" 2>&1 < /dev/null
@@ -795,7 +795,7 @@ Cada ítem tiene que tener al menos un test que lo verifique de verdad, y cada t
     printf '%s' "$PEDIDO_DEL_AGENTE" > "$wt/.pedido.txt" 2>/dev/null || true
     COMO=(--agent "$AGENTE")
     [ -n "${MODELO_TESTS:-}" ] && COMO+=(--model "$(modelo_con_proveedor "$MODELO_TESTS")")
-    con_limite "${LIMITE_AGENTE:-1200}" opencode run "${COMO[@]}" \
+    AVANCE_EN=. con_limite "${LIMITE_AGENTE:-$SIN_AVANCE_S}" opencode run "${COMO[@]}" \
       "$PEDIDO_DEL_AGENTE" 2>&1 < /dev/null
   ) >> "$log" 2>&1
   RC_AGENTE=$?
@@ -1993,7 +1993,7 @@ $MOTIVO_TESTS"
       *"límite total"*)
         cortes_total=$((cortes_total+1))
         if [ "$cortes_total" -gt "$CORTES_TOTAL_MAX" ]; then
-          echo "  ✗ $id: $cortes_total cortes por LÍMITE TOTAL (${LIMITE_AGENTE:-1200}s cada uno)."
+          echo "  ✗ $id: $cortes_total cortes por LÍMITE TOTAL, sin una versión nueva de los archivos."
           echo "     El agente trabajó todo el tiempo y no terminó, las $cortes_total veces."
           echo "     Eso no es la herramienta colgándose: es la TAREA. Mirá el transcript y"
           echo "     preguntate si el enunciado le pide algo sin darle el medio, o si hay que"

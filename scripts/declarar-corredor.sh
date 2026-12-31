@@ -470,14 +470,14 @@ $previo"
     huella() { cat -- "$CS" 2>/dev/null | git hash-object --stdin; }
     antes_cs="$(huella)"
     export XDG_DATA_HOME="$ses"
-    con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} "$pedido" 2>&1 < /dev/null
+    AVANCE_EN=. con_limite "${LIMITE_AGENTE:-$SIN_AVANCE_S}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} "$pedido" 2>&1 < /dev/null
     rc_ag=$?
     seguir=0
     while [ "$rc_ag" = 0 ] && [ "$seguir" -lt "${SEGUIMIENTOS_CORREDOR:-2}" ] \
           && [ "$(huella)" = "$antes_cs" ]; do
       seguir=$((seguir+1))
       echo "  ↻ seguimiento $seguir: la sesión terminó sin tocar $CS; sigue la MISMA sesión" | tee /dev/fd/3
-      con_limite "${LIMITE_SEGUIMIENTO_CORREDOR:-600}" opencode run --continue --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} \
+      AVANCE_EN=. con_limite "${LIMITE_SEGUIMIENTO_CORREDOR:-$SIN_AVANCE_S}" opencode run --continue --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} \
         "Tu sesión terminó y ${CS} sigue sin las funciones declaradas. No vuelvas a leer lo que ya leíste ni busques nada fuera de este proyecto: lo que necesitás está acá. Escribí AHORA correr_suite, fallas y forma en ${CS}, y las tres muestras en scripts/corredor/, con edit o write." 2>&1 < /dev/null
       rc_ag=$?
     done

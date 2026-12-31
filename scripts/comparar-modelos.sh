@@ -14,7 +14,7 @@
 #
 # Por cada modelo informa: gate (verde/rojo), tiempo, herramientas usadas,
 # líneas de deliberación y archivos tocados. Cada agente corre con límite de tiempo
-# (LIMITE_AGENTE, 1200s por omisión) porque un candidato roto es el caso normal acá.
+# (LIMITE_AGENTE sin avance, y el de inactividad) porque un candidato roto es el caso normal acá.
 set -uo pipefail
 # SERIE=1 por omisión: UN brazo a la vez. La columna de segundos de brazos paralelos no
 # describe al modelo, describe la ocupación de la plataforma en ese minuto: el mismo MoE A3B
@@ -104,7 +104,7 @@ for modelo in "$@"; do
       # transcript, así el par se une por nombre y el positivo se distingue del negativo.
       PEDIDO_DEL_AGENTE="Implementá la tarea descrita en $archivo. Leela completa antes de empezar. Respetá los archivos permitidos y prohibidos. Al terminar corré 'bash scripts/gate.sh' y mostrá su salida real."
       printf '%s' "$PEDIDO_DEL_AGENTE" > "$wt/.pedido.txt" 2>/dev/null || true
-      con_limite "${LIMITE_AGENTE:-1200}" opencode run "${COMO[@]}" \
+      AVANCE_EN=. con_limite "${LIMITE_AGENTE:-$SIN_AVANCE_S}" opencode run "${COMO[@]}" \
         "$PEDIDO_DEL_AGENTE" 2>&1
       rc=$?
       # Por qué se cortó, si se cortó: «✗ error» sin motivo no distingue un modelo lento

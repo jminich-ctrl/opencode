@@ -249,7 +249,7 @@ lanzar() {
       }
       ANTES_EJE="$(huella_del_arbol)"
       # El gate que lance el agente muta con presupuesto (scripts/mutar.py); el del runner, entero.
-      con_limite "${LIMITE_AGENTE:-1200}" env PRESUPUESTO_MUTACION="${PRESUPUESTO_MUTACION_EJE:-45}" \
+      AVANCE_EN=. con_limite "${LIMITE_AGENTE:-$SIN_AVANCE_S}" env PRESUPUESTO_MUTACION="${PRESUPUESTO_MUTACION_EJE:-45}" \
         opencode run --agent "${AGENTE:-ejecutor}" \
         "$PEDIDO_DEL_AGENTE" 2>&1
       rc_eje=$?
@@ -266,7 +266,7 @@ lanzar() {
             && ! grep -qE '^ *IMPOSIBLE:' "$log" 2>/dev/null; do
         seguir=$((seguir+1))
         echo "  ↻ seguimiento $seguir: la sesión terminó sin cambiar ningún archivo; sigue la MISMA sesión"
-        con_limite "${LIMITE_SEGUIMIENTO_EJE:-900}" env PRESUPUESTO_MUTACION="${PRESUPUESTO_MUTACION_EJE:-45}" \
+        AVANCE_EN=. con_limite "${LIMITE_SEGUIMIENTO_EJE:-$SIN_AVANCE_S}" env PRESUPUESTO_MUTACION="${PRESUPUESTO_MUTACION_EJE:-45}" \
           opencode run --continue \
           --agent "${AGENTE:-ejecutor}" \
           "Seguí con la tarea $id: tu sesión terminó sin cambiar ningún archivo del proyecto. No vuelvas a leer lo que ya leíste. Escribí AHORA la implementación en los archivos que podés tocar (con la herramienta write o edit) y después corré 'bash scripts/correr-suite.sh'. Si la tarea no se puede hacer, escribí «IMPOSIBLE: <motivo>» y pará." 2>&1

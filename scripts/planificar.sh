@@ -436,7 +436,7 @@ dos_fases() {
   # Importa especialmente acá: medido el 2026-11-28, esta fase leyó sus tres archivos, empezó
   # a deliberar y murió sin llegar a los marcadores. Una fase cuya única salida son unas
   # líneas entre dos marcas no puede permitirse deliberar sin techo declarado.
-  bruto="$( cd "$BASE" && con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} \
+  bruto="$( cd "$BASE" && AVANCE_EN=. con_limite "${LIMITE_AGENTE:-$SIN_AVANCE_S}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} \
     "DECISION ONLY. Do not write or edit any single file: this run has no file output and anything you write will be discarded. State what you decided, nothing else.
 
 $pedido_original
@@ -487,7 +487,7 @@ Answer with the decision between these two markers, and put nothing outside them
   # FASE 2 — transcribir. Su propia decisión servida de vuelta: no es inferirle el plan, es
   # devolverle el que ya escribió en su transcripto.
   ( cd "$BASE" || exit 1
-    con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} \
+    AVANCE_EN=. con_limite "${LIMITE_AGENTE:-$SIN_AVANCE_S}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} \
       "TRANSCRIPTION JOB. No analysis, no design, no alternatives: the decision below is already yours, made in the previous run. Your first move is the write tool. Write the files exactly as decided and stop.
 
 YOUR DECISION:
@@ -714,7 +714,7 @@ $FORMA_TESTS"
   export LOG_VIGILADO="$log"
   t_llamada=$(date +%s)
   ( cd "$BASE" || exit 1
-    con_limite "${LIMITE_AGENTE:-1200}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} \
+    AVANCE_EN=. con_limite "${LIMITE_AGENTE:-$SIN_AVANCE_S}" opencode run --agent "$AGENTE" ${COMO_MODELO:+$COMO_MODELO} \
       "$pedido Tu única salida son archivos. UNA HERRAMIENTA POR COSA, y no hay nada que elegir: el archivo que NO existe se crea con write, y el archivo que YA existe se cambia con edit, que reemplaza el trozo que le indiques. PLAN.md ya existe: tocalo con edit, nunca con write. Reescribirlo entero cuesta 13 KB de salida y el presupuesto de esta corrida no da para eso. Lo que no quedó en un archivo no existe. Antes de terminar verificá con read que cada archivo que dijiste escribir esté ahí. Tu respuesta final es la lista de archivos que escribiste." 2>&1
     # 142 = SIGALRM. Se deja escrito con la forma que `error_del_agente` reconoce, para que
     # el bucle corte con el motivo real en vez de dar otra vuelta contra el mismo muro.
@@ -842,15 +842,15 @@ if [ "$ANTES" = "$DESPUES" ] && [ "$YA_VALIDA" -eq 0 ]; then
   if hablo_sin_escribir "${HUELLA_VUELTA:-}" "${DESDE_BYTE:-0}"; then
     {
       echo "  Pero SÍ trabajó: produjo $(cuanto_hablo) de salida sin cambiar un archivo."
-      if [ "$(techo_que_corto "${SEGS_LLAMADA:-0}" "${LIMITE_AGENTE:-1200}")" = salida ]; then
+      if [ "$(techo_que_corto "${SEGS_LLAMADA:-0}" "${LIMITE_AGENTE:-$SIN_AVANCE_S}")" = salida ]; then
         tope="$(tope_de_salida_de_modelo "$(modelo_del_agente "$AGENTE")")"
-        echo "  No lo cortó el reloj: la llamada duró ${SEGS_LLAMADA:-0}s de ${LIMITE_AGENTE:-1200}s. Se agotó su TOPE DE"
+        echo "  No lo cortó el reloj: la llamada duró ${SEGS_LLAMADA:-0}s de ${LIMITE_AGENTE:-$SIN_AVANCE_S}s. Se agotó su TOPE DE"
         echo "  SALIDA (limit.output${tope:+ = $tope tokens}): deliberó en la respuesta hasta el tope, y"
         echo "  subir el reloj no cambia nada. Con el pensamiento apagado, razona en texto y lo"
         echo "  cobra contra el mismo tope. Es la config del modelo o el tamaño del pedido."
       else
         echo "  Eso no es un modelo que no puede, es un pedido que no entra en el reloj: a"
-        echo "  ${TOK_S_PISO:-6.1} tok/s, ${LIMITE_AGENTE:-1200}s no alcanzan para decidir Y escribir en la misma"
+        echo "  ${TOK_S_PISO:-6.1} tok/s, ${LIMITE_AGENTE:-$SIN_AVANCE_S}s no alcanzan para decidir Y escribir en la misma"
         echo "  llamada."
       fi
       echo "  Partilo: una corrida que decida y conteste en pocas líneas, y otra que"
