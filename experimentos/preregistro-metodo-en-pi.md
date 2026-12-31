@@ -33,3 +33,4 @@ y `veredicto` devuelve ROJO. Reproducido aislado: con `>` da ROJO, con `>>` da V
 - **Qué se mira:** si termina, tareas integradas, minutos, dónde y por qué frena, y la nota del juez (12) sólo si hay producto. Se revisa si pi leyó el juez; si lo hizo, se anula.
 - **Lectura:** si entrega, es un caso y no una tasa. Si frena, se busca la causa concreta y se separa si es del método, del modelo o de la plataforma.
 - **Predicción:** pasa T02, donde frenó la vez anterior, y frena más adelante por el gate o por las pruebas de uso.
+- **Agregado antes de lanzar:** `58f8d4d` traía el gate del 2026-12-27 (`7c8c0ae`), sin tocar. Se reemplazó por el de `1a22116`. La primera corrida usó el viejo: cada proyecto lleva su copia y el método no avisa si quedó atrasada.
