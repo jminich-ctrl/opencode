@@ -1,4 +1,4 @@
-# Estado — 2026-12-30
+# Estado — 2026-12-31
 
 Dónde está el método hoy, qué se midió y qué falta. Es el único documento de estado: lo que
 estaba en `experimentos/fase2-ta-ESTADO.md` quedó absorbido acá, y los estados, handoffs,
@@ -21,11 +21,14 @@ oráculo), un ejecutor chico implementando contra ellos (`correr-plan.sh`, juzga
 `integrar.sh`. Lo medido a favor es TA (tabla de abajo); el pipeline unificado corrió de punta a
 punta una vez con agentes reales y todavía no se midió contra las tandas.
 
-## Novedades (2026-12-30)
+## Novedades (2026-12-31)
 
 - **OpenCode queda en pausa; se sigue con pi.** Una corrida por brazo, exploratoria: ninguno entregó. Ver [el registro](experimentos/preregistro-metodo-en-pi.md).
 - **Arreglado en main (`9f4115f`):** un ejecutor que pisaba su registro convertía un gate verde en rojo. Suite completa: 2.104 pasan, 5 fallan. Tres son las conocidas y dos son de tiempos.
-- **Las dos de tiempos:** `test_corta_a_los_n_segundos…` pasó 3 de 3 sola. `test_cortado_con_el_codigo_viejo…` es intermitente también en `1f7fce2`, sin el arreglo: a veces lee el archivo mientras git lo recrea, y a veces el gate tarda más de 10 s en salir. Lo segundo no se reprodujo en 16 cortes (los 16 repusieron el código en menos de 1 s) y su causa sigue **abierta**.
+- **Cortar a un agente ya no tira su trabajo (`4a99f78`, `93c9d17`, en main):** ningún agente tiene tope de tiempo total. El reloj vuelve a cero con cada versión nueva de los archivos y corta tras `SIN_AVANCE_S` sin ninguna (3600 s, número puesto a ojo). Costo aceptado: un agente que escriba cosas nuevas sin parar, aunque no sirvan, no se corta solo.
+- **La prueba intermitente del gate escondía una pérdida real:** cortado en plena suite, el gate tardaba 19,7 s en reponer el código y el método lo mata a los 5 s, así que el trabajo quedaba revertido. Ahora lo repone en 0,5 s y apaga la suite.
+- **Suite de `93c9d17`:** 2.116 pasan, 4 fallan. Tres son las conocidas. La cuarta, `test_el_mutante_que_cuelga_muere_por_tope…`, pasa 3 de 3 sola, acá y en la versión anterior: mide la suite una vez para fijar el tope y, con la máquina cargada, la segunda medición lo deja corto (6 s contra 6,30). Sigue **intermitente bajo carga**.
+- **`/equipo` de pi, sin método, encargo de turnos:** terminó solo, 11 de 11 en el juez, 51,8 minutos. Es una sola corrida. Inventó un horario de 8 a 20 que el pedido no decía, y el juez no lo detecta.
 - **Sigue:** una sola corrida del método con pi, sin nada más usando la clave de NVIDIA.
 
 ## Dónde quedamos (2026-12-28)
