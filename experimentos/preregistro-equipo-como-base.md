@@ -166,3 +166,13 @@ Mismo pedido en inglés, mismas instrucciones, de a uno, cortado al llamar al re
 Se retoma cada sesión donde se cortó, desde su primera versión, con el revisor de siempre, hasta que cierre. De a uno, primero Inkling. Se frena sólo tras 30 minutos sin nada nuevo.
 
 **Sirvió si** al cerrar tiene 13 de 14 o más, pasa la prueba del teclado y el cierre no afirma nada falso. Queda el que sirva; si sirven los dos, el más rápido; si ninguno, no se cambia nada más que sacar a Ultra y se mira si lo que falta lo vio el revisor. **Predicción:** Inkling cierra con 13 o 14 en menos de dos horas; GLM arregla los fantasmas, pero tarda más.
+
+### Resultado parcial de la vuelta completa: Inkling 2 Small (2027-01-01, 18:53 a 20:44)
+
+**Sirvió.** Cierra con 14 de 14, 36 de 36 en la prueba del teclado (60, 90 y 120 Hz) y no se encontró nada falso en el cierre, comparado con el código y con las pruebas.
+
+- **Tiempo:** 17 minutos de construcción más 111 de vuelta (4 a 6 de sobrecarga del proveedor). Las revisiones se llevaron 72: 63 la primera y 9 la segunda.
+- **El revisor** encontró la falla grave, con comando y causa exacta, y la puso primera. Encontrada, siguió con colores y horarios: pedirle por escrito que informe antes si el programa no se puede usar no alcanzó.
+- **El constructor** corrigió en la causa, con 5 ediciones.
+- **Corrección del juez:** la primera versión de Inkling daba 13 de 14 y no 12. J1 dejaba de jugar cuando Pac-Man ya estaba en la casilla del último punto sin haberlo comido. Arreglado en `juez3.mjs`; control: Inkling y GLM en verde; Ultra de las dos corridas, en rojo.
+- **Límite:** una corrida, un pedido.
