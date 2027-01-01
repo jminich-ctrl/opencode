@@ -144,3 +144,25 @@ Pedido por Jose: «pasemos el método a inglés y probemos pacman desde 0».
 **Límite:** una corrida por modelo; sirve para elegir con cuál seguir, no para decir cuál es mejor. **Predicción:** GLM pasa de 9 e Inkling no.
 
 **Cambio antes de medir:** por pedido de Jose va todo en inglés, también el pedido: «Build a web Pac-Man: index.html in JavaScript, as close to the original as possible, 4 levels». La corrida de GLM llevaba minutos y se descartó sin medirla. Las instrucciones ahora piden traducir el pedido a una lista antes de empezar, y el informe del revisor en inglés aunque el pedido no lo esté. La base de Ultra queda todavía menos comparable: si un candidato llega a 9, antes de cambiar se corre Ultra en estas mismas condiciones.
+
+### Resultado de quién construye: primera versión (2027-01-01, 17:40 a 18:51)
+
+Mismo pedido en inglés, mismas instrucciones, de a uno, cortado al llamar al revisor.
+
+| modelo | minutos | juez | falla principal |
+|---|---|---|---|
+| Inkling 2 Small | 17 | 12 de 14 | Pac-Man no vuelve a moverse si frena contra una pared |
+| GLM 5.3 Flash | 31 | 11 de 14 | los fantasmas casi no se mueven |
+| Nemotron 3 Ultra | 22 | 5 de 14 | se cuelga al comer un fantasma; no hay túnel; ningún nivel se termina |
+
+- **Por la regla escrita, deja de construir Ultra** y el de más puntos es Inkling. La predicción (GLM pasa de 9, Inkling no) falló con Inkling.
+- **Ultra volvió a querer cerrar sin revisión** y el freno lo devolvió. Y le contestó en español a un pedido en inglés.
+- **Control del adaptador de GLM:** corrigiendo en una copia la puerta y el punto donde doblan, J3 y J4 pasan de rojo a verde y quedan 13 de 14.
+- **Hueco del juez:** la falla de Inkling arruina el juego y sólo resta dos puntos, porque el jugador automático dobla antes de chocar. Se agrega `teclado.mjs`: frenar contra la pared y volver a salir, sólo con teclas, a 60, 90 y 120 Hz. GLM 12 de 12; Inkling 0 de 12; con Ultra la prueba no se pudo medir.
+- **Límite:** una corrida por modelo y un solo pedido.
+
+## Vuelta completa de los dos mejores (escrito antes de lanzar)
+
+Se retoma cada sesión donde se cortó, desde su primera versión, con el revisor de siempre, hasta que cierre. De a uno, primero Inkling. Se frena sólo tras 30 minutos sin nada nuevo.
+
+**Sirvió si** al cerrar tiene 13 de 14 o más, pasa la prueba del teclado y el cierre no afirma nada falso. Queda el que sirva; si sirven los dos, el más rápido; si ninguno, no se cambia nada más que sacar a Ultra y se mira si lo que falta lo vio el revisor. **Predicción:** Inkling cierra con 13 o 14 en menos de dos horas; GLM arregla los fantasmas, pero tarda más.
