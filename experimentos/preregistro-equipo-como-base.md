@@ -142,3 +142,5 @@ Pedido por Jose: «pasemos el método a inglés y probemos pacman desde 0».
 **Se cambia quien construye si** uno saca 9 de 14 o más. Si los dos quedan entre 6 y 8, no se cambia nada. Si pasan los dos, gana el de más puntos.
 
 **Límite:** una corrida por modelo; sirve para elegir con cuál seguir, no para decir cuál es mejor. **Predicción:** GLM pasa de 9 e Inkling no.
+
+**Cambio antes de medir:** por pedido de Jose va todo en inglés, también el pedido: «Build a web Pac-Man: index.html in JavaScript, as close to the original as possible, 4 levels». La corrida de GLM llevaba minutos y se descartó sin medirla. Las instrucciones ahora piden traducir el pedido a una lista antes de empezar, y el informe del revisor en inglés aunque el pedido no lo esté. La base de Ultra queda todavía menos comparable: si un candidato llega a 9, antes de cambiar se corre Ultra en estas mismas condiciones.
