@@ -79,3 +79,38 @@ Al revisor se le agrega un paso: sacar del pedido lo que se tiene que cumplir si
 - **Juez corregido:** el control de arranque apretaba siempre a la derecha y acusó a un juego que arranca en un pasillo vertical. Ahora aprieta una dirección libre. Con el juego original sigue dando 1 de 10.
 
 **Lección:** las instrucciones escritas no obligan. `/equipo` ahora lo exige por código: si hubo cambios después de la última revisión, no cierra y manda a llamar al revisor; tras dos avisos sin respuesta, le advierte a la persona. Probado con un servidor falso en seis casos, incluidos una charla común, que no toca, y una sesión retomada.
+
+### Resultado de las vueltas 2 a 8 (2027-01-01, 09:58 a 14:33)
+
+El juez pasó de 10 a 14 controles durante el día: se agregaron salirse del laberinto, dos píldoras seguidas, la fruta y los cuatro fantasmas recorriendo.
+
+| versión | hora | juez |
+|---|---|---|
+| v1 | 08:41 | 4 de 13 |
+| v2 | 09:58 | 8 de 13 |
+| v3 | 10:24 | 10 de 13 |
+| v4 | 10:59 | 12 de 14 (se colgaba al aparecer la fruta) |
+| v5 | 12:38 | 11 de 14 |
+| v6 | 13:18 | 12 de 14 |
+| v7 | 13:42 | 11 de 14 |
+| v8 | 14:33 | 12 de 14 |
+
+- **La revisión obligatoria anduvo:** frenó cada cierre apurado y los informes fueron buenos.
+- **Desde v4 no avanza, oscila.** Los fantasmas comidos nunca volvieron bien (v8: 0 de 7 lugares) y las filas de abajo alternaron entre pared y vacío.
+- **Por qué:** quien construye retoca lo mismo en vez de cambiar de camino, y no corre el script que le deja el revisor aunque la instrucción lo pide. En v8 su propia prueba decía `After 20s: eaten` y lo leyó como «volvió a casa».
+
+## /equipo en inglés, pacman desde cero (escrito el 2027-01-01, antes de lanzar)
+
+Pedido por Jose: «pasemos el método a inglés y probemos pacman desde 0».
+
+**Qué cambió:** instrucciones, avisos, `mirar` e informes entre agentes en inglés; a la persona, español. Dos frenos nuevos por código: no se vuelve a llamar al revisor sin correr antes los scripts que dejó, sobre la última versión (al tercer intento pasa); y desde el segundo informe se pide comparar con los anteriores y cambiar de camino en lo que vuelve.
+
+**Sujeto:** carpeta vacía y el pedido original, palabra por palabra: «construye un pacman web. index.html en javascript, lo más parecido al original, 4 niveles». No se le cuentan las fallas conocidas. Clave 1, sin tope de tiempo.
+
+**Juez:** los mismos 14 controles, adaptados a los nombres que use el juego nuevo; el adaptador no cambia qué se pide. Además se miran las fotos.
+
+**Sirvió si:** 13 de 14 o más al cerrar y el cierre no afirma nada falso. **Además se mide:** tiempo, cantidad de revisiones, si corrió los scripts del revisor y si alguna falla volvió.
+
+**Comparación:** el mismo pedido el 2026-12-31, en español: 1 de 10 y casi 9 horas. Cambiaron varias cosas a la vez, así que **no dice cuánto aporta el inglés**, y es una sola corrida.
+
+**Predicción:** los niveles se terminan, entre 2 y 4 horas, 11 a 13 de 14; lo que falle va a estar en los fantasmas.
