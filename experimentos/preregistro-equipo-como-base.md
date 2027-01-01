@@ -114,3 +114,31 @@ Pedido por Jose: «pasemos el método a inglés y probemos pacman desde 0».
 **Comparación:** el mismo pedido el 2026-12-31, en español: 1 de 10 y casi 9 horas. Cambiaron varias cosas a la vez, así que **no dice cuánto aporta el inglés**, y es una sola corrida.
 
 **Predicción:** los niveles se terminan, entre 2 y 4 horas, 11 a 13 de 14; lo que falle va a estar en los fantasmas.
+
+### Resultado de /equipo en inglés, desde cero (2027-01-01, 15:02 a 17:28)
+
+**No sirvió.** La cortó quien la lanzó, cuando ya no podía cumplir la condición.
+
+| versión | hora | juez | qué era |
+|---|---|---|---|
+| n1 | 15:20 | 6 de 14 | primera, al llamar al revisor |
+| n2 | 16:35 | 4 de 14 | la dio por corregida; el freno la devolvió |
+| n3 | 17:26 | 5 de 14 | quiso cerrar; el freno lo mandó al revisor |
+
+- **El cierre afirma cosas falsas:** que los fantasmas salen y persiguen, y que Pac-Man ya no se traba.
+- **Los frenos anduvieron las tres veces** y por ellos corrió los cuatro scripts del revisor. Leyó mal la salida: los scripts mostraban valores sin decir si pasaban.
+- **La revisión** encontró lo grave, con causa y comando, pero tardó 62 minutos: esperaba partidas en tiempo real y siguió probando un juego que ya sabía trabado.
+- **Juez nuevo:** `pacman-cero-20270101/juez2.mjs`, con reloj controlado y un adaptador por juego. Control: la v8 anterior da 12 de 14 con los mismos dos rojos que el juez viejo.
+- **Predicción:** errada; fue bastante peor.
+
+**Instalado después:** `mirar --skip` (reloj rápido) y `--file`; una edición que falla dice en qué línea deja de coincidir; los scripts del revisor dicen PASS o FAIL; y el revisor informa enseguida si el programa no sirve para lo principal.
+
+## Quién construye (escrito el 2027-01-01, antes de lanzar)
+
+**Pregunta:** si el límite es el modelo que construye. El mismo pedido, carpeta vacía y las mismas instrucciones, con GLM 5.3 Flash y con Inkling 2 Small, de a uno. Se corta al llamar por primera vez al revisor: se compara sólo la primera versión. Kimi K3.1 Pro, MiniMax M3.1 y Step 5 quedan afuera porque no contestaron en 16 s.
+
+**Base:** Nemotron 3 Ultra, 6 de 14 en 18 minutos. Se midió antes de instalar lo de arriba, así que no es una comparación limpia.
+
+**Se cambia quien construye si** uno saca 9 de 14 o más. Si los dos quedan entre 6 y 8, no se cambia nada. Si pasan los dos, gana el de más puntos.
+
+**Límite:** una corrida por modelo; sirve para elegir con cuál seguir, no para decir cuál es mejor. **Predicción:** GLM pasa de 9 e Inkling no.
