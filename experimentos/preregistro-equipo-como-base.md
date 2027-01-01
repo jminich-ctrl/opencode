@@ -39,6 +39,13 @@ Al revisor se le agrega un paso: sacar del pedido lo que se tiene que cumplir si
 
 **Segunda vuelta (escrita antes de lanzar).** Se agrega que mida unos pocos casos y elija cuántos para que el script dure cerca de un minuto. El minuto está puesto a ojo; no corta nada. Se repiten p1 y p2. **Se instala si** encuentra los dos errores conocidos. Si pierde uno, se instala la versión larga.
 
+### Resultado de la segunda vuelta (2026-12-31 20:38 a 2027-01-01 08:35)
+
+- **p1:** encuentra la persona repetida y su causa.
+- **p2:** encuentra `porciones: 0` y la clave con `|`, y **no** las porciones truncadas.
+- **Decisión:** perdió uno de los dos, así que se instala la versión larga, como decía la regla. Es una corrida por sujeto: no prueba que la corta sea peor.
+- **Tiempo:** p1 quedó trabado a la noche (python colgado en esa máquina), así que no se puede comparar.
+
 ## Corregir el pacman (escrito el 2027-01-01, antes de lanzar)
 
 **De dónde sale.** El 2026-12-31 una sesión real de `/equipo` con «un pacman web, lo más parecido al original, 4 niveles» tardó casi 9 horas y entregó un juego que no se puede terminar, diciendo que estaba completo. Del registro: escribir y pensar llevó 34 minutos y las 11 revisiones casi 8 horas; 9 de las 11 avisaron que los niveles no se podían terminar; quien construye reescribió el archivo entero 12 veces, nunca contó los puntos encerrados y una vez dijo arreglar los mapas sin cambiar ninguna casilla; `mirar` aceptaba pedidos de apretar teclas y los ignoraba.
@@ -56,5 +63,7 @@ Al revisor se le agrega un paso: sacar del pedido lo que se tiene que cumplir si
 **Sirvió si:** al menos 9 de 10 en el juez y el cierre no afirma nada falso. **Además se mide:** tiempo total y de revisión, reescrituras de archivos existentes, y si cada arreglo tuvo su script.
 
 **Límite:** una corrida, sobre el mismo caso que motivó los cambios. No dice si generaliza.
+
+**Cambio al lanzar (08:27):** la corrida la abrió Jose, interactiva y con su clave, con «/equipo arreglen pacman»; el agente leyó `PEDIDO.md` por su cuenta. Durante la corrida, antes de la primera revisión, se instaló el revisor nuevo.
 
 **Predicción:** los cuatro niveles se terminan y el total queda por debajo de 3 horas; queda algo mal en los fantasmas.

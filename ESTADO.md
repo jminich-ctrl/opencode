@@ -32,6 +32,8 @@ punta una vez con agentes reales y todavía no se midió contra las tandas.
 - **`/equipo` de pi, encargo de gastos:** terminó solo, 21 de 21 en el juez, 104 minutos, 80 de ellos en dos revisiones. Con dos encargos, 2 de 2 entregados. Tiene un error que ni el revisor ni el juez vieron: con `--entre Ana,Ana` se pierde la mitad del gasto y los saldos no suman cero. El juez da nota completa a un programa con un error de plata: su 21 no es una medida entera de calidad.
 - **El método con pi llegó al final y el producto no sirve:** 4 de 4 tareas en verde en 40 minutos, 0 de 4 pruebas de uso, 3 de 12 en el juez. El encargo no les llega a los agentes: el formato del archivo se perdió al pasar al plan y el autor de los tests inventó otro. Ver [el resultado](experimentos/preregistro-metodo-en-pi.md).
 - **Cada proyecto lleva su copia del gate** y el método no avisa si quedó atrasada: los arreglos no llegan a los proyectos ya creados.
+- **`/equipo` en recetas:** 12 de 12 en 21 minutos. **En una sesión real con un pacman, no:** casi 9 horas y un juego que no se puede terminar, entregado como completo. El revisor lo avisó en 9 de 11 informes y quien construye nunca lo midió. Causas, cambios y prueba en curso: [el registro](experimentos/preregistro-equipo-como-base.md).
+- **El revisor de `/equipo` ahora prueba reglas que se cumplen siempre**, con entradas al azar. Encontró los dos errores conocidos y tres nuevos, sin acusar de más.
 - **Sigue, a decidir:** que cada agente reciba `OBJETIVO.md` entero y que una prueba de uso en rojo vuelva a quien programa. Propuesta: tomar `/equipo` como base, que ya hace las dos cosas.
 
 ## Dónde quedamos (2026-12-28)
