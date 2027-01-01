@@ -67,3 +67,15 @@ Al revisor se le agrega un paso: sacar del pedido lo que se tiene que cumplir si
 **Cambio al lanzar (08:27):** la corrida la abrió Jose, interactiva y con su clave, con «/equipo arreglen pacman»; el agente leyó `PEDIDO.md` por su cuenta. Durante la corrida, antes de la primera revisión, se instaló el revisor nuevo.
 
 **Predicción:** los cuatro niveles se terminan y el total queda por debajo de 3 horas; queda algo mal en los fantasmas.
+
+### Resultado de la primera corrida (2027-01-01, 08:27 a 08:41)
+
+**No sirvió: 2 de 10 en el juez, y el cierre afirma cosas falsas.** Dijo resueltas las once fallas del pedido.
+
+- **Lo que siguió mal:** 7 puntos encerrados por nivel; el susto no termina; los comidos no vuelven. **Peor que antes:** los fantasmas casi no se mueven, también en juego real. Visual: las paredes siguen en cuadrícula, el laberinto no es simétrico y en el teléfono pide apretar ESPACIO.
+- **Lo que anduvo:** velocidad pareja, túnel en la fila 14 y las píldoras. No reescribió el juego: trabajó con ediciones, y 9 de las primeras 15 entraron gracias a la recuperación.
+- **Por qué:** nunca llamó al revisor ni usó `mirar` («no puedo correr pruebas en el navegador»). Su script probaba una copia del código, y cuando marcó los 7 puntos lo atribuyó a un error del script.
+- **Predicción:** errada.
+- **Juez corregido:** el control de arranque apretaba siempre a la derecha y acusó a un juego que arranca en un pasillo vertical. Ahora aprieta una dirección libre. Con el juego original sigue dando 1 de 10.
+
+**Lección:** las instrucciones escritas no obligan. `/equipo` ahora lo exige por código: si hubo cambios después de la última revisión, no cierra y manda a llamar al revisor; tras dos avisos sin respuesta, le advierte a la persona. Probado con un servidor falso en seis casos, incluidos una charla común, que no toca, y una sesión retomada.
