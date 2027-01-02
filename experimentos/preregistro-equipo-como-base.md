@@ -198,3 +198,9 @@ Se retoma cada sesión donde se cortó, desde su primera versión, con el reviso
 Pedido de Jose: Qwen4 35B nunca construyó. Mismo pedido en inglés y mismas instrucciones instaladas, carpeta vacía, vuelta completa. Cambian dos cosas: construye Qwen4 35B y revisa GLM 5.3 Flash, en una copia de la configuración. La revisión corta se pausa mientras tanto, después de su primer caso.
 
 **Se lee en dos partes.** La primera versión, al llamar al revisor, compara a quien construye: Inkling 13, GLM 11, Ultra 5. El cierre mide la pareja, no a cada uno por separado. **Sirvió si** cierra con 13 de 14 o más, pasa teclado y `fantasmas.mjs`, y no afirma nada falso. Si sirve, se le muestra a Jose antes de elegir: la calidad la decide él. **Límite:** una corrida. **Predicción:** primera versión entre 8 y 11; con GLM revisando, termina sirviendo.
+
+### Construye Qwen4 35B: primera versión y corte (2027-01-02, 9:33 a 11:34)
+
+**Primera versión: 14 de 14** en 87 minutos, 36 de 36 en teclado y `fantasmas.mjs` en verde. La predicción (8 a 11) falló. Fue el único que buscó afuera: sacó el laberinto de `mumuy/pacman` (MIT); el código no coincide. Tiene 246 puntos y no 244.
+
+**Sin revisión completa.** La primera de GLM se cortó por larga antes de probar nada, y pi la contó como hecha: agujero del freno, ya corregido. La segunda esperó 15 minutos sin respuesta del proveedor y murió al no poder leer la clave, con la máquina muy cargada por otra tarea mía. El juego quedó intacto. Se retoma cuando GLM conteste, **con el freno corregido**: es un cambio respecto de lo pre-registrado.
