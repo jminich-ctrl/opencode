@@ -217,3 +217,12 @@ Capturar un catálogo público de autopartes (una marca, 679 productos en 23 pá
 
 - **La captura sirve:** 679 de 679, sin faltantes, repetidos ni ajenos; nombre y precios iguales al control; descripción, código, precio y fotos de las 679 fichas coinciden con la página guardada; los 34 modelos dan la cuenta; dos corridas sin red dan archivos idénticos. Archivos listos a los 53 minutos.
 - **La primera revisión no vale y se cortó:** Qwen4 le pasó a Lightning la carpeta de configuración en vez de la del proyecto. Sin las páginas guardadas, volvió a bajar el catálogo, contra lo pedido. Arreglo general: la carpeta la agrega la herramienta a la tarea del revisor. Se retoma con ese arreglo, que es un cambio respecto de lo pre-registrado.
+
+### Catálogo, resultado final (13:36)
+
+**Los datos cumplen todo lo escrito; el cierre no del todo.** Afirma que los archivos están en la carpeta de configuración de pi: la misma confusión que arruinó la primera revisión. Lo demás del cierre coincide con lo medido, y cuenta él mismo el error de carpeta.
+
+- **Tiempos:** 53 minutos hasta tener los archivos, 5 la revisión válida, 101 en total con los cortes.
+- **Lightning revisando:** informe correcto y sin fallas, pero se apoyó en las pruebas del constructor y no notó que la marca es «Generica» en los 679. En el intento cortado no cumplió la orden de no volver a bajar las páginas.
+- **Predicción:** acertada en los 679; no falló ningún campo.
+- **Con esto, Qwen4 35B construyó bien dos pedidos distintos a la primera.** Son dos corridas: todavía no es una tasa.
