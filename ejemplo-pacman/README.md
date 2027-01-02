@@ -33,6 +33,12 @@ Los agentes corrieron en OpenCode sobre modelos de ColabHive. El primer ejecutor
 Qwen3.8-27B; desde la segunda corrida, Qwen3-Coder-30B. La bitácora no anota el modelo de
 cada tarea posterior.
 
+## Cuánto tardó
+
+El tiempo total no quedó registrado. Se trabajó en tandas entre el 2026-09-20 y el 2026-10-03.
+El único dato por tarea que anota la bitácora es de T40 (pausa): 51 segundos con los modelos
+ya cargados.
+
 ## Jugarlo
 
     python3 -m src.pacman
