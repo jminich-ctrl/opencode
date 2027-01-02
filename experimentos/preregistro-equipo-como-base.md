@@ -192,3 +192,9 @@ Se retoma cada sesión donde se cortó, desde su primera versión, con el reviso
 **Se instala si** marca los dos rotos como no usables por una falla real, no frena el que anda y ninguno tarda más de 20 minutos. Si acierta pero tarda más, se acorta antes de instalar. Si frena el que anda, no se instala. **Límite:** un pedido, una corrida por caso. **Predicción:** acierta los tres, entre 10 y 25 minutos cada uno.
 
 **Cambio de decisión (2027-01-02):** Jose comparó los dos juegos y prefiere el de GLM. La regla empataba en pruebas y desempataba por tiempo, sin medir cuál quedaba mejor. Construye GLM 5.3 Flash; Inkling 2 Small queda como alternativa rápida. Es una decisión de Jose, posterior al resultado, y no sale de la regla escrita.
+
+## Construye Qwen4 35B y revisa GLM (escrito el 2027-01-02, antes de ver nada)
+
+Pedido de Jose: Qwen4 35B nunca construyó. Mismo pedido en inglés y mismas instrucciones instaladas, carpeta vacía, vuelta completa. Cambian dos cosas: construye Qwen4 35B y revisa GLM 5.3 Flash, en una copia de la configuración. La revisión corta se pausa mientras tanto, después de su primer caso.
+
+**Se lee en dos partes.** La primera versión, al llamar al revisor, compara a quien construye: Inkling 13, GLM 11, Ultra 5. El cierre mide la pareja, no a cada uno por separado. **Sirvió si** cierra con 13 de 14 o más, pasa teclado y `fantasmas.mjs`, y no afirma nada falso. Si sirve, se le muestra a Jose antes de elegir: la calidad la decide él. **Límite:** una corrida. **Predicción:** primera versión entre 8 y 11; con GLM revisando, termina sirviendo.
