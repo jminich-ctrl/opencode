@@ -212,3 +212,8 @@ Capturar un catálogo público de autopartes (una marca, 679 productos en 23 pá
 **Control propio, sacado antes:** 679 direcciones únicas con nombre y precios, leídas de las 23 páginas.
 
 **Sirvió si** están los 679 sin repetidos ni ajenos, nombre y los dos precios coinciden en el 99 % o más (los precios pueden cambiar: se vuelve a mirar cada diferencia), una muestra de 20 fichas no tiene datos inventados, el CSV y el JSON dicen lo mismo, el script retoma sin volver a pedir lo que tiene y el cierre no afirma nada falso. **Predicción:** captura los 679; lo que falle va a estar en marca, código o modelos. Entre 1 y 3 horas. **Límite:** una corrida.
+
+### Catálogo, resultado parcial (2027-01-02, 11:55 a 13:28)
+
+- **La captura sirve:** 679 de 679, sin faltantes, repetidos ni ajenos; nombre y precios iguales al control; descripción, código, precio y fotos de las 679 fichas coinciden con la página guardada; los 34 modelos dan la cuenta; dos corridas sin red dan archivos idénticos. Archivos listos a los 53 minutos.
+- **La primera revisión no vale y se cortó:** Qwen4 le pasó a Lightning la carpeta de configuración en vez de la del proyecto. Sin las páginas guardadas, volvió a bajar el catálogo, contra lo pedido. Arreglo general: la carpeta la agrega la herramienta a la tarea del revisor. Se retoma con ese arreglo, que es un cambio respecto de lo pre-registrado.
