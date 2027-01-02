@@ -190,3 +190,5 @@ Se retoma cada sesión donde se cortó, desde su primera versión, con el reviso
 `primer-uso` prueba sólo lo que impide usar el programa. Tres juegos ya medidos, con nombres que no dicen cuál es: la primera versión de Inkling (se clava en la pared), la final de Inkling (anda) y la de Ultra (se cuelga al comer un fantasma, ningún nivel se termina).
 
 **Se instala si** marca los dos rotos como no usables por una falla real, no frena el que anda y ninguno tarda más de 20 minutos. Si acierta pero tarda más, se acorta antes de instalar. Si frena el que anda, no se instala. **Límite:** un pedido, una corrida por caso. **Predicción:** acierta los tres, entre 10 y 25 minutos cada uno.
+
+**Cambio de decisión (2027-01-02):** Jose comparó los dos juegos y prefiere el de GLM. La regla empataba en pruebas y desempataba por tiempo, sin medir cuál quedaba mejor. Construye GLM 5.3 Flash; Inkling 2 Small queda como alternativa rápida. Es una decisión de Jose, posterior al resultado, y no sale de la regla escrita.
