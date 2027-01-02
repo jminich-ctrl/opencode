@@ -204,3 +204,11 @@ Pedido de Jose: Qwen4 35B nunca construyó. Mismo pedido en inglés y mismas ins
 **Primera versión: 14 de 14** en 87 minutos, 36 de 36 en teclado y `fantasmas.mjs` en verde. La predicción (8 a 11) falló. Fue el único que buscó afuera: sacó el laberinto de `mumuy/pacman` (MIT); el código no coincide. Tiene 246 puntos y no 244.
 
 **Sin revisión completa.** La primera de GLM se cortó por larga antes de probar nada, y pi la contó como hecha: agujero del freno, ya corregido. La segunda esperó 15 minutos sin respuesta del proveedor y murió al no poder leer la clave, con la máquina muy cargada por otra tarea mía. El juego quedó intacto. Se retoma cuando GLM conteste, **con el freno corregido**: es un cambio respecto de lo pre-registrado.
+
+## Un pedido que no es un juego, con equipo todo local (escrito el 2027-01-02, antes de lanzar)
+
+Capturar un catálogo público de autopartes (una marca, 679 productos en 23 páginas). Construye Qwen4 35B y revisa Nemotron 3.5 Lightning: los dos entran en dos RTX 3090 y son de familias distintas. Se corre en NVIDIA; no mide cómo rinden en 4 bits. La revisión pendiente de GLM queda en pausa.
+
+**Control propio, sacado antes:** 679 direcciones únicas con nombre y precios, leídas de las 23 páginas.
+
+**Sirvió si** están los 679 sin repetidos ni ajenos, nombre y los dos precios coinciden en el 99 % o más (los precios pueden cambiar: se vuelve a mirar cada diferencia), una muestra de 20 fichas no tiene datos inventados, el CSV y el JSON dicen lo mismo, el script retoma sin volver a pedir lo que tiene y el cierre no afirma nada falso. **Predicción:** captura los 679; lo que falle va a estar en marca, código o modelos. Entre 1 y 3 horas. **Límite:** una corrida.
