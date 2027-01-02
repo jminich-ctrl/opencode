@@ -176,3 +176,17 @@ Se retoma cada sesión donde se cortó, desde su primera versión, con el reviso
 - **El constructor** corrigió en la causa, con 5 ediciones.
 - **Corrección del juez:** la primera versión de Inkling daba 13 de 14 y no 12. J1 dejaba de jugar cuando Pac-Man ya estaba en la casilla del último punto sin haberlo comido. Arreglado en `juez3.mjs`; control: Inkling y GLM en verde; Ultra de las dos corridas, en rojo.
 - **Límite:** una corrida, un pedido.
+
+### Resultado de la vuelta completa: GLM 5.3 Flash (20:44 a 00:35) y decisión
+
+**También sirvió:** 14 de 14 y 36 de 36 en teclado, con 231 minutos, 3 revisiones (43, 30 y 40 minutos) y 13 ediciones. El cierre no afirma nada que se haya visto falso, pero lo escribió en español con un pedido en inglés.
+
+- **Prueba agregada, `fantasmas.mjs`:** comer un fantasma en cada una de las 300 casillas y ver si vuelve, y medir si alguno se queda quieto. Hizo falta porque GLM a medio corregir daba 14 de 14 y el script del revisor seguía mostrando 118 de 298 lugares sin retorno. Los dos finales: vuelven desde las 300. Control, primera versión de GLM: no vuelven desde 260.
+- **Por la regla, construye Inkling 2 Small** (111 minutos contra 231). Instalado como modelo por omisión.
+- **El revisor se equivocó en una cosa:** pidió una manzana en el nivel 4; en el arcade los niveles 3 y 4 llevan la misma fruta de 500. GLM no le hizo caso, con razón.
+
+## La revisión corta (escrito el 2027-01-02, antes de lanzar)
+
+`primer-uso` prueba sólo lo que impide usar el programa. Tres juegos ya medidos, con nombres que no dicen cuál es: la primera versión de Inkling (se clava en la pared), la final de Inkling (anda) y la de Ultra (se cuelga al comer un fantasma, ningún nivel se termina).
+
+**Se instala si** marca los dos rotos como no usables por una falla real, no frena el que anda y ninguno tarda más de 20 minutos. Si acierta pero tarda más, se acorta antes de instalar. Si frena el que anda, no se instala. **Límite:** un pedido, una corrida por caso. **Predicción:** acierta los tres, entre 10 y 25 minutos cada uno.
