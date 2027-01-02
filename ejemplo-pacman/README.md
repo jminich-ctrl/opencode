@@ -17,6 +17,22 @@ que salió mal a la vista**: un ejemplo que saliera bien enseñaría menos.
 Lo que sigue abierto: los fantasmas todavía se traban en algunas esquinas (la decisión
 "sin pathfinding" del plan original) y el emboscador puede apuntar fuera del mapa.
 
+## Quién lo hizo
+
+| Parte | Responsable |
+|---|---|
+| Pedido | Jose |
+| T01 y T03 a T08: laberinto, puntos, fantasmas, modo asustado, vidas, pantalla y loop | a mano; la bitácora dice «humano» y no lo nombra |
+| T02: movimiento | agente, al tercer intento; el túnel se agregó a mano |
+| T09 a T12: cruce, personalidades, control y colores | agentes; los errores que aparecieron al jugarlo se arreglaron después |
+| T13 y T14: movimiento de los fantasmas y emboscador | agentes, con los tests escritos a mano |
+| T17: cruce que daba falsos positivos | un agente lo resolvió; lo que se integró se escribió a mano |
+| T16, T40 y T41: fruta, pausa y récord | agentes, según los commits de cada tarea |
+
+Los agentes corrieron en OpenCode sobre modelos de ColabHive. El primer ejecutor fue
+Qwen3.8-27B; desde la segunda corrida, Qwen3-Coder-30B. La bitácora no anota el modelo de
+cada tarea posterior.
+
 ## Jugarlo
 
     python3 -m src.pacman
